@@ -28,6 +28,8 @@ import {
 // v3.195 — the calendar shows the best activity percent of every day; the advice of
 // the day is written once (a period shows its own text only where it differs) with
 // a short "why"; an option shows the weather chart (48 h before .. 12 h after midday).
+// v3.196 — the days of the neighbouring month shown in the first/last week of the grid
+// carry their percent too (and can be picked), so the forecast does not seem to end with the month.
 
 const DATE_LOCALES = { bg, cs, de, en: enGB, es, fr, hu, it, mk, nl, pl, ro, ru, sk, sr: srLatn, tr, uk };
 const DEFAULT_CENTER = [42.7, 25.3]; // Bulgaria, used until a place is chosen
@@ -197,7 +199,7 @@ export default function BePrepared() {
         return (
           <div className="flex flex-col items-center justify-center leading-none gap-1">
             <span className="text-sm">{date.getDate()}</span>
-            {s && !activeModifiers.outside ? (
+            {s ? (
               <span className={`text-[10px] font-semibold ${activeModifiers.selected ? "text-primary-foreground" : PCT_COLOR[s.level]}`}>{s.score}%</span>
             ) : (
               <span className="text-[10px] opacity-0">0</span>
