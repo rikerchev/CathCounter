@@ -1569,7 +1569,7 @@ export const de = {
     "plan.water": "Wassertemperatur ≈ {w} °C (Schätzung)",
     "plan.passed": "vorbei",
     "plan.now": "jetzt",
-    "plan.far": "Die Vorhersage nach dem 7. Tag ist ungefähr und wird sich ändern.",
+    "plan.far": "Die Vorhersage nach dem 3. Tag ist ungefähr und wird sich ändern.",
     "plan.general": "Allgemein für den Tag",
     "plan.save": "Plan speichern",
     "plan.savedToast": "Plan gespeichert",
@@ -1598,4 +1598,5 @@ export const de = {
     "plan.chart.show": "Wetterdiagramm anzeigen",
     "plan.chart.title": "48 Stunden vor und 12 Stunden nach Mittag des gewählten Tages",
     "plan.chart.note": "Grüne Bereiche sind die besten Zeiten; die gestrichelte Linie ist der Tagesbeginn.",
+    "plan.attr": "Wetterdaten: MET Norway (CC BY 4.0).",
 };

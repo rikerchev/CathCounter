@@ -1569,7 +1569,7 @@ export const sr = {
     "plan.water": "Temperatura vode ≈ {w} °C (procena)",
     "plan.passed": "prošao",
     "plan.now": "sada",
-    "plan.far": "Prognoza posle 7. dana je okvirna i menjaće se.",
+    "plan.far": "Prognoza posle 3. dana je okvirna i menjaće se.",
     "plan.general": "Opšte za dan",
     "plan.save": "Sačuvaj plan",
     "plan.savedToast": "Plan je sačuvan",
@@ -1598,4 +1598,5 @@ export const sr = {
     "plan.chart.show": "Prikaži grafikon vremena",
     "plan.chart.title": "48 sati pre i 12 sati posle podneva izabranog dana",
     "plan.chart.note": "Zelene zone su najbolji periodi; isprekidana linija je početak dana.",
+    "plan.attr": "Meteorološki podaci: MET Norway (CC BY 4.0).",
 };

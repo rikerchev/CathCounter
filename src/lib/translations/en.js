@@ -1660,7 +1660,7 @@ export const en = {
     "plan.water": "Water temperature ≈ {w} °C (estimate)",
     "plan.passed": "passed",
     "plan.now": "now",
-    "plan.far": "The forecast beyond day 7 is approximate and will change.",
+    "plan.far": "The forecast beyond day 3 is approximate and will change.",
     "plan.general": "General for the day",
     "plan.save": "Save the plan",
     "plan.savedToast": "Plan saved",
@@ -1689,4 +1689,5 @@ export const en = {
     "plan.chart.show": "Show the weather chart",
     "plan.chart.title": "48 hours before and 12 hours after midday of the chosen day",
     "plan.chart.note": "Green zones are the best periods; the dashed line is the start of the day.",
+    "plan.attr": "Weather data: MET Norway (CC BY 4.0).",
 };

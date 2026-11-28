@@ -1569,7 +1569,7 @@ export const hu = {
     "plan.water": "Vízhőmérséklet ≈ {w} °C (becslés)",
     "plan.passed": "elmúlt",
     "plan.now": "most",
-    "plan.far": "A 7. nap utáni előrejelzés tájékoztató jellegű, és még változni fog.",
+    "plan.far": "A 3. nap utáni előrejelzés tájékoztató jellegű, és még változni fog.",
     "plan.general": "Általános a napra",
     "plan.save": "Terv mentése",
     "plan.savedToast": "Terv elmentve",
@@ -1598,4 +1598,5 @@ export const hu = {
     "plan.chart.show": "Időjárási grafikon megjelenítése",
     "plan.chart.title": "48 órával a kiválasztott nap dél előtt és 12 órával dél után",
     "plan.chart.note": "A zöld sávok a legjobb időszakok; a szaggatott vonal a nap kezdete.",
+    "plan.attr": "Időjárási adatok: MET Norway (CC BY 4.0).",
 };

@@ -1,11 +1,14 @@
 /**
- * Weather for a catch — Open-Meteo (free, no API key).
+ * Weather for a catch — MET Norway Locationforecast (free, no API key; v3.197, see
+ * lib/weatherSource.js — it replaced Open-Meteo, whose free plan excludes apps with ads).
  *
  * v3.171 — the last successful reading is remembered on the device (with where
  * and when it was taken). A catch made while the device is OFFLINE (or whose
  * request failed / was too slow) gets that last known reading, i.e. the weather
  * from the moment the device was last online, instead of no weather at all.
  */
+
+import { getSeries, estimateWaterTemp } from "@/lib/weatherSource";
 
 // v3.172 — "_v2": readings remembered by v3.171 hold the wind in km/h; the new
 // key keeps them from being mixed with the m/s ones.
@@ -14,14 +17,12 @@ const MAX_AGE_MS = 24 * 60 * 60 * 1000;        // older than this is no longer "
 const MAX_DISTANCE_KM = 100;                    // a reading from another region is not used
 const REFRESH_MIN_INTERVAL_MS = 10 * 60 * 1000; // refreshWeatherCache() at most this often
 const REFRESH_SAME_PLACE_KM = 5;
-const FETCH_TIMEOUT_MS = 8000;
 const HISTORY_KEY = "catchcount_weather_history_v1"; // v3.176: last 48 h (temperature, pressure, wind) for the chart
 const HISTORY_HOURS = 48;
 const WATER_MANUAL_KEY = "catchcount_water_temp_manual";
 const WATER_MANUAL_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 const ADVICE_BASELINE_KEY = "catchcount_advice_baseline";
 const ADVICE_BASELINE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
-const WATER_TAU_HOURS = 72; // the water follows the air temperature with a lag of ~3 days
 
 function distanceKm(lat1, lng1, lat2, lng2) {
   const R = 6371;
@@ -120,93 +121,72 @@ export function setAdviceBaseline(w) {
 }
 
 /**
- * Fetches current weather for given coordinates from Open-Meteo.
+ * Current weather for the given coordinates (MET Norway, via lib/weatherSource.js).
  * Returns { air_temperature, cloudiness, wind_speed, air_pressure, wind_direction,
  * pressure_trend (hPa over the last 3 h), pressure_change_24h, water_temperature
- * (measured by the angler if given in the last 12 h, otherwise ESTIMATED from the
- * last 7 days of air temperature), water_temperature_estimated } and remembers it.
- * Throws when there is no usable answer (network, timeout, empty data).
+ * (ESTIMATED from the last 7 days of air temperature), water_temperature_estimated }
+ * and remembers it. Throws when there is no usable answer (network, timeout, empty data).
+ *
+ * v3.197 — the service has no past data: the "past" comes from the device's own log of
+ * earlier answers (weatherSource.js). While that log does not reach 3 h back (a place
+ * seen for the first time) the pressure trend is the change over the NEXT 3 h — the
+ * pressure moves smoothly, so the direction is the same; the 24 h change is left out.
  */
 export async function fetchWeather(lat, lng) {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,cloud_cover,wind_speed_10m,wind_direction_10m,pressure_msl&hourly=temperature_2m,pressure_msl,wind_speed_10m&past_days=7&forecast_days=1&wind_speed_unit=ms`;
-  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;
-  try {
-    const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
-    if (!res.ok) throw new Error("weather_fetch_failed");
-    const data = await res.json();
-    const cur = data.current || {};
-    // v3.171 — an answer without a temperature used to be turned into
-    // "0 degrees, clear sky"; that is not a reading, so it is an error now.
-    if (typeof cur.temperature_2m !== "number") throw new Error("weather_no_data");
-    const cloudCover = cur.cloud_cover ?? 0;
-    let cloudiness = "clear";
-    if (cloudCover > 75) cloudiness = "overcast";
-    else if (cloudCover > 50) cloudiness = "cloudy";
-    else if (cloudCover > 25) cloudiness = "partly_cloudy";
-    // v3.172 — the wind is requested in m/s (wind_speed_unit=ms): Open-Meteo
-    // answers in km/h by default, while the app (and the weather sites people
-    // compare with) show m/s.
-    const result = {
-      air_temperature: Math.round(cur.temperature_2m * 10) / 10,
-      cloudiness,
-      wind_speed: Math.round((cur.wind_speed_10m ?? 0) * 10) / 10,
-    };
-    // v3.173 — atmospheric pressure, hPa, reduced to sea level (pressure_msl):
-    // what weather sites and barometers show. Optional: no pressure in the
-    // answer just leaves it out (never a made-up 0).
-    if (typeof cur.pressure_msl === "number") result.air_pressure = Math.round(cur.pressure_msl * 10) / 10;
-    if (typeof cur.wind_direction_10m === "number") result.wind_direction = Math.round(cur.wind_direction_10m);
+  const s = await getSeries(lat, lng);
+  const idx = s.nowIndex;
+  const num = (arr, i) => (typeof arr[i] === "number" && Number.isFinite(arr[i]) ? arr[i] : null);
+  const r1 = (v) => Math.round(v * 10) / 10;
+  // v3.171 — an answer without a temperature used to be turned into
+  // "0 degrees, clear sky"; that is not a reading, so it is an error now.
+  const temp = num(s.temp, idx);
+  if (temp == null) throw new Error("weather_no_data");
+  const cloudCover = num(s.cloud, idx) ?? 0;
+  let cloudiness = "clear";
+  if (cloudCover > 75) cloudiness = "overcast";
+  else if (cloudCover > 50) cloudiness = "cloudy";
+  else if (cloudCover > 25) cloudiness = "partly_cloudy";
+  // the wind is in m/s (the unit of the weather sites people compare with)
+  const result = {
+    air_temperature: r1(temp),
+    cloudiness,
+    wind_speed: r1(num(s.speed, idx) ?? 0),
+  };
+  // v3.173 — atmospheric pressure, hPa, reduced to sea level: what weather sites
+  // and barometers show. Optional: no pressure in the answer just leaves it out.
+  const press = num(s.press, idx);
+  if (press != null) result.air_pressure = r1(press);
+  const dir = num(s.dir, idx);
+  if (dir != null) result.wind_direction = Math.round(dir);
 
-    // v3.174 — hourly history: pressure trend + a water temperature estimate.
-    const times = data.hourly?.time || [];
-    const hTemp = data.hourly?.temperature_2m || [];
-    const hPress = data.hourly?.pressure_msl || [];
-    const nowHour = typeof cur.time === "string" ? cur.time.slice(0, 13) : null;
-    const idx = nowHour ? times.findIndex((t) => String(t).slice(0, 13) === nowHour) : -1;
-    if (idx >= 0 && typeof cur.pressure_msl === "number") {
-      if (idx >= 3 && typeof hPress[idx - 3] === "number") {
-        result.pressure_trend = Math.round((cur.pressure_msl - hPress[idx - 3]) * 10) / 10;
-      }
-      if (idx >= 24 && typeof hPress[idx - 24] === "number") {
-        result.pressure_change_24h = Math.round((cur.pressure_msl - hPress[idx - 24]) * 10) / 10;
-      }
-    }
-    // v3.176 — the water temperature is always the ESTIMATE (nobody measures it);
-    // the old "measured by the angler" override is gone.
-    if (idx >= 24) {
-      // water follows the air with a lag: exponentially weighted mean of the
-      // last 7 days of hourly air temperature (time constant ~3 days)
-      const alpha = 1 - Math.exp(-1 / WATER_TAU_HOURS);
-      let ew = null;
-      for (let i = Math.max(0, idx - 167); i <= idx; i++) {
-        const v = hTemp[i];
-        if (typeof v !== "number") continue;
-        ew = ew == null ? v : ew + alpha * (v - ew);
-      }
-      if (ew != null) {
-        result.water_temperature = Math.round(Math.max(0, Math.min(32, ew)) * 2) / 2;
-        result.water_temperature_estimated = true;
-      }
-    }
-    // v3.176 — the last 48 hours, for the chart on the advice card
-    if (idx >= 0) {
-      const hWind = data.hourly?.wind_speed_10m || [];
-      const from = Math.max(0, idx - (HISTORY_HOURS - 1));
-      const pts = [];
-      for (let i = from; i <= idx; i++) {
-        const ms = Date.parse(`${times[i]}Z`);
-        if (Number.isNaN(ms)) continue;
-        const rd = (v) => (typeof v === "number" ? Math.round(v * 10) / 10 : null);
-        pts.push({ t: ms, temp: rd(hTemp[i]), press: rd(hPress[i]), wind: rd(hWind[i]) });
-      }
-      if (pts.length >= 2) writeHistory(lat, lng, pts);
-    }
-    writeCache(lat, lng, result);
-    return result;
-  } finally {
-    if (timer) clearTimeout(timer);
+  if (press != null) {
+    const back3 = num(s.press, idx - 3);
+    const ahead3 = num(s.press, idx + 3);
+    if (back3 != null) result.pressure_trend = r1(press - back3);
+    else if (ahead3 != null) result.pressure_trend = r1(ahead3 - press);
+    const back24 = num(s.press, idx - 24);
+    if (back24 != null) result.pressure_change_24h = r1(press - back24);
   }
+  // v3.176 — the water temperature is always the ESTIMATE (nobody measures it)
+  const water = estimateWaterTemp(s.temp, idx);
+  if (water != null) {
+    result.water_temperature = water;
+    result.water_temperature_estimated = true;
+  }
+  // v3.176 — the last 48 hours, for the chart on the advice card
+  const from = Math.max(0, idx - (HISTORY_HOURS - 1));
+  const pts = [];
+  for (let i = from; i <= idx; i++) {
+    const t = num(s.temp, i);
+    const p = num(s.press, i);
+    const w = num(s.speed, i);
+    if (t == null && p == null && w == null) continue;
+    const rd = (v) => (v == null ? null : r1(v));
+    pts.push({ t: s.t0 + i * 3600000, temp: rd(t), press: rd(p), wind: rd(w) });
+  }
+  if (pts.length >= 2) writeHistory(lat, lng, pts);
+  writeCache(lat, lng, result);
+  return result;
 }
 
 /**

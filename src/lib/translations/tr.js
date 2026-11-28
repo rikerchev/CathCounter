@@ -1569,7 +1569,7 @@ export const tr = {
     "plan.water": "Su sıcaklığı ≈ {w} °C (tahmin)",
     "plan.passed": "geçti",
     "plan.now": "şimdi",
-    "plan.far": "7. günden sonraki tahmin yaklaşıktır ve değişecektir.",
+    "plan.far": "3. günden sonraki tahmin yaklaşıktır ve değişecektir.",
     "plan.general": "Gün için genel",
     "plan.save": "Planı kaydet",
     "plan.savedToast": "Plan kaydedildi",
@@ -1598,4 +1598,5 @@ export const tr = {
     "plan.chart.show": "Hava grafiğini göster",
     "plan.chart.title": "Seçilen günün öğlesinden 48 saat önce ve 12 saat sonra",
     "plan.chart.note": "Yeşil alanlar en iyi zamanlardır; kesikli çizgi günün başlangıcıdır.",
+    "plan.attr": "Hava durumu verileri: MET Norway (CC BY 4.0).",
 };

@@ -85,6 +85,11 @@ self.addEventListener("fetch", (event) => {
   // from the stale-while-revalidate branch below.
   if (url.hostname === "nominatim.openstreetmap.org" || url.hostname.endsWith("overpass-api.de") || url.hostname.endsWith("private.coffee")) return;
 
+  // v3.197 — the weather (MET Norway) is a live API call too: it must never be answered from the
+  // stale-while-revalidate cache below (that served an old reading while the new one loaded). The
+  // app keeps its own copy of the last answer (src/lib/weatherSource.js).
+  if (url.hostname === "api.met.no") return;
+
   // Navigation requests: try the network first, fall back to the cached
   // shell so the app still opens offline.
   //

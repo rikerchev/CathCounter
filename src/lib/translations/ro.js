@@ -1569,7 +1569,7 @@ export const ro = {
     "plan.water": "Temperatura apei ≈ {w} °C (estimare)",
     "plan.passed": "trecut",
     "plan.now": "acum",
-    "plan.far": "Prognoza după ziua a 7-a este orientativă și se va schimba.",
+    "plan.far": "Prognoza după ziua a 3-a este orientativă și se va schimba.",
     "plan.general": "General pentru zi",
     "plan.save": "Salvează planul",
     "plan.savedToast": "Plan salvat",
@@ -1598,4 +1598,5 @@ export const ro = {
     "plan.chart.show": "Arată graficul meteo",
     "plan.chart.title": "48 de ore înainte și 12 ore după amiaza zilei alese",
     "plan.chart.note": "Zonele verzi sunt cele mai bune perioade; linia întreruptă este începutul zilei.",
+    "plan.attr": "Date meteo: MET Norway (CC BY 4.0).",
 };

@@ -1569,7 +1569,7 @@ export const nl = {
     "plan.water": "Watertemperatuur ≈ {w} °C (schatting)",
     "plan.passed": "voorbij",
     "plan.now": "nu",
-    "plan.far": "De voorspelling na dag 7 is bij benadering en zal veranderen.",
+    "plan.far": "De voorspelling na dag 3 is bij benadering en zal veranderen.",
     "plan.general": "Algemeen voor de dag",
     "plan.save": "Plan opslaan",
     "plan.savedToast": "Plan opgeslagen",
@@ -1598,4 +1598,5 @@ export const nl = {
     "plan.chart.show": "Weergrafiek tonen",
     "plan.chart.title": "48 uur voor en 12 uur na het middaguur van de gekozen dag",
     "plan.chart.note": "Groene zones zijn de beste periodes; de stippellijn is het begin van de dag.",
+    "plan.attr": "Weergegevens: MET Norway (CC BY 4.0).",
 };

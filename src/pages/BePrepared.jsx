@@ -28,6 +28,8 @@ import {
 // v3.195 — the calendar shows the best activity percent of every day; the advice of
 // the day is written once (a period shows its own text only where it differs) with
 // a short "why"; an option shows the weather chart (48 h before .. 12 h after midday).
+// v3.197 — the weather comes from MET Norway (lib/weatherSource.js): ~9 days ahead; the map
+// uses the OSM tile address and the attribution the tile policy asks for.
 // v3.196 — the days of the neighbouring month shown in the first/last week of the grid
 // carry their percent too (and can be picked), so the forecast does not seem to end with the month.
 
@@ -188,6 +190,7 @@ export default function BePrepared() {
 
   const minStr = range ? range.today : ymd(new Date());
   const maxStr = range ? range.max : ymd(new Date(Date.now() + (PLAN_DAYS - 1) * 86400000));
+  const daysAvail = range ? Math.round((fromYmd(range.max) - fromYmd(range.today)) / 86400000) + 1 : PLAN_DAYS;
   const selected = fromYmd(dateStr);
   const dateLabel = format(selected, "PPPP", { locale: dateLocale });
 
@@ -291,7 +294,7 @@ export default function BePrepared() {
 
         <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-border" style={{ isolation: "isolate" }}>
           <MapContainer center={pos ? [pos.lat, pos.lng] : DEFAULT_CENTER} zoom={pos ? 12 : 7} scrollWheelZoom={false} style={{ height: "240px", width: "100%" }}>
-            <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap" />
+            <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' />
             <ClickToPick onPick={(la, ln) => pick(la, ln, null, false)} />
             <FlyTo target={fly} />
             {pos && (
@@ -347,7 +350,7 @@ export default function BePrepared() {
           />
         </div>
         <p className="text-[11px] text-slate-500 dark:text-muted-foreground">
-          {forecast ? t("plan.cal.note") : t("plan.cal.wait")} {t("plan.limit").replace("{n}", String(PLAN_DAYS))}
+          {forecast ? t("plan.cal.note") : t("plan.cal.wait")} {t("plan.limit").replace("{n}", String(daysAvail))}
         </p>
       </div>
 
@@ -390,7 +393,7 @@ export default function BePrepared() {
               <p className="text-[13px] leading-snug font-medium text-cyan-800 dark:text-cyan-200 bg-cyan-50 dark:bg-cyan-900/30 rounded-lg px-3 py-1.5">
                 {plan.best.length === 0 ? t("plan.allPassed") : plan.bestLevel === "low" ? t("plan.weak") : sum.why}
               </p>
-              {plan.daysAhead > 7 && <p className="text-[11px] text-amber-700 dark:text-amber-400">{t("plan.far")}</p>}
+              {plan.daysAhead > 3 && <p className="text-[11px] text-amber-700 dark:text-amber-400">{t("plan.far")}</p>}
             </div>
 
             {/* ONE recommendation for the whole day */}
@@ -470,6 +473,7 @@ export default function BePrepared() {
             })}
 
             <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{t("fa.w.note")}</p>
+            <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{t("plan.attr")}</p>
           </div>
         ) : (
           <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("plan.noForecast")}</p>

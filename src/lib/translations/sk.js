@@ -1569,7 +1569,7 @@ export const sk = {
     "plan.water": "Teplota vody ≈ {w} °C (odhad)",
     "plan.passed": "uplynulo",
     "plan.now": "teraz",
-    "plan.far": "Predpoveď po 7. dni je orientačná a bude sa meniť.",
+    "plan.far": "Predpoveď po 3. dni je orientačná a bude sa meniť.",
     "plan.general": "Všeobecne na deň",
     "plan.save": "Uložiť plán",
     "plan.savedToast": "Plán uložený",
@@ -1598,4 +1598,5 @@ export const sk = {
     "plan.chart.show": "Zobraziť graf počasia",
     "plan.chart.title": "48 hodín pred poludním vybraného dňa a 12 hodín po ňom",
     "plan.chart.note": "Zelené zóny sú najlepšie obdobia; prerušovaná čiara je začiatok dňa.",
+    "plan.attr": "Meteorologické údaje: MET Norway (CC BY 4.0).",
 };

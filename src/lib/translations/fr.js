@@ -1569,7 +1569,7 @@ export const fr = {
     "plan.water": "Température de l'eau ≈ {w} °C (estimation)",
     "plan.passed": "passé",
     "plan.now": "maintenant",
-    "plan.far": "Les prévisions au-delà du 7e jour sont approximatives et vont changer.",
+    "plan.far": "Les prévisions au-delà du 3e jour sont approximatives et vont changer.",
     "plan.general": "Général pour la journée",
     "plan.save": "Enregistrer le plan",
     "plan.savedToast": "Plan enregistré",
@@ -1598,4 +1598,5 @@ export const fr = {
     "plan.chart.show": "Afficher le graphique météo",
     "plan.chart.title": "48 heures avant et 12 heures après midi du jour choisi",
     "plan.chart.note": "Les zones vertes sont les meilleures périodes ; la ligne pointillée marque le début de la journée.",
+    "plan.attr": "Données météo : MET Norway (CC BY 4.0).",
 };

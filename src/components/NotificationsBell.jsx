@@ -3,6 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { Bell } from "lucide-react";
 
+// v3.197 — how often the bell asks the server while the app is open in front. It was 30 s: with many
+// users that alone is the biggest part of the free Vercel/Supabase request budget (about 120 requests an
+// hour per open app). 2 minutes is a quarter of it; the bell is also refreshed at once when the app comes
+// back to the front, so nothing feels stale.
+const NOTIFICATION_POLL_MS = 120000;
+
 export default function NotificationsBell() {
   const [notifications, setNotifications] = useState([]);
   const [open, setOpen] = useState(false);
@@ -38,7 +44,7 @@ export default function NotificationsBell() {
     const interval = setInterval(() => {
       if (document.hidden) return;
       loadNotifications();
-    }, 30000);
+    }, NOTIFICATION_POLL_MS);
     const onVisible = () => {
       if (!document.hidden) loadNotifications();
     };

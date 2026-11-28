@@ -26,8 +26,8 @@ export default function CatchMap({ latitude, longitude, label }) {
         style={{ height: "220px", width: "100%" }}
       >
         <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; OpenStreetMap'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         />
         <Marker position={[lat, lng]} icon={fishIcon}>
           {label && <Popup>{label}</Popup>}

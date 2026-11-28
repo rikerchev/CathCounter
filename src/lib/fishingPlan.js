@@ -4,9 +4,10 @@
 // FORECAST, and splits the day into six periods. Nothing here changes the advice
 // of the active session.
 import { rateConditions, decideZone, habitatSeason, fmt, PS_ARROW, compassKey, waveBank } from "@/lib/fishActivity";
+import { getSeries, estimateWaterTemp } from "@/lib/weatherSource";
 
-/** the forecast reaches today + 15 days */
-export const PLAN_DAYS = 16;
+/** MET Norway forecasts ~9 days ahead (hourly for ~2.7 days, then every 6 h): today + 9 */
+export const PLAN_DAYS = 10;
 
 /** from/to in hours; "night" runs from 20:00 until 05:00 of the next day (to = 29) */
 export const PERIODS = [
@@ -28,10 +29,6 @@ const PERIOD_RATING = {
   autumn: [1, 2, 2, 2, 2, 1],
 };
 
-const WATER_TAU_HOURS = 72; // the water follows the air with a lag of ~3 days (same as weather.js)
-const FORECAST_TTL_MS = 15 * 60 * 1000;
-const FETCH_TIMEOUT_MS = 15000;
-const _cache = new Map();
 
 const r1 = (n) => Math.round(n * 10) / 10;
 const pad = (n) => String(n).padStart(2, "0");
@@ -48,45 +45,26 @@ export function fromYmd(s) {
 }
 
 /**
- * Hourly forecast for the place: 7 past days (for the pressure trend and the
- * water-temperature estimate) + 16 forecast days, in the LOCAL time of the place.
- * Throws when there is no usable answer.
+ * Hourly series for the place: the last 7 days (the device's own log, see
+ * weatherSource.js — for the pressure trend and the water temperature estimate) + the
+ * forecast (~9 days), in the LOCAL time of the place. Throws when there is no usable answer.
  */
 export async function fetchForecast(lat, lng) {
-  const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`;
-  const hit = _cache.get(key);
-  if (hit && Date.now() - hit.t < FORECAST_TTL_MS) return hit.f;
-  const url =
-    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}` +
-    `&hourly=temperature_2m,pressure_msl,wind_speed_10m,wind_direction_10m` +
-    `&past_days=7&forecast_days=${PLAN_DAYS}&wind_speed_unit=ms&timezone=auto`;
-  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;
-  try {
-    const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
-    if (!res.ok) throw new Error("forecast_failed");
-    const d = await res.json();
-    const h = d.hourly;
-    if (!h || !Array.isArray(h.time) || h.time.length < 48) throw new Error("forecast_no_data");
-    const f = {
-      times: h.time,
-      temp: h.temperature_2m || [],
-      press: h.pressure_msl || [],
-      speed: h.wind_speed_10m || [],
-      dir: h.wind_direction_10m || [],
-      offsetSec: Number(d.utc_offset_seconds) || 0,
-    };
-    _cache.set(key, { t: Date.now(), f });
-    return f;
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
+  const s = await getSeries(lat, lng);
+  return { times: s.times, temp: s.temp, press: s.press, speed: s.speed, dir: s.dir, offsetSec: s.offsetSec };
 }
 
-/** today's date and hour at the place, and the last day the forecast covers */
+/** today's date and hour at the place, and the last day with data through midday (the plan needs it) */
 export function forecastRange(f) {
   const iso = new Date(Date.now() + f.offsetSec * 1000).toISOString();
-  return { today: iso.slice(0, 10), hour: Number(iso.slice(11, 13)), max: String(f.times[f.times.length - 1]).slice(0, 10) };
+  let max = String(f.times[f.times.length - 1]).slice(0, 10);
+  for (let i = f.times.length - 1; i >= 0; i--) {
+    if (String(f.times[i]).endsWith("T12:00")) {
+      max = String(f.times[i]).slice(0, 10);
+      break;
+    }
+  }
+  return { today: iso.slice(0, 10), hour: Number(iso.slice(11, 13)), max };
 }
 
 function mean(arr) {
@@ -104,18 +82,6 @@ function meanDirection(degs) {
     c += Math.cos((d * Math.PI) / 180);
   }
   return (Math.round((Math.atan2(s, c) * 180) / Math.PI) + 360) % 360;
-}
-
-/** water temperature estimate at hour `idx`: lagging mean of the last 7 days of air temperature */
-function estimateWater(temp, idx) {
-  const alpha = 1 - Math.exp(-1 / WATER_TAU_HOURS);
-  let ew = null;
-  for (let i = Math.max(0, idx - 167); i <= idx; i++) {
-    const v = temp[i];
-    if (typeof v !== "number") continue;
-    ew = ew == null ? v : ew + alpha * (v - ew);
-  }
-  return ew == null ? null : Math.round(Math.max(0, Math.min(32, ew)) * 2) / 2;
 }
 
 function levelOf(score) {
@@ -150,9 +116,13 @@ export function buildPlan({ forecast, dateStr }) {
       air_pressure: at(f.press, mid),
       wind_speed: mean(hours.map((i) => at(f.speed, i))),
       wind_direction: meanDirection(hours.map((i) => at(f.dir, i))),
-      water_temperature: estimateWater(f.temp, mid),
+      water_temperature: estimateWaterTemp(f.temp, mid),
     };
-    if (cur.air_pressure != null && at(f.press, mid - 3) != null) cur.pressure_trend = r1(cur.air_pressure - f.press[mid - 3]);
+    if (cur.air_pressure != null) {
+      // the change over the last 3 h; where the log does not reach back (first visit of a place) the change over the next 3 h
+      if (at(f.press, mid - 3) != null) cur.pressure_trend = r1(cur.air_pressure - f.press[mid - 3]);
+      else if (at(f.press, mid + 3) != null) cur.pressure_trend = r1(f.press[mid + 3] - cur.air_pressure);
+    }
     if (cur.air_pressure != null && at(f.press, mid - 24) != null) cur.pressure_change_24h = r1(cur.air_pressure - f.press[mid - 24]);
     const airD24 = at(f.temp, mid) != null && at(f.temp, mid - 24) != null ? r1(f.temp[mid] - f.temp[mid - 24]) : null;
 
