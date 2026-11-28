@@ -217,6 +217,113 @@ export function describePeriod(p, t) {
   };
 }
 
+// ---- the calendar, the day summary and the chart (v3.195) ----------------------
+
+/** the best period score of every day of the forecast: { "YYYY-MM-DD": { score, level } } */
+export function dayScores(forecast) {
+  const out = {};
+  const range = forecastRange(forecast);
+  const d = fromYmd(range.today);
+  for (let i = 0; i < PLAN_DAYS + 1; i++) {
+    const ds = ymd(d);
+    if (ds > range.max) break;
+    const plan = buildPlan({ forecast, dateStr: ds });
+    if (plan) {
+      const usable = plan.periods.filter((p) => !p.unavailable && !p.passed);
+      if (usable.length) {
+        const top = usable.reduce((a, b) => (b.score > a.score ? b : a));
+        out[ds] = { score: top.score, level: top.level };
+      }
+    }
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
+const mode = (arr, fallback) => {
+  const cnt = new Map();
+  for (const v of arr) cnt.set(v, (cnt.get(v) || 0) + 1);
+  let best = fallback;
+  let n = 0;
+  for (const [v, c] of cnt) if (c > n || (c === n && v === fallback)) {
+    best = v;
+    n = c;
+  }
+  return best;
+};
+
+/**
+ * The day as ONE advice instead of six repeated ones: the recommendation, the relief
+ * and the bottom are written once ("for the whole day") and a period shows its own
+ * text only when it differs; plus a short "why these periods" sentence.
+ */
+export function summarizeDay(plan, t) {
+  const periods = plan.periods.filter((p) => !p.unavailable);
+  const descs = {};
+  for (const p of periods) descs[p.id] = describePeriod(p, t);
+  const live = periods.filter((p) => !p.passed);
+  const pool = live.length ? live : periods;
+  const top = pool.reduce((a, b) => (b.score > a.score ? b : a), pool[0]);
+  const main = {
+    rec: mode(pool.map((p) => descs[p.id].rec), descs[top.id].rec),
+    rel: mode(pool.map((p) => descs[p.id].rel), descs[top.id].rel),
+    bot: mode(pool.map((p) => descs[p.id].bot), descs[top.id].bot),
+  };
+  const diff = {};
+  for (const p of periods) {
+    const d = descs[p.id];
+    diff[p.id] = { rec: d.rec !== main.rec, rel: d.rel !== main.rel, bot: d.bot !== main.bot };
+  }
+
+  // why the best periods are the best: the time of day for the season, then the weather
+  let why = null;
+  const bestPeriods = plan.best.map((id) => periods.find((p) => p.id === id)).filter(Boolean);
+  if (bestPeriods.length && plan.bestLevel !== "low") {
+    const tp = bestPeriods[0];
+    const reasons = [];
+    if (bestPeriods.some((p) => p.tod === 2)) reasons.push(t("plan.why.t." + tp.season));
+    if (tp.r.ps === "stable" || tp.r.ps === "slowFall") reasons.push(t("plan.why.w." + tp.r.ps));
+    const ws = tp.cur.wind_speed;
+    if (ws != null && ws >= 1.5 && ws <= 6) reasons.push(t("plan.why.w.wind"));
+    const w = tp.cur.water_temperature;
+    if (w != null && w >= 15 && w <= 24) reasons.push(t("plan.why.w.water"));
+    const list = bestPeriods.slice().sort((a, b) => a.from - b.from).map((p) => t("plan.p." + p.id)).join(", "); // in time order
+    why = reasons.length
+      ? fmt(t("plan.why"), { list, reasons: reasons.slice(0, 3).join(", ") })
+      : fmt(t("plan.best"), { list });
+  }
+  return { main, descs, diff, why };
+}
+
+const utcMs = (iso) => {
+  const [d, h] = String(iso).split("T");
+  const [y, m, dd] = d.split("-").map(Number);
+  return Date.UTC(y, m - 1, dd, Number((h || "0").slice(0, 2)) || 0);
+};
+
+/**
+ * The weather around the chosen day for the chart: from 48 h before midday of the
+ * day to 12 h after it (= to the end of that day), in the local time of the place
+ * (the x values are UTC-labelled local times). `areas` mark the best periods.
+ */
+export function forecastSeries(f, dateStr, bestIds = []) {
+  const ref = f.times.indexOf(`${dateStr}T12:00`);
+  if (ref < 0) return null;
+  const from = Math.max(0, ref - 48);
+  const to = Math.min(f.times.length - 1, ref + 12);
+  const points = [];
+  for (let i = from; i <= to; i++) {
+    const num = (v, k) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * k) / k : null);
+    points.push({ t: utcMs(f.times[i]), temp: num(f.temp[i], 10), press: num(f.press[i], 10), wind: num(f.speed[i], 10) });
+  }
+  const dayStart = utcMs(`${dateStr}T00:00`);
+  const end = points[points.length - 1].t;
+  const areas = PERIODS.filter((p) => bestIds.includes(p.id))
+    .map((p) => ({ id: p.id, x1: dayStart + p.from * 3600000, x2: Math.min(dayStart + p.to * 3600000, end) }))
+    .filter((a) => a.x1 < a.x2);
+  return { points, dayStart, areas };
+}
+
 // ---- saved plans (this device only) -------------------------------------------
 
 const PLANS_KEY = "catchcount_plans_v1";

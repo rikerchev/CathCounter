@@ -5,25 +5,29 @@ import "leaflet/dist/leaflet.css";
 import { format } from "date-fns";
 import { bg, cs, de, enGB, es, fr, hu, it, mk, nl, pl, ro, ru, sk, srLatn, tr, uk } from "date-fns/locale";
 import {
-  Loader2, CalendarDays, Search, LocateFixed, Save, Trash2, FolderOpen, Thermometer, Gauge, Wind, MapPin, ClipboardCheck,
+  Loader2, CalendarDays, Search, LocateFixed, Save, Trash2, FolderOpen, Thermometer, Gauge, Wind, MapPin, ClipboardCheck, ChevronLeft, ChevronRight, LineChart as ChartIcon,
 } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { useToast } from "@/components/ui/use-toast";
-import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import PlanChart from "@/components/PlanChart";
 import { getCurrentLocation, lookupPlaceName } from "@/lib/geolocation";
 import { searchPlaces } from "@/lib/placeSearch";
 import {
-  PERIODS, PLAN_DAYS, fetchForecast, forecastRange, buildPlan, describePeriod, ymd, fromYmd, readPlans, savePlan, deletePlan,
+  PLAN_DAYS, fetchForecast, forecastRange, buildPlan, summarizeDay, dayScores, forecastSeries, ymd, fromYmd, readPlans, savePlan, deletePlan,
 } from "@/lib/fishingPlan";
 
 // v3.194 — "Бъди подготвен": pick a day (up to 16 days ahead) and a place on the
 // map (the current location by default, or an address) and get an advice for
 // each of six periods of the day, from the same analysis as the live advice but
 // on the weather FORECAST. Separate from the advice of the active session.
+// v3.195 — the calendar shows the best activity percent of every day; the advice of
+// the day is written once (a period shows its own text only where it differs) with
+// a short "why"; an option shows the weather chart (48 h before .. 12 h after midday).
 
 const DATE_LOCALES = { bg, cs, de, en: enGB, es, fr, hu, it, mk, nl, pl, ro, ru, sk, sr: srLatn, tr, uk };
 const DEFAULT_CENTER = [42.7, 25.3]; // Bulgaria, used until a place is chosen
@@ -34,6 +38,12 @@ const LEVEL_STYLE = {
   good: "bg-lime-100 text-lime-800 dark:bg-lime-900/40 dark:text-lime-300",
   medium: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
   low: "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300",
+};
+const PCT_COLOR = {
+  high: "text-emerald-700 dark:text-emerald-300",
+  good: "text-lime-700 dark:text-lime-300",
+  medium: "text-amber-700 dark:text-amber-300",
+  low: "text-rose-700 dark:text-rose-300",
 };
 
 const pinIcon = L.divIcon({
@@ -75,9 +85,11 @@ export default function BePrepared() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState(null); // null = no search yet
   const [searching, setSearching] = useState(false);
-  const [calOpen, setCalOpen] = useState(false);
+  const [showChart, setShowChart] = useState(false);
+  const [chartSel, setChartSel] = useState("temp");
   const [plans, setPlans] = useState(() => readPlans(uid));
   const nameReq = useRef(0);
+  const detailsRef = useRef(null);
 
   const dateLocale = DATE_LOCALES[lang] || enGB;
 
@@ -168,11 +180,33 @@ export default function BePrepared() {
   }, [range, dateStr]);
 
   const plan = useMemo(() => (forecast ? buildPlan({ forecast, dateStr }) : null), [forecast, dateStr]);
+  const sum = useMemo(() => (plan ? summarizeDay(plan, t) : null), [plan, t]);
+  const scores = useMemo(() => (forecast ? dayScores(forecast) : {}), [forecast]);
+  const chartData = useMemo(() => (forecast && showChart ? forecastSeries(forecast, dateStr, plan && plan.bestLevel !== "low" ? plan.best : []) : null), [forecast, showChart, dateStr, plan]);
 
   const minStr = range ? range.today : ymd(new Date());
   const maxStr = range ? range.max : ymd(new Date(Date.now() + (PLAN_DAYS - 1) * 86400000));
   const selected = fromYmd(dateStr);
   const dateLabel = format(selected, "PPPP", { locale: dateLocale });
+
+  // a calendar cell: the day number and the best activity percent of that day
+  const DayContent = useMemo(
+    () =>
+      function PlanDay({ date, activeModifiers }) {
+        const s = scores[ymd(date)];
+        return (
+          <div className="flex flex-col items-center justify-center leading-none gap-1">
+            <span className="text-sm">{date.getDate()}</span>
+            {s && !activeModifiers.outside ? (
+              <span className={`text-[10px] font-semibold ${activeModifiers.selected ? "text-primary-foreground" : PCT_COLOR[s.level]}`}>{s.score}%</span>
+            ) : (
+              <span className="text-[10px] opacity-0">0</span>
+            )}
+          </div>
+        );
+      },
+    [scores]
+  );
 
   const doSearch = async (e) => {
     e?.preventDefault?.();
@@ -192,6 +226,13 @@ export default function BePrepared() {
     pick(r.lat, r.lng, r.name, true);
     setResults(null);
     setQuery("");
+  };
+
+  const onPickDay = (d) => {
+    if (!d) return;
+    setDateStr(ymd(d));
+    // the details are below the calendar: bring them into view
+    setTimeout(() => detailsRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }), 60);
   };
 
   const onSave = () => {
@@ -216,42 +257,6 @@ export default function BePrepared() {
           {t("nav.beReady")}
         </h1>
         <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("plan.subtitle")}</p>
-      </div>
-
-      {/* date */}
-      <div className="space-y-1">
-        <p className="text-xs font-medium text-slate-500 dark:text-muted-foreground">{t("plan.date")}</p>
-        <Popover open={calOpen} onOpenChange={setCalOpen}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              className="flex w-full items-center gap-2 rounded-md border border-input bg-transparent px-3 h-10 text-left text-sm shadow-sm"
-            >
-              <CalendarDays className="h-4 w-4 flex-shrink-0 text-cyan-600" />
-              <span className="truncate first-letter:uppercase">{dateLabel}</span>
-            </button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-auto p-0">
-            <Calendar
-              mode="single"
-              locale={dateLocale}
-              weekStartsOn={1}
-              selected={selected}
-              defaultMonth={selected}
-              onSelect={(d) => {
-                if (d) {
-                  setDateStr(ymd(d));
-                  setCalOpen(false);
-                }
-              }}
-              disabled={(d) => {
-                const s = ymd(d);
-                return s < minStr || s > maxStr;
-              }}
-            />
-            <p className="px-3 pb-3 text-[11px] text-slate-500 dark:text-muted-foreground">{t("plan.limit").replace("{n}", String(PLAN_DAYS))}</p>
-          </PopoverContent>
-        </Popover>
       </div>
 
       {/* place: search + map */}
@@ -307,110 +312,167 @@ export default function BePrepared() {
         </div>
       </div>
 
-      {/* result */}
-      {!pos ? (
-        <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("plan.pickPlace")}</p>
-      ) : loading && !plan ? (
-        <div className="flex items-center justify-center gap-2 py-8 text-slate-500">
-          <Loader2 className="w-5 h-5 animate-spin text-cyan-500" />
-          {t("plan.loading")}
+      {/* calendar: every day shows the best activity percent of that day */}
+      <div className="space-y-1">
+        <p className="text-xs font-medium text-slate-500 dark:text-muted-foreground">{t("plan.date")}</p>
+        <div className="rounded-xl border border-slate-200 dark:border-border bg-white dark:bg-card p-2">
+          <Calendar
+            mode="single"
+            locale={dateLocale}
+            weekStartsOn={1}
+            selected={selected}
+            defaultMonth={selected}
+            fromMonth={fromYmd(minStr)}
+            toMonth={fromYmd(maxStr)}
+            onSelect={onPickDay}
+            disabled={(d) => {
+              const s = ymd(d);
+              return s < minStr || s > maxStr;
+            }}
+            className="p-1"
+            classNames={{
+              months: "flex flex-col",
+              month: "space-y-2 w-full",
+              head_cell: "flex-1 text-muted-foreground rounded-md font-normal text-[0.8rem]",
+              cell: "flex-1 relative p-0 text-center text-sm focus-within:relative focus-within:z-20",
+              day: cn(buttonVariants({ variant: "ghost" }), "h-12 w-full p-0 font-normal aria-selected:opacity-100"),
+            }}
+            components={{
+              DayContent,
+              IconLeft: ({ className, ...p }) => <ChevronLeft className={cn("h-4 w-4", className)} {...p} />,
+              IconRight: ({ className, ...p }) => <ChevronRight className={cn("h-4 w-4", className)} {...p} />,
+            }}
+          />
         </div>
-      ) : error ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-900/20 dark:border-rose-900 px-3 py-3 space-y-2">
-          <p className="text-sm text-rose-800 dark:text-rose-300">{error}</p>
-          <Button type="button" variant="outline" className="h-9" onClick={() => loadForecast(pos.lat, pos.lng)}>
-            {t("plan.retry")}
-          </Button>
-        </div>
-      ) : plan ? (
-        <div className="space-y-3">
-          {/* summary of the day */}
-          <div className="rounded-xl bg-white dark:bg-card border border-cyan-100 dark:border-border shadow-sm px-3 py-2.5 space-y-1.5">
-            <div className="flex items-start justify-between gap-2">
-              <p className="text-sm font-semibold text-slate-800 dark:text-foreground first-letter:uppercase">{dateLabel}</p>
-              <Button type="button" variant="outline" className="h-8 px-2.5 text-xs gap-1" onClick={onSave}>
-                <Save className="w-3.5 h-3.5" />
-                {t("plan.save")}
-              </Button>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-muted-foreground">{pos.name}</p>
-            {plan.water != null && (
-              <p className="text-xs text-slate-600 dark:text-muted-foreground">{t("plan.water").replace("{w}", String(plan.water).replace(".", t("fa.dec") === "fa.dec" ? "." : t("fa.dec")))}</p>
-            )}
-            <p className="text-[13px] leading-snug font-medium text-cyan-800 dark:text-cyan-200 bg-cyan-50 dark:bg-cyan-900/30 rounded-lg px-3 py-1.5">
-              {plan.best.length === 0
-                ? t("plan.allPassed")
-                : plan.bestLevel === "low"
-                  ? t("plan.weak")
-                  : t("plan.best").replace("{list}", plan.best.map((id) => t("plan.p." + id)).join(", "))}
-            </p>
-            {plan.daysAhead > 7 && <p className="text-[11px] text-amber-700 dark:text-amber-400">{t("plan.far")}</p>}
+        <p className="text-[11px] text-slate-500 dark:text-muted-foreground">
+          {forecast ? t("plan.cal.note") : t("plan.cal.wait")} {t("plan.limit").replace("{n}", String(PLAN_DAYS))}
+        </p>
+      </div>
+
+      {/* the chosen day */}
+      <div ref={detailsRef} className="scroll-mt-16">
+        {!pos ? (
+          <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("plan.pickPlace")}</p>
+        ) : loading && !plan ? (
+          <div className="flex items-center justify-center gap-2 py-8 text-slate-500">
+            <Loader2 className="w-5 h-5 animate-spin text-cyan-500" />
+            {t("plan.loading")}
           </div>
-
-          {/* the six periods */}
-          {plan.periods.map((p) => {
-            if (p.unavailable) return null;
-            const d = describePeriod(p, t);
-            const isBest = plan.best.includes(p.id) && plan.bestLevel !== "low";
-            return (
-              <div
-                key={p.id}
-                className={`rounded-xl border bg-white dark:bg-card px-3 py-2 space-y-1.5 ${p.passed ? "opacity-60" : ""} ${
-                  isBest ? "border-emerald-300 dark:border-emerald-700" : "border-slate-200 dark:border-border"
-                }`}
-              >
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="text-sm font-semibold text-slate-800 dark:text-foreground">{t("plan.p." + p.id)}</span>
-                  <span className="text-xs text-slate-500 dark:text-muted-foreground">
-                    {hh(p.from)}–{hh(p.to)}
-                  </span>
-                  {p.current && <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-300">{t("plan.now")}</span>}
-                  {p.passed && <span className="text-[11px] text-slate-500">{t("plan.passed")}</span>}
-                  <span className={`ml-auto text-xs font-medium px-2 py-0.5 rounded-full ${LEVEL_STYLE[p.level] || ""}`}>{d.badge}</span>
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {d.chips.map((c) => {
-                    const Icon = CHIP_ICON[c.id];
-                    return (
-                      <span key={c.id} className="inline-flex items-center gap-1 text-[11px] leading-none px-2 py-1 rounded-full border border-slate-200 dark:border-border text-slate-600 dark:text-muted-foreground">
-                        {Icon && <Icon className="w-3 h-3 flex-shrink-0" />}
-                        {c.text}
-                      </span>
-                    );
-                  })}
-                </div>
-                <p className="text-[13px] leading-snug font-medium text-cyan-800 dark:text-cyan-200 bg-cyan-50 dark:bg-cyan-900/30 rounded-lg px-3 py-1.5">{d.rec}</p>
-                <p className="text-xs text-slate-600 dark:text-muted-foreground">
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-300">{t("fa.w.h.relief")}: </span>
-                  {d.rel}
+        ) : error ? (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-900/20 dark:border-rose-900 px-3 py-3 space-y-2">
+            <p className="text-sm text-rose-800 dark:text-rose-300">{error}</p>
+            <Button type="button" variant="outline" className="h-9" onClick={() => loadForecast(pos.lat, pos.lng)}>
+              {t("plan.retry")}
+            </Button>
+          </div>
+        ) : plan && sum ? (
+          <div className="space-y-3">
+            {/* summary of the day */}
+            <div className="rounded-xl bg-white dark:bg-card border border-cyan-100 dark:border-border shadow-sm px-3 py-2.5 space-y-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-sm font-semibold text-slate-800 dark:text-foreground first-letter:uppercase flex items-center gap-1.5">
+                  <CalendarDays className="w-4 h-4 text-cyan-600 flex-shrink-0" />
+                  {dateLabel}
                 </p>
+                <Button type="button" variant="outline" className="h-8 px-2.5 text-xs gap-1" onClick={onSave}>
+                  <Save className="w-3.5 h-3.5" />
+                  {t("plan.save")}
+                </Button>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-muted-foreground">{pos.name}</p>
+              {plan.water != null && (
                 <p className="text-xs text-slate-600 dark:text-muted-foreground">
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-300">{t("fa.w.h.bottom")}: </span>
-                  {d.bot}
+                  {t("plan.water").replace("{w}", String(plan.water).replace(".", t("fa.dec") === "fa.dec" ? "." : t("fa.dec")))}
                 </p>
-              </div>
-            );
-          })}
-
-          {/* general guidance for the day */}
-          <div className="rounded-xl border border-slate-200 dark:border-border bg-slate-50/60 dark:bg-muted/20 px-3 py-2.5 space-y-1.5">
-            <p className="text-xs font-medium text-slate-500 dark:text-muted-foreground">{t("plan.general")}</p>
-            {plan.season && (
-              <div className="text-xs text-slate-700 dark:text-foreground">
-                <p className="font-semibold text-emerald-700 dark:text-emerald-300">{t("fa.w.h.time")}</p>
-                <p>{t("fa.w.time." + plan.season)}</p>
-              </div>
-            )}
-            <div className="text-xs text-slate-700 dark:text-foreground">
-              <p className="font-semibold text-emerald-700 dark:text-emerald-300">{t("fa.w.h.edge")}</p>
-              <p>{t("fa.w.edge")}</p>
+              )}
+              <p className="text-[13px] leading-snug font-medium text-cyan-800 dark:text-cyan-200 bg-cyan-50 dark:bg-cyan-900/30 rounded-lg px-3 py-1.5">
+                {plan.best.length === 0 ? t("plan.allPassed") : plan.bestLevel === "low" ? t("plan.weak") : sum.why}
+              </p>
+              {plan.daysAhead > 7 && <p className="text-[11px] text-amber-700 dark:text-amber-400">{t("plan.far")}</p>}
             </div>
+
+            {/* ONE recommendation for the whole day */}
+            <div className="rounded-xl border border-slate-200 dark:border-border bg-white dark:bg-card px-3 py-2.5 space-y-1.5">
+              <p className="text-xs font-medium text-slate-500 dark:text-muted-foreground">{t("plan.dayRec")}</p>
+              <p className="text-[13px] leading-snug text-slate-800 dark:text-foreground">{sum.main.rec}</p>
+              <p className="text-xs text-slate-600 dark:text-muted-foreground">
+                <span className="font-semibold text-emerald-700 dark:text-emerald-300">{t("fa.w.h.relief")}: </span>
+                {sum.main.rel}
+              </p>
+              <p className="text-xs text-slate-600 dark:text-muted-foreground">
+                <span className="font-semibold text-emerald-700 dark:text-emerald-300">{t("fa.w.h.bottom")}: </span>
+                {sum.main.bot}
+              </p>
+              <p className="text-xs text-slate-600 dark:text-muted-foreground">
+                <span className="font-semibold text-emerald-700 dark:text-emerald-300">{t("fa.w.h.edge")}: </span>
+                {t("fa.w.edge")}
+              </p>
+            </div>
+
+            {/* the chart on request */}
+            <div className="space-y-2">
+              <Button type="button" variant="outline" className="h-9 text-sm gap-1.5" onClick={() => setShowChart((v) => !v)} aria-pressed={showChart}>
+                <ChartIcon className="w-4 h-4" />
+                {showChart ? t("fa.chart.hide") : t("plan.chart.show")}
+              </Button>
+              {chartData && (
+                <div className="rounded-xl border border-slate-200 dark:border-border bg-white dark:bg-card px-2 py-2">
+                  <PlanChart data={chartData} sel={chartSel} onSel={setChartSel} />
+                </div>
+              )}
+            </div>
+
+            {/* the six periods: weather and, only where it differs, an own text */}
+            {plan.periods.map((p) => {
+              if (p.unavailable) return null;
+              const d = sum.descs[p.id];
+              const df = sum.diff[p.id];
+              const isBest = plan.best.includes(p.id) && plan.bestLevel !== "low";
+              return (
+                <div
+                  key={p.id}
+                  className={`rounded-xl border bg-white dark:bg-card px-3 py-2 space-y-1.5 ${p.passed ? "opacity-60" : ""} ${
+                    isBest ? "border-emerald-300 dark:border-emerald-700" : "border-slate-200 dark:border-border"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-sm font-semibold text-slate-800 dark:text-foreground">{t("plan.p." + p.id)}</span>
+                    <span className="text-xs text-slate-500 dark:text-muted-foreground">
+                      {hh(p.from)}–{hh(p.to)}
+                    </span>
+                    {p.current && <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-300">{t("plan.now")}</span>}
+                    {p.passed && <span className="text-[11px] text-slate-500">{t("plan.passed")}</span>}
+                    <span className={`ml-auto text-xs font-medium px-2 py-0.5 rounded-full ${LEVEL_STYLE[p.level] || ""}`}>{d.badge}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {d.chips.map((c) => {
+                      const Icon = CHIP_ICON[c.id];
+                      return (
+                        <span key={c.id} className="inline-flex items-center gap-1 text-[11px] leading-none px-2 py-1 rounded-full border border-slate-200 dark:border-border text-slate-600 dark:text-muted-foreground">
+                          {Icon && <Icon className="w-3 h-3 flex-shrink-0" />}
+                          {c.text}
+                        </span>
+                      );
+                    })}
+                  </div>
+                  {!p.passed && (df.rec || df.rel || df.bot) && (
+                    <div className="text-xs text-slate-700 dark:text-foreground space-y-0.5 bg-slate-50 dark:bg-muted/20 rounded-lg px-2.5 py-1.5">
+                      <p className="font-semibold text-emerald-700 dark:text-emerald-300">{t("plan.differs")}</p>
+                      {df.rec && <p>{d.rec}</p>}
+                      {df.rel && <p>{d.rel}</p>}
+                      {df.bot && <p>{d.bot}</p>}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
             <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{t("fa.w.note")}</p>
           </div>
-        </div>
-      ) : (
-        <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("plan.noForecast")}</p>
-      )}
+        ) : (
+          <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("plan.noForecast")}</p>
+        )}
+      </div>
 
       {/* saved plans */}
       <div className="space-y-2 pt-2">
