@@ -1599,4 +1599,5 @@ export const sr = {
     "plan.chart.title": "48 sati pre i 12 sati posle podneva izabranog dana",
     "plan.chart.note": "Zelene zone su najbolji periodi; isprekidana linija je početak dana.",
     "plan.attr": "Meteorološki podaci: MET Norway (CC BY 4.0).",
+    "plan.attr.wapi": "Meteorološki podaci: WeatherAPI.com.",
 };

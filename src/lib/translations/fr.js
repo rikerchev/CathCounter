@@ -1599,4 +1599,5 @@ export const fr = {
     "plan.chart.title": "48 heures avant et 12 heures après midi du jour choisi",
     "plan.chart.note": "Les zones vertes sont les meilleures périodes ; la ligne pointillée marque le début de la journée.",
     "plan.attr": "Données météo : MET Norway (CC BY 4.0).",
+    "plan.attr.wapi": "Données météo : WeatherAPI.com.",
 };

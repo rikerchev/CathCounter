@@ -28,7 +28,7 @@ import {
 // v3.195 — the calendar shows the best activity percent of every day; the advice of
 // the day is written once (a period shows its own text only where it differs) with
 // a short "why"; an option shows the weather chart (48 h before .. 12 h after midday).
-// v3.197 — the weather comes from MET Norway (lib/weatherSource.js): ~9 days ahead; the map
+// v3.199 — the weather comes from WeatherAPI.com (lib/weatherSource.js): 1 day back + 3 days ahead (the free plan); the map
 // uses the OSM tile address and the attribution the tile policy asks for.
 // v3.196 — the days of the neighbouring month shown in the first/last week of the grid
 // carry their percent too (and can be picked), so the forecast does not seem to end with the month.
@@ -79,7 +79,7 @@ export default function BePrepared() {
   const { toast } = useToast();
   const uid = user?.id || "";
 
-  const [pos, setPos] = useState(null); // { lat, lng, name }
+  const [pos, setPos] = useState(null); // { lat, lng, name, cc } — cc: country code (gives the time zone), "" = unknown, undefined = not known yet
   const [fly, setFly] = useState(null); // asks the map to centre on a place
   const [locating, setLocating] = useState(true);
   const [dateStr, setDateStr] = useState(ymd(new Date()));
@@ -99,25 +99,28 @@ export default function BePrepared() {
 
   // name of the picked place (reverse geocoding), without blocking the forecast
   const nameFor = useCallback(
-    async (lat, lng) => {
+    async (lat, lng, keepName) => {
       const req = ++nameReq.current;
       let name = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      let cc = "";
       try {
         const r = await lookupPlaceName(lat, lng, lang);
         if (r.status === "ok" && r.name) name = r.name;
+        cc = r.cc || "";
       } catch {
-        // keep the coordinates
+        // keep the coordinates; the zone then comes from the position
       }
-      if (req === nameReq.current) setPos((p) => (p && p.lat === lat && p.lng === lng ? { ...p, name } : p));
+      if (req === nameReq.current) setPos((p) => (p && p.lat === lat && p.lng === lng ? { ...p, name: keepName ? p.name : name, cc } : p));
     },
     [lang]
   );
 
   const pick = useCallback(
-    (lat, lng, name, flyTo) => {
-      setPos({ lat, lng, name: name || `${lat.toFixed(4)}, ${lng.toFixed(4)}` });
+    (lat, lng, name, flyTo, cc) => {
+      setPos({ lat, lng, name: name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`, cc });
       if (flyTo) setFly({ lat, lng });
-      if (!name) nameFor(lat, lng);
+      // the name and/or the country (= the time zone of the place) are still to be found
+      if (!name || cc === undefined) nameFor(lat, lng, !!name);
     },
     [nameFor]
   );
@@ -154,11 +157,11 @@ export default function BePrepared() {
   };
 
   // the forecast of the picked place (one request; the day is then chosen locally)
-  const loadForecast = useCallback(async (lat, lng) => {
+  const loadForecast = useCallback(async (lat, lng, cc) => {
     setLoading(true);
     setError("");
     try {
-      setForecast(await fetchForecast(lat, lng));
+      setForecast(await fetchForecast(lat, lng, cc));
     } catch {
       setForecast(null);
       setError(t("plan.error"));
@@ -169,10 +172,10 @@ export default function BePrepared() {
   }, []);
 
   useEffect(() => {
-    if (!pos) return undefined;
-    const id = setTimeout(() => loadForecast(pos.lat, pos.lng), 400);
+    if (!pos || pos.cc === undefined) return undefined; // wait for the country: the time zone of the place
+    const id = setTimeout(() => loadForecast(pos.lat, pos.lng, pos.cc), 400);
     return () => clearTimeout(id);
-  }, [pos?.lat, pos?.lng, loadForecast]);
+  }, [pos?.lat, pos?.lng, pos?.cc, loadForecast]);
 
   const range = useMemo(() => (forecast ? forecastRange(forecast) : null), [forecast]);
 
@@ -228,7 +231,7 @@ export default function BePrepared() {
   };
 
   const choose = (r) => {
-    pick(r.lat, r.lng, r.name, true);
+    pick(r.lat, r.lng, r.name, true, r.cc || "");
     setResults(null);
     setQuery("");
   };
@@ -242,12 +245,12 @@ export default function BePrepared() {
 
   const onSave = () => {
     if (!pos) return;
-    setPlans(savePlan(uid, { date: dateStr, lat: pos.lat, lng: pos.lng, name: pos.name }));
+    setPlans(savePlan(uid, { date: dateStr, lat: pos.lat, lng: pos.lng, name: pos.name, cc: pos.cc || "" }));
     toast({ title: t("plan.savedToast") });
   };
   const onOpen = (p) => {
     setDateStr(p.date);
-    pick(p.lat, p.lng, p.name, true);
+    pick(p.lat, p.lng, p.name, true, p.cc);
     window.scrollTo?.({ top: 0, behavior: "smooth" });
   };
   const onDelete = (id) => setPlans(deletePlan(uid, id));
@@ -366,7 +369,7 @@ export default function BePrepared() {
         ) : error ? (
           <div className="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-900/20 dark:border-rose-900 px-3 py-3 space-y-2">
             <p className="text-sm text-rose-800 dark:text-rose-300">{error}</p>
-            <Button type="button" variant="outline" className="h-9" onClick={() => loadForecast(pos.lat, pos.lng)}>
+            <Button type="button" variant="outline" className="h-9" onClick={() => loadForecast(pos.lat, pos.lng, pos.cc)}>
               {t("plan.retry")}
             </Button>
           </div>
@@ -473,7 +476,11 @@ export default function BePrepared() {
             })}
 
             <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{t("fa.w.note")}</p>
-            <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{t("plan.attr")}</p>
+            <p className="text-[11px] text-slate-500 dark:text-muted-foreground">
+              {forecast.source === "met"
+                ? t("plan.attr")
+                : `${t("plan.attr.wapi")}${forecast.station ? ` ${forecast.station}` : ""}`}
+            </p>
           </div>
         ) : (
           <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("plan.noForecast")}</p>

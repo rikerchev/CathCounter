@@ -1599,4 +1599,5 @@ export const uk = {
     "plan.chart.title": "48 годин до і 12 годин після полудня обраного дня",
     "plan.chart.note": "Зелені зони — найкращі періоди; пунктирна лінія — початок дня.",
     "plan.attr": "Метеодані: MET Norway (CC BY 4.0).",
+    "plan.attr.wapi": "Метеодані: WeatherAPI.com.",
 };

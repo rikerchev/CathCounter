@@ -1599,4 +1599,5 @@ export const nl = {
     "plan.chart.title": "48 uur voor en 12 uur na het middaguur van de gekozen dag",
     "plan.chart.note": "Groene zones zijn de beste periodes; de stippellijn is het begin van de dag.",
     "plan.attr": "Weergegevens: MET Norway (CC BY 4.0).",
+    "plan.attr.wapi": "Weergegevens: WeatherAPI.com.",
 };

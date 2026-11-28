@@ -1599,4 +1599,5 @@ export const ro = {
     "plan.chart.title": "48 de ore înainte și 12 ore după amiaza zilei alese",
     "plan.chart.note": "Zonele verzi sunt cele mai bune perioade; linia întreruptă este începutul zilei.",
     "plan.attr": "Date meteo: MET Norway (CC BY 4.0).",
+    "plan.attr.wapi": "Date meteo: WeatherAPI.com.",
 };

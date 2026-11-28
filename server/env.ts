@@ -60,4 +60,12 @@ export const env = {
   // endpoint checks it. Left empty, the endpoint just accepts any request —
   // acceptable since all it does is run a trivial read-only query.
   CRON_SECRET: optional("CRON_SECRET"),
+
+  // --- weather (server/routes/weather.ts): WeatherAPI.com ---
+  // Free key from weatherapi.com (100 000 calls/month). Without it /api/weather
+  // answers 503 and the app uses its second source (MET Norway).
+  WEATHERAPI_KEY: optional("WEATHERAPI_KEY"),
+  // free plan: 3 days of forecast (incl. today), 1 day of past; raise with a bigger plan
+  WEATHERAPI_FORECAST_DAYS: optional("WEATHERAPI_FORECAST_DAYS", "3"),
+  WEATHERAPI_HISTORY_DAYS: optional("WEATHERAPI_HISTORY_DAYS", "1"),
 };

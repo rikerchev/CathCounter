@@ -1,6 +1,7 @@
 /**
- * Weather for a catch — MET Norway Locationforecast (free, no API key; v3.197, see
- * lib/weatherSource.js — it replaced Open-Meteo, whose free plan excludes apps with ads).
+ * Weather for a catch — WeatherAPI.com through our /api/weather route, MET Norway as
+ * the fallback (v3.199, see lib/weatherSource.js — it replaced Open-Meteo, whose free
+ * plan excludes apps with ads).
  *
  * v3.171 — the last successful reading is remembered on the device (with where
  * and when it was taken). A catch made while the device is OFFLINE (or whose
@@ -121,16 +122,16 @@ export function setAdviceBaseline(w) {
 }
 
 /**
- * Current weather for the given coordinates (MET Norway, via lib/weatherSource.js).
+ * Current weather for the given coordinates (WeatherAPI.com, via lib/weatherSource.js).
  * Returns { air_temperature, cloudiness, wind_speed, air_pressure, wind_direction,
  * pressure_trend (hPa over the last 3 h), pressure_change_24h, water_temperature
  * (ESTIMATED from the last 7 days of air temperature), water_temperature_estimated }
  * and remembers it. Throws when there is no usable answer (network, timeout, empty data).
  *
- * v3.197 — the service has no past data: the "past" comes from the device's own log of
- * earlier answers (weatherSource.js). While that log does not reach 3 h back (a place
- * seen for the first time) the pressure trend is the change over the NEXT 3 h — the
- * pressure moves smoothly, so the direction is the same; the 24 h change is left out.
+ * v3.199 — the answer holds 1 day back plus the forecast, so the 3 h trend and the 24 h
+ * change come from the source itself. Only when the fallback service (no past data)
+ * answered, the pressure trend is the change over the NEXT 3 h — the pressure moves
+ * smoothly, so the direction is the same; the 24 h change is left out.
  */
 export async function fetchWeather(lat, lng) {
   const s = await getSeries(lat, lng);

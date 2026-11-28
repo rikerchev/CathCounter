@@ -1599,4 +1599,5 @@ export const es = {
     "plan.chart.title": "48 horas antes y 12 horas después del mediodía del día elegido",
     "plan.chart.note": "Las zonas verdes son los mejores periodos; la línea discontinua es el inicio del día.",
     "plan.attr": "Datos meteorológicos: MET Norway (CC BY 4.0).",
+    "plan.attr.wapi": "Datos meteorológicos: WeatherAPI.com.",
 };

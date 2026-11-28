@@ -6,7 +6,7 @@
 import { rateConditions, decideZone, habitatSeason, fmt, PS_ARROW, compassKey, waveBank } from "@/lib/fishActivity";
 import { getSeries, estimateWaterTemp } from "@/lib/weatherSource";
 
-/** MET Norway forecasts ~9 days ahead (hourly for ~2.7 days, then every 6 h): today + 9 */
+/** the calendar shows as many days as the weather source gives (WeatherAPI free plan: today + 2); never more than this */
 export const PLAN_DAYS = 10;
 
 /** from/to in hours; "night" runs from 20:00 until 05:00 of the next day (to = 29) */
@@ -45,13 +45,16 @@ export function fromYmd(s) {
 }
 
 /**
- * Hourly series for the place: the last 7 days (the device's own log, see
- * weatherSource.js — for the pressure trend and the water temperature estimate) + the
- * forecast (~9 days), in the LOCAL time of the place. Throws when there is no usable answer.
+ * Hourly series for the place: 1 day back + the forecast (3 days on the free plan),
+ * from WeatherAPI.com, see weatherSource.js, in the LOCAL time of the place
+ * (`cc` = its country code, for the time zone). Throws when there is no usable answer.
  */
-export async function fetchForecast(lat, lng) {
-  const s = await getSeries(lat, lng);
-  return { times: s.times, temp: s.temp, press: s.press, speed: s.speed, dir: s.dir, offsetSec: s.offsetSec };
+export async function fetchForecast(lat, lng, cc) {
+  const s = await getSeries(lat, lng, cc);
+  return {
+    times: s.times, temp: s.temp, press: s.press, speed: s.speed, dir: s.dir, offsetSec: s.offsetSec,
+    zone: s.zone, source: s.source, station: s.station,
+  };
 }
 
 /** today's date and hour at the place, and the last day with data through midday (the plan needs it) */

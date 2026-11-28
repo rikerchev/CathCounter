@@ -1599,4 +1599,5 @@ export const cs = {
     "plan.chart.title": "48 hodin před polednem vybraného dne a 12 hodin po něm",
     "plan.chart.note": "Zelené zóny jsou nejlepší období; přerušovaná čára je začátek dne.",
     "plan.attr": "Meteorologická data: MET Norway (CC BY 4.0).",
+    "plan.attr.wapi": "Meteorologická data: WeatherAPI.com.",
 };

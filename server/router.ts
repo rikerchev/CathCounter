@@ -19,6 +19,7 @@ import { handleContactRoute } from "./routes/contact.js";
 import { handleAdRenewalsCron } from "./routes/adRenewals.js";
 import { handleCommunityRoute } from "./routes/community.js";
 import { handleAnalyticsRoute } from "./routes/analytics.js";
+import { handleWeatherRoute } from "./routes/weather.js";
 
 // The actual API logic, as a plain Web-standard (Request) -> Response
 // handler. Deliberately has no opinion about HOW it's served — main.ts wraps
@@ -47,6 +48,20 @@ async function route(req: Request): Promise<Response> {
 
   if (segments[0] !== "api") {
     return new Response("Not found", { status: 404 });
+  }
+
+  // v3.199 — the weather of a place (WeatherAPI.com): public, no database, no user —
+  // answered before anything that could wait for the database.
+  if (segments[1] === "weather") {
+    try {
+      return await handleWeatherRoute(req, segments.slice(2));
+    } catch (error) {
+      console.error("Unhandled weather error:", error);
+      return new Response(JSON.stringify({ error: "weather_unavailable" }), {
+        status: 502,
+        headers: { "content-type": "application/json" },
+      });
+    }
   }
 
   const user = await getUserFromRequest(req);

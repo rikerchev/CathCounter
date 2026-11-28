@@ -1599,4 +1599,5 @@ export const hu = {
     "plan.chart.title": "48 órával a kiválasztott nap dél előtt és 12 órával dél után",
     "plan.chart.note": "A zöld sávok a legjobb időszakok; a szaggatott vonal a nap kezdete.",
     "plan.attr": "Időjárási adatok: MET Norway (CC BY 4.0).",
+    "plan.attr.wapi": "Időjárási adatok: WeatherAPI.com.",
 };

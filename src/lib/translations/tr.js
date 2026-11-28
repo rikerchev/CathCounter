@@ -1599,4 +1599,5 @@ export const tr = {
     "plan.chart.title": "Seçilen günün öğlesinden 48 saat önce ve 12 saat sonra",
     "plan.chart.note": "Yeşil alanlar en iyi zamanlardır; kesikli çizgi günün başlangıcıdır.",
     "plan.attr": "Hava durumu verileri: MET Norway (CC BY 4.0).",
+    "plan.attr.wapi": "Hava durumu verileri: WeatherAPI.com.",
 };

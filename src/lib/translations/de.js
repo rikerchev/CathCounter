@@ -1599,4 +1599,5 @@ export const de = {
     "plan.chart.title": "48 Stunden vor und 12 Stunden nach Mittag des gewählten Tages",
     "plan.chart.note": "Grüne Bereiche sind die besten Zeiten; die gestrichelte Linie ist der Tagesbeginn.",
     "plan.attr": "Wetterdaten: MET Norway (CC BY 4.0).",
+    "plan.attr.wapi": "Wetterdaten: WeatherAPI.com.",
 };

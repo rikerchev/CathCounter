@@ -1599,4 +1599,5 @@ export const ru = {
     "plan.chart.title": "48 часов до и 12 часов после полудня выбранного дня",
     "plan.chart.note": "Зелёные зоны — лучшие периоды; пунктирная линия — начало дня.",
     "plan.attr": "Метеоданные: MET Norway (CC BY 4.0).",
+    "plan.attr.wapi": "Метеоданные: WeatherAPI.com.",
 };

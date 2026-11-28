@@ -36,7 +36,9 @@ export async function lookupPlaceName(latitude, longitude, lang) {
       ? labelParts.slice(0, 2).join(" — ")
       : data.display_name?.split(",").slice(0, 2).join(", ");
     // v3.126 — the settlement alone (used to label river fishing "река — село").
-    return name ? { status: "ok", name, place: placeName || "" } : { status: "empty" };
+    // v3.198 — cc: the ISO country code (the time zone of a place picked for planning).
+    const cc = String(a.country_code || "").toUpperCase();
+    return name ? { status: "ok", name, place: placeName || "", cc } : { status: "empty", cc };
   } catch {
     return { status: "error" };
   } finally {

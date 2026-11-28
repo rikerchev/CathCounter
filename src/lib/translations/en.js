@@ -1690,4 +1690,5 @@ export const en = {
     "plan.chart.title": "48 hours before and 12 hours after midday of the chosen day",
     "plan.chart.note": "Green zones are the best periods; the dashed line is the start of the day.",
     "plan.attr": "Weather data: MET Norway (CC BY 4.0).",
+    "plan.attr.wapi": "Weather data: WeatherAPI.com.",
 };

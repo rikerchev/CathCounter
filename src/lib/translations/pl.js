@@ -1599,4 +1599,5 @@ export const pl = {
     "plan.chart.title": "48 godzin przed i 12 godzin po południu wybranego dnia",
     "plan.chart.note": "Zielone strefy to najlepsze pory; linia przerywana to początek dnia.",
     "plan.attr": "Dane pogodowe: MET Norway (CC BY 4.0).",
+    "plan.attr.wapi": "Dane pogodowe: WeatherAPI.com.",
 };

@@ -1,31 +1,32 @@
-// v3.197 — the weather source of the whole app: MET Norway "Locationforecast"
-// (api.met.no) instead of Open-Meteo. Why: the free Open-Meteo API is for
-// NON-COMMERCIAL use only and counts any app that shows advertising as
-// commercial; MET Norway has no such clause, needs no key, is free (CC BY 4.0)
-// and asks only for moderate traffic (< 20 requests/s for the whole app).
+// v3.199 — the weather source of the whole app: WeatherAPI.com (free plan: 100 000
+// calls/month, commercial use allowed, ads are no problem), asked through OUR server
+// route /api/weather (server/routes/weather.ts), because their terms forbid the key
+// in a browser. A point forecast for the exact coordinates, hourly:
 //
-// What MET does NOT have: past data (only the forecast from the current hour,
-// ~9 days: hourly for ~2.7 days, then every 6 hours). So the app keeps its own
-// log on the device: every answer (past hours of the forecast included) is merged
-// into a per-place log of hourly values (latest answer wins, last 8 days kept).
-// What was a forecast a day ago is the "past" now; the pressure trend, the 24 h
-// change and the water temperature estimate (7 days of air temperature) read it.
-// A place visited for the first time has no past yet — see estimateWaterTemp().
+//   past      1 day back
+//   forecast  3 days (today + 2) — what the free plan gives; the limits are set by the
+//             server (env WEATHERAPI_FORECAST_DAYS / WEATHERAPI_HISTORY_DAYS), so a
+//             bigger plan or a premium-only longer calendar changes no code here.
 //
-// Requests are rare: one per place cell (~5 km) per hour at most (MET asks not to
-// repeat a request before its `Expires`, a global forecast is renewed every ~6 h).
+// Nothing is stored (the server passes the answer on, the CDN keeps it 15 min; here it
+// lives in memory for 15 min). Fallback when the server route is not set up, the monthly
+// quota is used up, or it does not answer: MET Norway (api.met.no, CC BY 4.0, forecast
+// for the point, ~9 days, no past). The place's time zone is the one WeatherAPI answers
+// (tz_id), else lib/timeZone.js from the country.
 
+import { zoneFor, offsetSecAt, zoneOk } from "@/lib/timeZone";
+
+const API_BASE = (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_API_URL) || "";
 const MET_URL = "https://api.met.no/weatherapi/locationforecast/2.0/compact";
-const TTL_MS = 60 * 60 * 1000; // an answer is reused for this long
-const STALE_OK_MS = 12 * 60 * 60 * 1000; // when the request fails, an answer this young is still used
-const FETCH_TIMEOUT_MS = 10000;
-const LOG_KEY = "catchcount_wlog_v1";
-const MAX_CELLS = 4;
-const KEEP_PAST_H = 8 * 24;
+const TTL_MS = 15 * 60 * 1000; // an answer is reused for this long
+const STALE_OK_MS = 6 * 60 * 60 * 1000; // when nothing answers, an answer this young is still used
+const FETCH_TIMEOUT_MS = 12000;
+const MAX_GAP_H = 6; // gaps between two readings up to this are bridged by interpolation
 const VIEW_PAST_H = 7 * 24;
 const HOUR = 3600000;
 const FIELDS = ["temp", "press", "speed", "dir", "cloud"];
 
+const memory = new Map(); // cell key -> { fetched, start, temp, press, speed, dir, cloud, source }
 const inflight = new Map();
 
 const hourFloor = (ms) => Math.floor(ms / HOUR) * HOUR;
@@ -38,42 +39,83 @@ function cellOf(lat, lng) {
   return { key: `${la.toFixed(2)},${ln.toFixed(2)}`, lat: la, lng: ln };
 }
 
-/**
- * UTC offset (seconds) used for the local time of a place. There is no time-zone
- * database here: when the device's own zone is plausible for the place (within
- * 2 h of its solar time) the device offset is used, otherwise the solar time
- * rounded to whole hours.
- */
-export function placeOffsetSec(lng) {
-  const dev = -new Date().getTimezoneOffset() * 60;
-  const solarH = Number(lng) / 15;
-  return Math.abs(dev / 3600 - solarH) <= 2 ? dev : Math.round(solarH) * 3600;
-}
-
-function readLog() {
+async function getJson(url) {
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;
   try {
-    const raw = localStorage.getItem(LOG_KEY);
-    const o = raw ? JSON.parse(raw) : {};
-    return o && typeof o === "object" ? o : {};
-  } catch {
-    return {};
+    const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+    if (!res.ok) throw new Error("weather_fetch_failed");
+    return await res.json();
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
-function writeLog(log) {
-  // keep the most recently fetched cells only
-  const keys = Object.keys(log).sort((a, b) => (log[b].fetched || 0) - (log[a].fetched || 0));
-  const out = {};
-  for (const k of keys.slice(0, MAX_CELLS)) out[k] = log[k];
-  try {
-    localStorage.setItem(LOG_KEY, JSON.stringify(out));
-  } catch {
-    // storage unavailable or full: the weather still works, just without a log
+/** readings [{t, temp, press, speed, dir, cloud}] -> hourly arrays (linear between readings; the wind direction through its vector) */
+function toHourly(pts, source) {
+  pts.sort((a, b) => a.t - b.t);
+  if (pts.length < 3) throw new Error("weather_no_data");
+  const start = hourFloor(pts[0].t);
+  const end = hourFloor(pts[pts.length - 1].t);
+  const n = Math.round((end - start) / HOUR) + 1;
+  const out = { start, source, temp: [], press: [], speed: [], dir: [], cloud: [] };
+  const rad = (x) => (x * Math.PI) / 180;
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const t = start + i * HOUR;
+    while (j < pts.length - 2 && pts[j + 1].t <= t) j++;
+    const a = pts[j];
+    const b = pts[j + 1];
+    const gapOk = (b.t - a.t) / HOUR <= MAX_GAP_H;
+    const f = b.t > a.t ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 0;
+    const inside = t >= a.t && t <= b.t;
+    const lin = (k) => {
+      if (a.t === t && a[k] != null) return a[k];
+      if (b.t === t && b[k] != null) return b[k];
+      if (!gapOk || !inside || a[k] == null || b[k] == null) return null;
+      return a[k] + (b[k] - a[k]) * f;
+    };
+    out.temp.push(lin("temp"));
+    out.press.push(lin("press"));
+    out.speed.push(lin("speed"));
+    out.cloud.push(lin("cloud"));
+    if (a.t === t && a.dir != null) out.dir.push(a.dir);
+    else if (b.t === t && b.dir != null) out.dir.push(b.dir);
+    else if (!gapOk || !inside || a.dir == null || b.dir == null) out.dir.push(null);
+    else {
+      const s = Math.sin(rad(a.dir)) * (1 - f) + Math.sin(rad(b.dir)) * f;
+      const c = Math.cos(rad(a.dir)) * (1 - f) + Math.cos(rad(b.dir)) * f;
+      out.dir.push((Math.round((Math.atan2(s, c) * 180) / Math.PI) + 360) % 360);
+    }
   }
+  return out;
 }
 
-/** MET timeseries -> hourly arrays (linear between the entries; the wind direction through its vector) */
-function parseMet(json) {
+/** WeatherAPI.com through our route: hourly rows { e: epoch s, t °C, p hPa, s km/h, d °, c % }; wind km/h -> m/s */
+async function loadWeatherApi(lat, lng) {
+  const json = await getJson(`${API_BASE}/api/weather?lat=${lat.toFixed(2)}&lon=${lng.toFixed(2)}`);
+  const rows = json && Array.isArray(json.hours) ? json.hours : [];
+  const pts = [];
+  for (const r of rows) {
+    if (!r || !isNum(r.e) || !isNum(r.t)) continue;
+    pts.push({
+      t: r.e * 1000,
+      temp: r.t,
+      press: isNum(r.p) ? r.p : null,
+      speed: isNum(r.s) ? r.s / 3.6 : null,
+      dir: isNum(r.d) ? r.d : null,
+      cloud: isNum(r.c) ? r.c : null,
+    });
+  }
+  const o = toHourly(pts, "weatherapi");
+  o.station = [json.name, json.country].filter(Boolean).join(", ");
+  o.tz = typeof json.tz === "string" ? json.tz : "";
+  return o;
+}
+
+/** MET Norway: forecast only (hourly ~2.7 days, then every 6 h), no past */
+async function loadMet(lat, lng) {
+  const json = await getJson(`${MET_URL}?lat=${lat.toFixed(2)}&lon=${lng.toFixed(2)}`);
   const ts = json && json.properties && json.properties.timeseries;
   if (!Array.isArray(ts) || ts.length < 3) throw new Error("weather_no_data");
   const pts = [];
@@ -90,78 +132,27 @@ function parseMet(json) {
       cloud: isNum(d.cloud_area_fraction) ? d.cloud_area_fraction : null,
     });
   }
-  if (pts.length < 3) throw new Error("weather_no_data");
-  const start = hourFloor(pts[0].t);
-  const end = hourFloor(pts[pts.length - 1].t);
-  const n = Math.round((end - start) / HOUR) + 1;
-  const out = { start, temp: [], press: [], speed: [], dir: [], cloud: [] };
-  let j = 0;
-  for (let i = 0; i < n; i++) {
-    const t = start + i * HOUR;
-    while (j < pts.length - 2 && pts[j + 1].t <= t) j++;
-    const a = pts[j];
-    const b = pts[j + 1];
-    const f = b.t > a.t ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 0;
-    const lin = (k) => (a[k] == null || b[k] == null ? (a[k] ?? b[k]) : a[k] + (b[k] - a[k]) * f);
-    out.temp.push(lin("temp"));
-    out.press.push(lin("press"));
-    out.speed.push(lin("speed"));
-    out.cloud.push(lin("cloud"));
-    if (a.dir == null || b.dir == null) out.dir.push(a.dir ?? b.dir);
-    else {
-      const rad = (x) => (x * Math.PI) / 180;
-      const s = Math.sin(rad(a.dir)) * (1 - f) + Math.sin(rad(b.dir)) * f;
-      const c = Math.cos(rad(a.dir)) * (1 - f) + Math.cos(rad(b.dir)) * f;
-      out.dir.push((Math.round((Math.atan2(s, c) * 180) / Math.PI) + 360) % 360);
-    }
-  }
-  return out;
-}
-
-/** merges a new series into the stored log of the cell (the newer values win), trims the old past */
-function merge(entry, series, nowMs) {
-  const minStart = hourFloor(nowMs) - KEEP_PAST_H * HOUR;
-  const sEnd = series.start + (series.temp.length - 1) * HOUR;
-  if (!entry || !Array.isArray(entry.temp) || !entry.temp.length) {
-    const cut = Math.max(0, Math.round((minStart - series.start) / HOUR));
-    const o = { start: series.start + cut * HOUR };
-    for (const k of FIELDS) o[k] = series[k].slice(cut);
-    return o;
-  }
-  const eEnd = entry.start + (entry.temp.length - 1) * HOUR;
-  const start = Math.max(Math.min(entry.start, series.start), minStart);
-  const end = Math.max(eEnd, sEnd);
-  const n = Math.round((end - start) / HOUR) + 1;
-  const o = { start };
-  for (const k of FIELDS) {
-    const arr = new Array(n).fill(null);
-    const put = (src, srcStart) => {
-      for (let i = 0; i < src.length; i++) {
-        const idx = Math.round((srcStart + i * HOUR - start) / HOUR);
-        if (idx >= 0 && idx < n && src[i] != null) arr[idx] = src[i];
-      }
-    };
-    put(entry[k] || [], entry.start);
-    put(series[k], series.start);
-    o[k] = arr;
-  }
-  return o;
+  return toHourly(pts, "met"); // the entries are at most 6 h apart: MAX_GAP_H bridges them
 }
 
 /**
- * The series the callers get: the last 7 days + the forecast, with local time strings.
- * It always reaches back to the start of the day before yesterday at the place (empty
- * values where the log has nothing yet), so "today" always exists as a whole day.
+ * The series the callers get: the last days + the forecast, with local time strings of the
+ * place's zone. It always reaches back to the start of the day before yesterday at the
+ * place (empty values where nothing is known), so "today" always exists as a whole day.
  */
-function view(entry, nowMs) {
-  const off = entry.off;
+function view(entry, nowMs, zoneGuess) {
+  const zone = entry.tz && zoneOk(entry.tz) ? entry.tz : zoneGuess;
+  const off = offsetSecAt(zone, nowMs);
   const nowH = hourFloor(nowMs);
   const dayMs = 24 * HOUR;
   const midnight = Math.floor((nowH + off * 1000) / dayMs) * dayMs - off * 1000; // local midnight today, as a UTC instant
   const from = Math.min(Math.max(entry.start, nowH - VIEW_PAST_H * HOUR), midnight - 2 * dayMs);
   const end = entry.start + (entry.temp.length - 1) * HOUR;
   const n = Math.round((end - from) / HOUR) + 1;
-  const out = { t0: from, offsetSec: off, fetchedAt: entry.fetched, times: [] };
+  const out = {
+    t0: from, offsetSec: off, zone, source: entry.source, station: entry.station || "", stationKm: null,
+    fetchedAt: entry.fetched, times: [],
+  };
   for (const k of FIELDS) {
     const arr = new Array(n);
     for (let i = 0; i < n; i++) {
@@ -170,7 +161,10 @@ function view(entry, nowMs) {
     }
     out[k] = arr;
   }
-  for (let i = 0; i < n; i++) out.times.push(new Date(from + i * HOUR + off * 1000).toISOString().slice(0, 13) + ":00");
+  for (let i = 0; i < n; i++) {
+    const t = from + i * HOUR;
+    out.times.push(new Date(t + offsetSecAt(zone, t) * 1000).toISOString().slice(0, 13) + ":00");
+  }
   out.nowIndex = Math.round((nowH - from) / HOUR);
   return out;
 }
@@ -181,47 +175,44 @@ const coversNow = (entry, nowMs) => {
 };
 
 /**
- * Hourly series around now for a place: { t0 (ms of index 0), offsetSec, times
+ * Hourly series around now for a place: { t0 (ms of index 0), offsetSec, zone, times
  * (local "YYYY-MM-DDTHH:00"), temp (°C), press (hPa, sea level), speed (m/s),
- * dir (° the wind blows FROM), cloud (%), nowIndex, fetchedAt }. Values may be null.
- * Throws when there is neither an answer nor a young enough stored one.
+ * dir (° the wind blows FROM), cloud (%), nowIndex, fetchedAt, source ("weatherapi"|"met"),
+ * station (the place name WeatherAPI answered) }. Values may be null. `cc` = ISO country code of the place when
+ * known (it gives the time zone). Throws when there is no answer at all.
  */
-export async function getSeries(lat, lng) {
+export async function getSeries(lat, lng, cc) {
   const cell = cellOf(lat, lng);
+  const zone = zoneFor(lat, lng, cc);
   const now = Date.now();
-  const log = readLog();
-  const entry = log[cell.key];
-  if (entry && now - entry.fetched < TTL_MS && coversNow(entry, now)) return view(entry, now);
-  if (inflight.has(cell.key)) return inflight.get(cell.key);
+  const hit = memory.get(cell.key);
+  if (hit && now - hit.fetched < TTL_MS && coversNow(hit, now)) return view(hit, now, zone);
+  if (inflight.has(cell.key)) return view(await inflight.get(cell.key), Date.now(), zone);
 
   const job = (async () => {
-    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;
+    let entry = null;
     try {
-      const res = await fetch(`${MET_URL}?lat=${cell.lat.toFixed(2)}&lon=${cell.lng.toFixed(2)}`, ctrl ? { signal: ctrl.signal } : undefined);
-      if (!res.ok) throw new Error("weather_fetch_failed");
-      const series = parseMet(await res.json());
-      const t = Date.now();
-      const fresh = readLog();
-      const merged = merge(fresh[cell.key], series, t);
-      merged.lat = cell.lat;
-      merged.lng = cell.lng;
-      merged.fetched = t;
-      merged.off = placeOffsetSec(cell.lng);
-      fresh[cell.key] = merged;
-      writeLog(fresh);
-      return view(merged, t);
-    } catch (e) {
-      // the service did not answer: an answer from the last hours is better than none
-      if (entry && now - entry.fetched < STALE_OK_MS && coversNow(entry, now)) return view(entry, now);
-      throw e;
-    } finally {
-      if (timer) clearTimeout(timer);
+      entry = await loadWeatherApi(cell.lat, cell.lng);
+    } catch {
+      entry = null; // not set up / quota used up / no answer: the second source
     }
+    if (!entry || !coversNow(entry, Date.now())) {
+      try {
+        entry = await loadMet(cell.lat, cell.lng);
+      } catch (e) {
+        // nothing answered: an answer from the last hours is better than none
+        if (hit && now - hit.fetched < STALE_OK_MS && coversNow(hit, now)) return hit;
+        throw e;
+      }
+    }
+    entry.fetched = Date.now();
+    memory.set(cell.key, entry);
+    if (memory.size > 12) memory.delete(memory.keys().next().value);
+    return entry;
   })();
   inflight.set(cell.key, job);
   try {
-    return await job;
+    return view(await job, Date.now(), zone);
   } finally {
     inflight.delete(cell.key);
   }
@@ -230,10 +221,9 @@ export async function getSeries(lat, lng) {
 /**
  * The water temperature estimate (°C, 0.5 steps, 0..32) at hour `idx`: the air
  * temperature of the last 7 days, averaged with a lag of ~3 days (the water
- * follows the air slowly). Where less than 2 days of the past are known (a place
- * seen for the first time) the average starts from the air temperature of the
- * surrounding 2 days instead — a rougher estimate that improves by itself as the
- * log fills.
+ * follows the air slowly). Where less than 2 days of the past are known (the real
+ * observations reach ~2 days back) the average starts from the air temperature of
+ * the surrounding 2 days instead — a rougher estimate.
  */
 export function estimateWaterTemp(temp, idx) {
   const alpha = 1 - Math.exp(-1 / 72);
