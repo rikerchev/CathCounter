@@ -182,12 +182,12 @@ export default function CatchDetails() {
             <CatchMap latitude={catchItem.latitude} longitude={catchItem.longitude} label={catchItem.location} />
           </div>
         )}
-        <InfoRow icon={Cloud} label={t("details.cloudiness")} value={catchItem.cloudiness ? t(`cloudiness.${catchItem.cloudiness}`) : "—"} />
-        <InfoRow icon={Wind} label={t("details.windSpeed")} value={catchItem.wind_speed != null ? `${catchItem.wind_speed} m/s` : "—"} />
         <InfoRow icon={Gauge} label={t("weather.airPressure")} value={catchItem.air_pressure != null ? `${catchItem.air_pressure} hPa` : "—"} />
         <InfoRow icon={Activity} label={t("weather.pressureTrend")} value={catchItem.pressure_trend != null ? `${catchItem.pressure_trend > 0 ? "+" : ""}${catchItem.pressure_trend} hPa` : "—"} />
+        <InfoRow icon={Wind} label={t("details.windSpeed")} value={catchItem.wind_speed != null ? `${catchItem.wind_speed} m/s` : "—"} />
         <InfoRow icon={Droplets} label={t("weather.waterTemp")} value={catchItem.water_temperature != null ? `${catchItem.water_temperature} °C` : "—"} />
         <InfoRow icon={Compass} label={t("weather.windDirection")} value={catchItem.wind_direction != null ? `${t("compass." + compassKey(catchItem.wind_direction))} (${catchItem.wind_direction}°)` : "—"} />
+        {catchItem.cloudiness && <InfoRow icon={Cloud} label={t("details.cloudiness")} value={t(`cloudiness.${catchItem.cloudiness}`)} />}
         {catchItem.notes && (
           <div className="pt-3">
             <div className="text-xs text-slate-400 mb-1">{t("details.notes")}</div>

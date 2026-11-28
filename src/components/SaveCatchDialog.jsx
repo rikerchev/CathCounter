@@ -16,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Camera, Fish, Loader2, Thermometer, Cloud, Wind, Gauge, Compass } from "lucide-react";
+import { Camera, Fish, Loader2, Thermometer, Wind, Gauge, Compass } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import { getWeatherForCatch, getLastKnownWeather } from "@/lib/weather";
 import { COMPASS, nearestOctant } from "@/lib/fishActivity";
@@ -192,8 +192,7 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave 
 
   if (!catchData) return null;
 
-  const cloudOptions = ["clear", "partly_cloudy", "cloudy", "overcast"];
-
+  
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
@@ -340,18 +339,16 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave 
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-slate-500 flex items-center gap-1">
-                  <Cloud className="w-3 h-3" /> {t("saveCatch.cloudiness")}
+                  <Gauge className="w-3 h-3" /> {t("weather.airPressure")} (hPa)
                 </Label>
-                <Select value={cloudiness} onValueChange={setCloudiness}>
-                  <SelectTrigger className="h-9 text-sm">
-                    <SelectValue placeholder={t("weather.selectCloudiness")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {cloudOptions.map((c) => (
-                      <SelectItem key={c} value={c}>{t(`cloudiness.${c}`)}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Input
+                  type="number"
+                  step="0.1"
+                  value={airPressure}
+                  onChange={(e) => setAirPressure(e.target.value)}
+                  placeholder="1013"
+                  className="h-9 text-sm"
+                />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-slate-500 flex items-center gap-1">
@@ -363,19 +360,6 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave 
                   value={windSpeed}
                   onChange={(e) => setWindSpeed(e.target.value)}
                   placeholder="3.5"
-                  className="h-9 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs text-slate-500 flex items-center gap-1">
-                  <Gauge className="w-3 h-3" /> {t("weather.airPressure")} (hPa)
-                </Label>
-                <Input
-                  type="number"
-                  step="0.1"
-                  value={airPressure}
-                  onChange={(e) => setAirPressure(e.target.value)}
-                  placeholder="1013"
                   className="h-9 text-sm"
                 />
               </div>
