@@ -136,6 +136,31 @@ async function loadMet(lat, lng) {
 }
 
 /**
+ * "Be prepared" needs more days than WeatherAPI's free plan gives (3). The days after its
+ * last hour are taken from MET Norway (the same point, ~9 days) and appended AS THEY ARE —
+ * nothing is blended or recalculated. `extFrom` marks where the second source starts.
+ */
+async function extendWithMet(entry, lat, lng) {
+  try {
+    const met = await loadMet(lat, lng);
+    const end = entry.start + (entry.temp.length - 1) * HOUR;
+    const metEnd = met.start + (met.temp.length - 1) * HOUR;
+    if (metEnd <= end) return entry;
+    const from = end + HOUR;
+    const out = { ...entry };
+    for (const k of FIELDS) out[k] = entry[k].slice();
+    for (let t = from; t <= metEnd; t += HOUR) {
+      const j = Math.round((t - met.start) / HOUR);
+      for (const k of FIELDS) out[k].push(j >= 0 && j < met[k].length ? met[k][j] : null);
+    }
+    out.extFrom = from;
+    return out;
+  } catch {
+    return entry; // MET did not answer: the days of the first source alone
+  }
+}
+
+/**
  * The series the callers get: the last days + the forecast, with local time strings of the
  * place's zone. It always reaches back to the start of the day before yesterday at the
  * place (empty values where nothing is known), so "today" always exists as a whole day.
@@ -166,6 +191,7 @@ function view(entry, nowMs, zoneGuess) {
     out.times.push(new Date(t + offsetSecAt(zone, t) * 1000).toISOString().slice(0, 13) + ":00");
   }
   out.nowIndex = Math.round((nowH - from) / HOUR);
+  out.extIndex = entry.extFrom ? Math.round((entry.extFrom - from) / HOUR) : null; // first hour taken from MET Norway
   return out;
 }
 
@@ -178,21 +204,26 @@ const coversNow = (entry, nowMs) => {
  * Hourly series around now for a place: { t0 (ms of index 0), offsetSec, zone, times
  * (local "YYYY-MM-DDTHH:00"), temp (°C), press (hPa, sea level), speed (m/s),
  * dir (° the wind blows FROM), cloud (%), nowIndex, fetchedAt, source ("weatherapi"|"met"),
- * station (the place name WeatherAPI answered) }. Values may be null. `cc` = ISO country code of the place when
- * known (it gives the time zone). Throws when there is no answer at all.
+ * station (the place name WeatherAPI answered), extIndex (index of the first hour taken from
+ * MET Norway, or null) }. Values may be null. `cc` = ISO country code of the place when
+ * known (it gives the time zone). `opts.extend`: append MET Norway's later days to a WeatherAPI
+ * answer (the planner). Throws when there is no answer at all.
  */
-export async function getSeries(lat, lng, cc) {
+export async function getSeries(lat, lng, cc, opts = {}) {
+  const extend = !!opts.extend;
   const cell = cellOf(lat, lng);
   const zone = zoneFor(lat, lng, cc);
   const now = Date.now();
-  const hit = memory.get(cell.key);
+  const key = extend ? `${cell.key}|x` : cell.key;
+  const hit = memory.get(key);
   if (hit && now - hit.fetched < TTL_MS && coversNow(hit, now)) return view(hit, now, zone);
-  if (inflight.has(cell.key)) return view(await inflight.get(cell.key), Date.now(), zone);
+  if (inflight.has(key)) return view(await inflight.get(key), Date.now(), zone);
 
   const job = (async () => {
     let entry = null;
     try {
       entry = await loadWeatherApi(cell.lat, cell.lng);
+      if (extend) entry = await extendWithMet(entry, cell.lat, cell.lng);
     } catch {
       entry = null; // not set up / quota used up / no answer: the second source
     }
@@ -206,15 +237,15 @@ export async function getSeries(lat, lng, cc) {
       }
     }
     entry.fetched = Date.now();
-    memory.set(cell.key, entry);
+    memory.set(key, entry);
     if (memory.size > 12) memory.delete(memory.keys().next().value);
     return entry;
   })();
-  inflight.set(cell.key, job);
+  inflight.set(key, job);
   try {
     return view(await job, Date.now(), zone);
   } finally {
-    inflight.delete(cell.key);
+    inflight.delete(key);
   }
 }
 

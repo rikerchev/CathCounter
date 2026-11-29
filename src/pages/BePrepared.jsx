@@ -28,7 +28,7 @@ import {
 // v3.195 — the calendar shows the best activity percent of every day; the advice of
 // the day is written once (a period shows its own text only where it differs) with
 // a short "why"; an option shows the weather chart (48 h before .. 12 h after midday).
-// v3.199 — the weather comes from WeatherAPI.com (lib/weatherSource.js): 1 day back + 3 days ahead (the free plan); the map
+// v3.201 — the weather comes from WeatherAPI.com (lib/weatherSource.js): 1 day back + 3 days ahead (the free plan), the later days (~9 in all) from MET Norway; the map
 // uses the OSM tile address and the attribution the tile policy asks for.
 // v3.196 — the days of the neighbouring month shown in the first/last week of the grid
 // carry their percent too (and can be picked), so the forecast does not seem to end with the month.
@@ -396,7 +396,7 @@ export default function BePrepared() {
               <p className="text-[13px] leading-snug font-medium text-cyan-800 dark:text-cyan-200 bg-cyan-50 dark:bg-cyan-900/30 rounded-lg px-3 py-1.5">
                 {plan.best.length === 0 ? t("plan.allPassed") : plan.bestLevel === "low" ? t("plan.weak") : sum.why}
               </p>
-              {plan.daysAhead > 3 && <p className="text-[11px] text-amber-700 dark:text-amber-400">{t("plan.far")}</p>}
+              {(forecast.extDate ? dateStr >= forecast.extDate : plan.daysAhead > 3) && <p className="text-[11px] text-amber-700 dark:text-amber-400">{t("plan.far")}</p>}
             </div>
 
             {/* ONE recommendation for the whole day */}
@@ -481,6 +481,7 @@ export default function BePrepared() {
                 ? t("plan.attr")
                 : `${t("plan.attr.wapi")}${forecast.station ? ` ${forecast.station}` : ""}`}
             </p>
+            {forecast.extDate && <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{t("plan.attr")}</p>}
           </div>
         ) : (
           <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("plan.noForecast")}</p>

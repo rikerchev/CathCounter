@@ -45,15 +45,17 @@ export function fromYmd(s) {
 }
 
 /**
- * Hourly series for the place: 1 day back + the forecast (3 days on the free plan),
- * from WeatherAPI.com, see weatherSource.js, in the LOCAL time of the place
+ * Hourly series for the place: 1 day back + the forecast (3 days of WeatherAPI.com on the free
+ * plan, then MET Norway to ~9 days), see weatherSource.js, in the LOCAL time of the place
  * (`cc` = its country code, for the time zone). Throws when there is no usable answer.
  */
 export async function fetchForecast(lat, lng, cc) {
-  const s = await getSeries(lat, lng, cc);
+  const s = await getSeries(lat, lng, cc, { extend: true });
   return {
     times: s.times, temp: s.temp, press: s.press, speed: s.speed, dir: s.dir, offsetSec: s.offsetSec,
     zone: s.zone, source: s.source, station: s.station,
+    // the first local date whose hours come from MET Norway (the days after WeatherAPI's 3), or null
+    extDate: s.extIndex != null && s.times[s.extIndex] ? String(s.times[s.extIndex]).slice(0, 10) : null,
   };
 }
 
