@@ -36,6 +36,26 @@ const formatDuration = (s) => {
 // dialog opens; `spot` ({ id, shape, hex }): the catch belongs to a spot, not to a rod.
 // In every case the title and the Save button sit in a bar fixed to the top of the
 // dialog, so saving never needs a scroll, and the weight starts empty.
+// v4.004 — in the competition (`fast`) the species chosen last is chosen again when the
+// dialog opens: the bait is usually for one species, so most of the time it is one
+// tap less. Kept in localStorage (best effort).
+const LAST_SPECIES_KEY = "catchcount_last_species";
+function readLastSpecies() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST_SPECIES_KEY) || "null");
+    return v && typeof v.species === "string" ? v : null;
+  } catch {
+    return null;
+  }
+}
+function writeLastSpecies(species, custom) {
+  try {
+    localStorage.setItem(LAST_SPECIES_KEY, JSON.stringify({ species, custom: custom || "" }));
+  } catch {
+    // ignore
+  }
+}
+
 export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave, spot = null, fast = false }) {
   const { t } = useLanguage();
   const [species, setSpecies] = useState("");
@@ -64,8 +84,9 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
 
   useEffect(() => {
     if (open) {
-      setSpecies("");
-      setCustomSpecies("");
+      const last = fast ? readLastSpecies() : null;
+      setSpecies(last ? last.species : "");
+      setCustomSpecies(last ? last.custom || "" : "");
       setNotes("");
       setWeight(""); // v4.001 — empty: quicker to type
       setAirTemp("");
@@ -178,6 +199,7 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
         date: new Date().toISOString(),
       };
 
+      if (fast && species) writeLastSpecies(species, customSpecies);
       const created = onSave ? await onSave(payload) : await saveCatch(payload);
 
       if (photoFile && created?.id) {
@@ -214,7 +236,19 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
         <div className="sticky top-0 z-10 -mx-6 -mt-6 px-6 pr-12 pt-5 pb-3 bg-background border-b flex items-center gap-3">
           <DialogHeader className="flex-1 min-w-0">
             <DialogTitle className="flex items-center gap-2">
-              <Fish className="w-5 h-5 text-cyan-600 flex-shrink-0" /> <span className="truncate">{t("saveCatch.title")}</span>
+              {fast && spot ? (
+                <>
+                  <SpotShape shape={spot.shape} color={spot.hex} size={20} />
+                  <span className="truncate">{t("spot.spot")} {catchData.rod}</span>
+                  {spot.weight > 0 && (
+                    <span className="text-cyan-600 tabular-nums whitespace-nowrap">· {Math.round(spot.weight * 100) / 100} kg</span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Fish className="w-5 h-5 text-cyan-600 flex-shrink-0" /> <span className="truncate">{t("saveCatch.title")}</span>
+                </>
+              )}
             </DialogTitle>
           </DialogHeader>
           <Button
@@ -227,6 +261,133 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
         </div>
 
         <div className="space-y-4">
+          {fast ? (
+            <>
+          {/* v4.004 — competition: weight (empty, big) and species first, then the photo,
+              then the details that matter less (spot, fight time, distance, location) */}
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="weight" className="text-xs text-slate-500">
+                {t("saveCatch.weight")}
+              </Label>
+              <Input
+                id="weight"
+                ref={weightRef}
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={weight}
+                onChange={(e) => setWeight(e.target.value)}
+                className="h-14 text-2xl font-semibold"
+              />
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  onClick={() => setWeight("0.2")}
+                  className="flex-1 text-xs px-1.5 py-1 rounded-md bg-slate-100 hover:bg-cyan-50 text-slate-600 min-h-[36px]"
+                >
+                  {t("saveCatch.feederCompare")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWeight("1")}
+                  className="flex-1 text-xs px-1.5 py-1 rounded-md bg-slate-100 hover:bg-cyan-50 text-slate-600 min-h-[36px]"
+                >
+                  {t("saveCatch.palmCompare")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWeight("0.5")}
+                  className="flex-1 text-xs px-1.5 py-1 rounded-md bg-slate-100 hover:bg-cyan-50 text-slate-600 min-h-[36px]"
+                >
+                  {t("saveCatch.defaultWeight")}
+                </button>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="species" className="text-xs text-slate-500">
+                {t("saveCatch.species")}
+              </Label>
+              <SpeciesSelector
+                value={species}
+                customValue={customSpecies}
+                onChange={setSpecies}
+                onCustomChange={setCustomSpecies}
+              />
+            </div>
+          </div>
+
+          {/* Photo */}
+          <div className="space-y-2">
+            <Label className="text-sm">{t("saveCatch.photo")}</Label>
+            <button
+              type="button"
+              onClick={handlePhotoClick}
+              className="flex flex-col items-center justify-center border-2 border-dashed border-slate-200 rounded-xl p-4 cursor-pointer hover:border-cyan-400 transition-colors w-full"
+            >
+              {photoPreview ? (
+                <img src={photoPreview} alt="catch" className="max-h-40 rounded-lg" />
+              ) : (
+                <div className="text-center text-slate-400">
+                  <Camera className="w-8 h-8 mx-auto mb-1" />
+                  <span className="text-xs">
+                    {processingPhoto ? t("saveCatch.uploading") : t("saveCatch.tapToUpload")}
+                  </span>
+                </div>
+              )}
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="absolute opacity-0 w-0 h-0 overflow-hidden"
+              onChange={handlePhoto}
+            />
+          </div>
+
+          {/* Summary */}
+          <div className="grid grid-cols-2 gap-2 text-sm">
+            <div className="rounded-lg bg-slate-50 p-2">
+              <div className="text-slate-400 text-xs">{spot ? t("spot.spot") : t("saveCatch.rod")}</div>
+              <div className="font-semibold flex items-center gap-1.5">
+                {spot ? (
+                  <>
+                    <SpotShape shape={spot.shape} color={spot.hex} size={16} /> {t("spot.spot")} {catchData.rod}
+                  </>
+                ) : (
+                  <>{t("rod.rod")} {catchData.rod}</>
+                )}
+              </div>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-2">
+              <div className="text-slate-400 text-xs">{t("saveCatch.fightTime")}</div>
+              <div className="font-semibold">{formatDuration(catchData.duration || 0)}</div>
+            </div>
+            {catchData.bait && (
+              <div className="rounded-lg bg-slate-50 p-2">
+                <div className="text-slate-400 text-xs">{t("saveCatch.bait")}</div>
+                <div className="font-semibold">{catchData.bait}</div>
+              </div>
+            )}
+            {catchData.distance && (
+              <div className="rounded-lg bg-slate-50 p-2">
+                <div className="text-slate-400 text-xs">{t("saveCatch.distance")}</div>
+                <div className="font-semibold">{catchData.distance}</div>
+              </div>
+            )}
+            {catchData.location && (
+              <div className="rounded-lg bg-slate-50 p-2 col-span-2">
+                <div className="text-slate-400 text-xs">{t("saveCatch.location")}</div>
+                <div className="font-semibold">{catchData.location}</div>
+              </div>
+            )}
+          </div>
+
+            </>
+          ) : (
+            <>
           {/* Summary */}
           <div className="grid grid-cols-2 gap-2 text-sm">
             <div className="rounded-lg bg-slate-50 p-2">
@@ -349,6 +510,9 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
             </div>
           </div>
 
+            </>
+          )}
+
           {/* Weather */}
           <div className="rounded-xl bg-sky-50/50 border border-sky-100 p-3 space-y-2">
             <Label className="text-sm font-medium text-sky-700">{t("saveCatch.weather")}</Label>
@@ -426,15 +590,18 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
           </div>
         </div>
 
-        <DialogFooter>
-          <Button
-            onClick={handleSave}
-            disabled={saving || processingPhoto}
-            className="w-full bg-cyan-600 hover:bg-cyan-700 h-11"
-          >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : t("saveCatch.save")}
-          </Button>
-        </DialogFooter>
+        {/* v4.004 — in the competition the Save button of the top bar is the only one */}
+        {!fast && (
+          <DialogFooter>
+            <Button
+              onClick={handleSave}
+              disabled={saving || processingPhoto}
+              className="w-full bg-cyan-600 hover:bg-cyan-700 h-11"
+            >
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : t("saveCatch.save")}
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

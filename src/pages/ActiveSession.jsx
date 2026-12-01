@@ -17,7 +17,7 @@ import FishAdvice from "@/components/FishAdvice";
 import { listBait } from "@/lib/baitRepository";
 import { saveCatch, updateCatchLocation, listCatchesByUser } from "@/lib/catchRepository";
 import { parseCatchDate } from "@/lib/dateUtils";
-import { resolveTimes } from "@/lib/competition";
+import { resolveTimes, spotStats } from "@/lib/competition";
 import { useAuth } from "@/lib/AuthContext";
 import { getAllCatches, getAllPendingPhotos } from "@/lib/localDb";
 import { uploadAllPendingPhotos } from "@/lib/pendingPhotos";
@@ -581,6 +581,62 @@ export default function ActiveSession() {
     </div>
   );
 
+  // v3.185 — compact header: title and timer/location on one line (the subtitle is gone)
+  // v4.004 — a const: in the competition it is shown next to the "Close session" button
+  const headerRow = (
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h1 className="text-lg font-bold text-slate-800 dark:text-foreground leading-tight">{t("session.title")}</h1>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-2.5 py-1 rounded-lg bg-slate-900 min-w-0">
+          {sessionActive ? (
+            <p className="text-xs text-white flex items-center gap-1">
+              <Timer className="w-3.5 h-3.5" />
+              {formatDuration(sessionElapsed)}
+            </p>
+          ) : (
+            <p className="text-xs text-white/70">{t("session.startByCasting")}</p>
+          )}
+          {sessionLocation && !competition.enabled && (
+            <p className="text-xs text-white/90 flex items-center gap-1">
+              <Navigation className="w-3 h-3 flex-shrink-0" />
+              <span className="truncate max-w-[55vw]">{sessionLocation}</span>
+            </p>
+          )}
+        </div>
+      </div>
+  );
+
+  // the competition switch and the advice button (one row, see the render)
+  const competitionSwitch = (
+      <label className={`flex min-w-0 items-center gap-2 px-2.5 py-1.5 ${competition.enabled ? "" : "flex-1"}  rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm cursor-pointer select-none`}>
+        <input
+          type="checkbox"
+          checked={competition.enabled}
+          onChange={(e) => {
+            if (!e.target.checked && competition.enabled && !window.confirm(t("sesscomp.disableConfirm"))) return;
+            sessionStore.setCompetitionEnabled(e.target.checked);
+            setRods(sessionStore.getRods());
+            setCompetition(sessionStore.getCompetition());
+          }}
+          className="w-4 h-4 accent-cyan-600"
+        />
+        <Trophy className="w-4 h-4 text-amber-500" />
+        <span className={`text-xs font-medium text-slate-700 dark:text-foreground truncate ${competition.enabled ? "hidden sm:inline" : ""}`}>{t("sesscomp.title")}</span>
+      </label>
+  );
+  // v3.183 — advice on request: a fresh analysis of the current weather
+  const adviceButton = (
+      <Button variant="outline" onClick={handleAdviceButton} disabled={adviceBusy} className="flex-shrink-0 text-xs min-h-[36px] h-auto px-3 rounded-xl">
+        {adviceBusy ? (
+          <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+        ) : adviceShown ? (
+          <X className="w-3.5 h-3.5 mr-1" />
+        ) : (
+          <Lightbulb className="w-3.5 h-3.5 mr-1 text-amber-500" />
+        )}
+        {t("fa.btn")}
+      </Button>
+  );
+
   // Mixed groundbaits summary
   const mixedSummary =
     mixedGroundbaits.length > 0 ? (
@@ -604,60 +660,22 @@ export default function ActiveSession() {
   if (savingSpot) {
     const r = rods.find((x) => x.id === savingSpot.id);
     if (r) savingSpot.hex = ROD_COLORS[rodColorIndex(r)].hex;
+    // v4.004 — the weight of this spot so far (shown in the title of the dialog)
+    const st = spotStats(competition.casts, rods.map((x) => x.id), resolveTimes(competition).start || null);
+    savingSpot.weight = (st.by[savingSpot.id] && st.by[savingSpot.id].weight) || 0;
   }
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-3 space-y-2.5">
-      {/* v3.185 — compact header: title and timer/location on one line (the subtitle is gone) */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h1 className="text-lg font-bold text-slate-800 dark:text-foreground leading-tight">{t("session.title")}</h1>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-2.5 py-1 rounded-lg bg-slate-900 min-w-0">
-          {sessionActive ? (
-            <p className="text-xs text-white flex items-center gap-1">
-              <Timer className="w-3.5 h-3.5" />
-              {formatDuration(sessionElapsed)}
-            </p>
-          ) : (
-            <p className="text-xs text-white/70">{t("session.startByCasting")}</p>
-          )}
-          {sessionLocation && !competition.enabled && (
-            <p className="text-xs text-white/90 flex items-center gap-1">
-              <Navigation className="w-3 h-3 flex-shrink-0" />
-              <span className="truncate max-w-[55vw]">{sessionLocation}</span>
-            </p>
-          )}
-        </div>
-      </div>
+      {/* v4.004 — in the competition the title + session time sit next to "Close session" (below) */}
+      {!competition.enabled && headerRow}
 
-      {/* v3.158 — competition mode switch */}
-      {/* v3.185 — competition switch and the advice button share one row */}
+      {/* v3.158 — competition mode switch; v3.185 — it and the advice button share one row;
+          v4.004 — in the competition the time left of the running period is on the same row */}
       <div className="flex items-stretch gap-2">
-      <label className="flex flex-1 min-w-0 items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm cursor-pointer select-none">
-        <input
-          type="checkbox"
-          checked={competition.enabled}
-          onChange={(e) => {
-            if (!e.target.checked && competition.enabled && !window.confirm(t("sesscomp.disableConfirm"))) return;
-            sessionStore.setCompetitionEnabled(e.target.checked);
-            setRods(sessionStore.getRods());
-            setCompetition(sessionStore.getCompetition());
-          }}
-          className="w-4 h-4 accent-cyan-600"
-        />
-        <Trophy className="w-4 h-4 text-amber-500" />
-        <span className="text-xs font-medium text-slate-700 dark:text-foreground truncate">{t("sesscomp.title")}</span>
-      </label>
-      {/* v3.183 — advice on request: a fresh analysis of the current weather */}
-      <Button variant="outline" onClick={handleAdviceButton} disabled={adviceBusy} className="flex-shrink-0 text-xs min-h-[36px] h-auto px-3 rounded-xl">
-        {adviceBusy ? (
-          <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
-        ) : adviceShown ? (
-          <X className="w-3.5 h-3.5 mr-1" />
-        ) : (
-          <Lightbulb className="w-3.5 h-3.5 mr-1 text-amber-500" />
-        )}
-        {t("fa.btn")}
-      </Button>
+        {competitionSwitch}
+        {competition.enabled && <CompetitionPanel competition={competition} />}
+        {adviceButton}
       </div>
 
       {/* v3.174 — fish-activity advice, right under the button (v3.186) */}
@@ -670,8 +688,8 @@ export default function ActiveSession() {
 
       {competition.enabled ? (
         <>
-          {/* v4.001 — competition: times (small), the shared countdown, the spots and the statistics */}
-          <CompetitionPanel competition={competition} />
+          {/* v4.001 — competition: the shared countdown, the spots and the statistics
+              (v4.004 — the time of the running period is in the top row) */}
           <CompetitionSession competition={competition} rods={rods} onLandFish={handleLandFish} />
           {/* the preparation (spots, groundbait, bait) is lower, out of the way of the quick work */}
           <SpotSetup
@@ -685,6 +703,8 @@ export default function ActiveSession() {
             }}
           />
           {mixedSummary}
+          {/* v4.004 — the title and the time of the session next to "Close session" */}
+          {headerRow}
           {sessionControls}
         </>
       ) : (

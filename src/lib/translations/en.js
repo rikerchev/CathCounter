@@ -339,6 +339,9 @@ export const en = {
     "spot.count": "Number of spots",
     "spot.nameDistance": "Name / distance",
     "spot.applyAll": "Apply groundbait and bait to all spots",
+    "spot.castsTitle": "Casts",
+    "spot.older": "older",
+    "spot.newest": "newest",
 
     "profile.title": "Profile Settings",
     "profile.subtitle": "Manage your account and preferences",

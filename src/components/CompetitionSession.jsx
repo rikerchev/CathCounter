@@ -16,7 +16,6 @@ import {
   formatPreset,
   parseMinutesInput,
   spotStats,
-  lastCasts,
   spotAdvice,
 } from "@/lib/competition";
 
@@ -106,8 +105,15 @@ export default function CompetitionSession({ competition, rods, onLandFish }) {
   const since = resolveTimes(competition).start || null;
   const stats = useMemo(() => spotStats(casts, spotIds, since), [casts, spotIds, since]);
 
-  // ---- the last 20 casts; a tap shows what it was for 3 seconds ----
-  const shown = lastCasts(casts);
+  // ---- all the casts in one row (oldest on the left, the newest on the right); a tap
+  // shows what it was for 3 seconds ----
+  const shown = casts;
+  const stripRef = useRef(null);
+  useEffect(() => {
+    // follow the newest cast
+    const el = stripRef.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [casts.length]);
   const [tip, setTip] = useState(null); // cast id
   const tipTimer = useRef(null);
   useEffect(() => () => clearTimeout(tipTimer.current), []);
@@ -311,10 +317,14 @@ export default function CompetitionSession({ competition, rods, onLandFish }) {
         </div>
       </div>
 
-      {/* The last 20 casts: filled = fish, hollow = empty cast */}
+      {/* All the casts: filled = fish, hollow = empty cast. Oldest on the left, the newest
+          on the right (the row follows it); swipe left/right to see the earlier ones. */}
       <div className="rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm px-2.5 py-2">
         <div className="flex items-center justify-between mb-1">
-          <p className="text-[11px] font-medium text-slate-600 dark:text-muted-foreground">{t("spot.last20")}</p>
+          <p className="text-[11px] font-medium text-slate-600 dark:text-muted-foreground">
+            {t("spot.castsTitle")}
+            {shown.length > 0 && <span className="text-slate-400 tabular-nums"> · {shown.length}</span>}
+          </p>
           <p className="text-[10px] text-slate-400 flex items-center gap-1">
             <SpotShape shape="circle" color="#64748b" size={10} /> {t("spot.fish")}
             <SpotShape shape="circle" color="#64748b" filled={false} size={10} className="ml-1" /> {t("spot.emptyCast")}
@@ -323,29 +333,39 @@ export default function CompetitionSession({ competition, rods, onLandFish }) {
         {shown.length === 0 ? (
           <p className="text-xs text-slate-400 py-1">{t("spot.noCasts")}</p>
         ) : (
-          <div className="grid grid-cols-10 gap-0.5">
-            {shown.map((c) => {
-              const s = look(c.s);
-              return (
-                <button
-                  key={c.i}
-                  type="button"
-                  onClick={() => showTip(c)}
-                  aria-label={tipText(c)}
-                  className={`h-8 flex items-center justify-center rounded-md ${tip === c.i ? "bg-slate-200 dark:bg-accent" : ""}`}
-                >
-                  <SpotShape shape={s.shape} color={s.hex} filled={c.r === 1} pulse={c.r === 0} size={20} />
-                </button>
-              );
-            })}
-          </div>
+          <>
+            <div ref={stripRef} className="flex gap-0.5 overflow-x-auto pb-1 [scrollbar-width:thin]" style={{ WebkitOverflowScrolling: "touch" }}>
+              {shown.map((c, idx) => {
+                const s = look(c.s);
+                const newest = idx === shown.length - 1;
+                return (
+                  <button
+                    key={c.i}
+                    type="button"
+                    onClick={() => showTip(c)}
+                    aria-label={tipText(c)}
+                    className={`flex-shrink-0 w-8 flex flex-col items-center justify-center rounded-md py-0.5 ${
+                      tip === c.i ? "bg-slate-200 dark:bg-accent" : newest ? "bg-slate-100 dark:bg-accent/60" : ""
+                    }`}
+                  >
+                    <SpotShape shape={s.shape} color={s.hex} filled={c.r === 1} pulse={c.r === 0} size={20} />
+                    <span className="text-[9px] leading-none text-slate-400 tabular-nums mt-0.5">{c.i}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-slate-400 leading-none">
+              <span>← {t("spot.older")}</span>
+              <span>{t("spot.newest")} →</span>
+            </div>
+          </>
         )}
         {tipCast && <p className="text-[11px] text-slate-700 dark:text-foreground mt-1 leading-snug">{tipText(tipCast)}</p>}
       </div>
 
-      {/* Statistics per spot */}
+      {/* Statistics per spot (v4.004 — bigger digits: fish, biggest, weight; one row for the total) */}
       <div className="rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm px-2.5 py-2">
-        <div className="grid grid-cols-[1.5fr_0.7fr_0.8fr_1fr_1fr] gap-x-1 text-[10px] text-slate-500 dark:text-muted-foreground pb-1 border-b border-slate-100 dark:border-border">
+        <div className="grid grid-cols-[1.3fr_0.7fr_0.6fr_1fr_1.1fr] gap-x-1 text-[10px] text-slate-500 dark:text-muted-foreground pb-1 border-b border-slate-100 dark:border-border">
           <span>{t("spot.spot")}</span>
           <span className="text-right">{t("spot.statFish")}</span>
           <span className="text-right">{t("spot.statEmpty")}</span>
@@ -355,24 +375,24 @@ export default function CompetitionSession({ competition, rods, onLandFish }) {
         {spots.map((s) => {
           const st = stats.by[s.id];
           return (
-            <div key={s.id} className="grid grid-cols-[1.5fr_0.7fr_0.8fr_1fr_1fr] gap-x-1 items-center text-sm py-1 tabular-nums text-slate-800 dark:text-foreground">
+            <div key={s.id} className="grid grid-cols-[1.3fr_0.7fr_0.6fr_1fr_1.1fr] gap-x-1 items-center py-1 tabular-nums text-slate-800 dark:text-foreground">
               <span className="flex items-center gap-1.5 min-w-0">
-                <SpotShape shape={s.shape} color={s.hex} size={14} />
+                <SpotShape shape={s.shape} color={s.hex} size={16} />
                 <span className="truncate text-xs">{s.name || spotLabel(s)}</span>
               </span>
-              <span className="text-right font-semibold">{st.fish}</span>
-              <span className="text-right">{st.empty}</span>
-              <span className="text-right">{kg(st.max)}</span>
-              <span className="text-right">{kg(st.weight)}</span>
+              <span className="text-right text-xl font-bold leading-tight">{st.fish}</span>
+              <span className="text-right text-sm text-slate-500 dark:text-muted-foreground">{st.empty}</span>
+              <span className="text-right text-lg font-semibold leading-tight">{kg(st.max)}</span>
+              <span className="text-right text-xl font-bold leading-tight">{kg(st.weight)}</span>
             </div>
           );
         })}
-        <div className="grid grid-cols-[1.5fr_0.7fr_0.8fr_1fr_1fr] gap-x-1 items-center text-sm pt-1 mt-0.5 border-t border-slate-100 dark:border-border tabular-nums font-bold text-slate-900 dark:text-foreground">
+        <div className="grid grid-cols-[1.3fr_0.7fr_0.6fr_1fr_1.1fr] gap-x-1 items-center pt-1 mt-0.5 border-t border-slate-100 dark:border-border tabular-nums font-bold text-slate-900 dark:text-foreground">
           <span className="text-xs">{t("spot.total")}</span>
-          <span className="text-right">{stats.total.fish}</span>
-          <span className="text-right">{stats.total.empty}</span>
-          <span className="text-right">{kg(stats.total.max)}</span>
-          <span className="text-right">{kg(stats.total.weight)}</span>
+          <span className="text-right text-2xl leading-tight">{stats.total.fish}</span>
+          <span className="text-right text-sm text-slate-500 dark:text-muted-foreground">{stats.total.empty}</span>
+          <span className="text-right text-xl leading-tight">{kg(stats.total.max)}</span>
+          <span className="text-right text-2xl leading-tight text-cyan-700 dark:text-cyan-400">{kg(stats.total.weight)}</span>
         </div>
         <p className="text-[10px] text-slate-400 mt-1">{since ? t("spot.statsFromStart") : t("spot.statsAll")} · kg</p>
       </div>

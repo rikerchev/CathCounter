@@ -21,9 +21,12 @@ const INPUT_LABEL = {
 };
 
 // v3.158 — the times of the competition and the countdown of the current stage.
-// v4.001 — compact: the times only, in a small font; the time left is shown for
-// the CURRENT period only (settling in / heavy groundbait / race). A pencil opens
-// a large dialog to change the four times.
+// v4.001 — compact: the time left is shown for the CURRENT period only (settling in /
+// heavy groundbait / race). A pencil opens a large dialog to change the four times.
+// v4.004 — a small chip that shares ONE row with the competition switch and the
+// advice button (see ActiveSession): no "from - to" times any more, only the name
+// of the running period and the time left in it (before the first period: when it
+// starts). It is the pencil that opens the times.
 export default function CompetitionPanel({ competition }) {
   const { t } = useLanguage();
   const [now, setNow] = useState(Date.now());
@@ -41,69 +44,50 @@ export default function CompetitionPanel({ competition }) {
     return () => clearInterval(id);
   }, [ticking]);
 
-  const segs = info.segs.filter((s) => s.from != null && s.to != null);
   const entered = COMP_KEYS.filter((k) => competition.hm[k]);
+  const next = !info.active && !info.finished ? info.upcoming : null;
+
+  let label = null;
+  let value = null;
+  if (info.active) {
+    label = t(STAGE_LABEL[info.active.key]);
+    value = formatCountdown(info.active.to - now);
+  } else if (info.finished) {
+    label = t("sesscomp.finished");
+  } else if (next) {
+    label = t(STAGE_LABEL[next.key]);
+    value = formatClock(next.from);
+  } else if (entered.length === 0) {
+    label = t("sesscomp.enterTimes");
+  }
 
   return (
-    <div className="rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm px-2.5 py-1.5">
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1 space-y-0.5">
-          {segs.length > 0 ? (
-            <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-              {segs.map((s) => {
-                const isActive = info.active && info.active.key === s.key;
-                const done = now >= s.to;
-                return (
-                  <span
-                    key={s.key}
-                    className={`text-[10px] leading-tight tabular-nums ${
-                      isActive
-                        ? "font-bold text-cyan-700 dark:text-cyan-400"
-                        : done
-                          ? "text-slate-400 line-through"
-                          : "text-slate-500 dark:text-muted-foreground"
-                    }`}
-                  >
-                    {t(STAGE_LABEL[s.key])} {formatClock(s.from)}–{formatClock(s.to)}
-                  </span>
-                );
-              })}
-            </div>
-          ) : entered.length > 0 ? (
-            <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-              {entered.map((k) => (
-                <span key={k} className="text-[10px] leading-tight tabular-nums text-slate-500 dark:text-muted-foreground">
-                  {t(INPUT_LABEL[k])} {competition.hm[k]}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{t("sesscomp.enterTimes")}</p>
-          )}
-
-          {/* time left: only for the period that is running now */}
-          {info.active && (
-            <p className="text-sm font-bold tabular-nums text-slate-800 dark:text-foreground leading-tight">
-              {t(STAGE_LABEL[info.active.key])}: <span className="text-cyan-700 dark:text-cyan-400">{formatCountdown(info.active.to - now)}</span>{" "}
-              <span className="text-[11px] font-normal text-slate-500 dark:text-muted-foreground">{t("sesscomp.stageLeft")}</span>
-            </p>
-          )}
-          {!info.active && info.finished && (
-            <p className="text-xs font-semibold text-slate-700 dark:text-foreground">{t("sesscomp.finished")}</p>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={() => setEditOpen(true)}
-          aria-label={t("spot.editTimes")}
-          title={t("spot.editTimes")}
-          className={`flex-shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-accent ${
-            !info.anyTimes && entered.length === 0 ? "ring-2 ring-amber-400" : ""
-          }`}
-        >
-          <Pencil className="w-4 h-4" />
-        </button>
+    <div className="flex min-w-0 flex-1 items-center rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm pl-2.5 pr-0.5 py-0.5">
+      <div className="min-w-0 flex-1 leading-none">
+        {label && (
+          <p
+            className={`truncate text-[10px] leading-tight ${
+              info.active ? "font-semibold text-cyan-700 dark:text-cyan-400" : "text-slate-500 dark:text-muted-foreground"
+            }`}
+          >
+            {label}
+          </p>
+        )}
+        {value && (
+          <p className="text-lg font-bold tabular-nums text-slate-800 dark:text-foreground leading-tight">{value}</p>
+        )}
       </div>
+      <button
+        type="button"
+        onClick={() => setEditOpen(true)}
+        aria-label={t("spot.editTimes")}
+        title={t("spot.editTimes")}
+        className={`flex-shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-accent ${
+          !info.anyTimes && entered.length === 0 ? "ring-2 ring-amber-400" : ""
+        }`}
+      >
+        <Pencil className="w-4 h-4" />
+      </button>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent className="sm:max-w-md">

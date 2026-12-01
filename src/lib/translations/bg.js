@@ -293,6 +293,9 @@ export const bg = {
     "spot.count": "Брой петна",
     "spot.nameDistance": "Име / дистанция",
     "spot.applyAll": "Приложи захранката и стръвта на всички петна",
+    "spot.castsTitle": "Хвърляния",
+    "spot.older": "по-стари",
+    "spot.newest": "най-нови",
 
     "profile.title": "Настройки на профила",
     "profile.subtitle": "Управлявайте акаунта и предпочитанията",
