@@ -298,12 +298,17 @@ export default function ActiveSession() {
   // v4.005 — in the competition the button also opens the analysis of the spots
   // (it needs no connection and no location)
   const [analysisOpen, setAnalysisOpen] = useState(false);
-  const adviceShown = adviceList.length > 0 || (competition.enabled && analysisOpen);
+  // v4.012 — the analysis can also be on the screen by itself (after a refresh), so the
+  // button closes it too: CompetitionSession reports whether it is visible
+  const [analysisVisible, setAnalysisVisible] = useState(false);
+  const [adviceCloseTick, setAdviceCloseTick] = useState(0);
+  const adviceShown = adviceList.length > 0 || (competition.enabled && (analysisOpen || analysisVisible));
   const handleAdviceButton = async () => {
     if (adviceBusy) return;
     if (adviceShown) {
       setAdviceList([]);
       setAnalysisOpen(false);
+      setAdviceCloseTick((n) => n + 1);
       return;
     }
     if (competition.enabled) setAnalysisOpen(true);
@@ -664,6 +669,7 @@ export default function ActiveSession() {
   const closeAllAdvice = () => {
     setAdviceList([]);
     setAnalysisOpen(false);
+    setAdviceCloseTick((n) => n + 1);
   };
   const renderFishAdvice = (analysisOn = false) => (
     <FishAdvice
@@ -729,7 +735,7 @@ export default function ActiveSession() {
         <>
           {/* v4.001 — competition: the shared countdown, the spots and the statistics
               (v4.004 — the time of the running period is in the top row) */}
-          <CompetitionSession competition={competition} rods={rods} onLandFish={handleLandFish} showAnalysis={analysisOpen} onCloseAnalysis={() => setAnalysisOpen(false)} onCloseAll={closeAllAdvice} afterAnalysis={renderFishAdvice} />
+          <CompetitionSession competition={competition} rods={rods} onLandFish={handleLandFish} showAnalysis={analysisOpen} onCloseAnalysis={() => setAnalysisOpen(false)} onCloseAll={closeAllAdvice} afterAnalysis={renderFishAdvice} closeTick={adviceCloseTick} onShownChange={setAnalysisVisible} />
           {/* the preparation (spots, groundbait, bait) is lower, out of the way of the quick work */}
           <SpotSetup
             competition={competition}

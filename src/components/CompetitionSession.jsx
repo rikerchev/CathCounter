@@ -26,7 +26,7 @@ import {
 
 const kg = (n) => (n > 0 ? String(Math.round(n * 100) / 100) : "—");
 
-export default function CompetitionSession({ competition, rods, onLandFish, showAnalysis = false, onCloseAnalysis, onCloseAll, afterAnalysis = null }) {
+export default function CompetitionSession({ competition, rods, onLandFish, showAnalysis = false, onCloseAnalysis, onCloseAll, afterAnalysis = null, closeTick = 0, onShownChange }) {
   const { t } = useLanguage();
   const cd = competition.cd;
   const casts = competition.casts;
@@ -151,6 +151,17 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
   );
   const [dismissedSig, setDismissedSig] = useState(null);
   const analysisOn = showAnalysis || (analysis && analysis.advice && analysis.sig !== dismissedSig);
+  // v4.012 — the Съвет button closes everything: also an analysis that opened by itself
+  const analysisSigRef = useRef(null);
+  analysisSigRef.current = analysis ? analysis.sig : null;
+  useEffect(() => {
+    if (closeTick && analysisSigRef.current != null) setDismissedSig(analysisSigRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closeTick]);
+  useEffect(() => {
+    if (onShownChange) onShownChange(!!analysisOn);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analysisOn]);
   const closeAnalysis = () => {
     if (analysis) setDismissedSig(analysis.sig);
     if (onCloseAnalysis) onCloseAnalysis();
@@ -232,20 +243,21 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
                   </div>
                 )}
                 <div className="space-y-px">
-                  {analysis.per.map((x) => {
-                    const s = look(x.id);
-                    return (
-                      <p key={x.id} className="text-[11px] leading-snug text-slate-700 dark:text-foreground flex items-start gap-1.5">
-                        <span className="mt-0.5 flex-shrink-0">
-                          <SpotShape shape={s.shape} color={s.hex} size={13} />
+                  {/* v4.012 — all spots on one line (the names and the details are in the table below) */}
+                  <p className="text-[11px] leading-snug text-slate-700 dark:text-foreground flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                    {analysis.per.map((x) => {
+                      const sp = look(x.id);
+                      return (
+                        <span key={x.id} className="inline-flex items-center gap-1 whitespace-nowrap">
+                          <SpotShape shape={sp.shape} color={sp.hex} size={12} />
+                          <span className="font-semibold">
+                            {x.fish}/{x.casts}
+                          </span>
+                          {x.fish > 0 && <span>· {kg(x.weight)} kg</span>}
                         </span>
-                        <span>
-                          <span className="font-semibold">{spotLabel(s)}:</span>{" "}
-                          {x.fish > 0 && <Fish className="inline w-3 h-3 -mt-0.5 text-slate-500" />} {lineText(x)}
-                        </span>
-                      </p>
-                    );
-                  })}
+                      );
+                    })}
+                  </p>
                   {analysis.best != null && analysis.per.filter((x) => x.casts >= 3).length > 1 && (
                     <p className="text-[11px] leading-snug text-slate-700 dark:text-muted-foreground">
                       {fill(t("spot.anBest"), { spot: spotLabel(look(analysis.best)), e: kg(analysis.bestPerCast) })}
