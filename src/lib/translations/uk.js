@@ -327,6 +327,7 @@ export const uk = {
   "spot.anTitle": "Аналіз точок",
   "spot.anPeriod": "За {min} хв · {casts} закидань:",
   "spot.anLine": "{fish} риб із {casts} закидань · {weight} кг · у середньому {avg} кг · найбільша {max} кг",
+  "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · макс {max}",
   "spot.anNoFish": "{casts} закидань без риби",
   "spot.anRemaining": "Залишилось часу: {min} хв (≈ {n} закидань).",
   "spot.anBigTitle": "Шанс на більшу рибу",

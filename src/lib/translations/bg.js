@@ -299,6 +299,7 @@ export const bg = {
     "spot.anTitle": "Анализ на петната",
     "spot.anPeriod": "За {min} мин · {casts} хвърляния:",
     "spot.anLine": "{fish} риби от {casts} хвърляния · {weight} kg · средно {avg} kg · най-голяма {max} kg",
+    "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · макс {max}",
     "spot.anNoFish": "{casts} хвърляния без риба",
     "spot.anRemaining": "Оставащо време: {min} мин (≈ {n} хвърляния).",
     "spot.anBigTitle": "Шанс за по-едра риба",

@@ -327,6 +327,7 @@ export const nl = {
   "spot.anTitle": "Plekanalyse",
   "spot.anPeriod": "In {min} min · {casts} worpen:",
   "spot.anLine": "{fish} vissen uit {casts} worpen · {weight} kg · gemiddeld {avg} kg · grootste {max} kg",
+  "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · max {max}",
   "spot.anNoFish": "{casts} worpen zonder vis",
   "spot.anRemaining": "Resterende tijd: {min} min (≈ {n} worpen).",
   "spot.anBigTitle": "Kans op grotere vis",

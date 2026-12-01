@@ -327,6 +327,7 @@ export const it = {
   "spot.anTitle": "Analisi dei posti",
   "spot.anPeriod": "In {min} min · {casts} lanci:",
   "spot.anLine": "{fish} pesci su {casts} lanci · {weight} kg · media {avg} kg · più grande {max} kg",
+  "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · max {max}",
   "spot.anNoFish": "{casts} lanci senza pesce",
   "spot.anRemaining": "Tempo rimasto: {min} min (≈ {n} lanci).",
   "spot.anBigTitle": "Possibilità di un pesce più grande",

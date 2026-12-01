@@ -327,6 +327,7 @@ export const hu = {
   "spot.anTitle": "Helyek elemzése",
   "spot.anPeriod": "{min} perc alatt · {casts} dobás:",
   "spot.anLine": "{fish} hal {casts} dobásból · {weight} kg · átlag {avg} kg · legnagyobb {max} kg",
+  "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · max {max}",
   "spot.anNoFish": "{casts} dobás hal nélkül",
   "spot.anRemaining": "Hátralévő idő: {min} perc (≈ {n} dobás).",
   "spot.anBigTitle": "Esély nagyobb halra",

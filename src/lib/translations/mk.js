@@ -327,6 +327,7 @@ export const mk = {
   "spot.anTitle": "Анализа на местата",
   "spot.anPeriod": "За {min} мин · {casts} фрлања:",
   "spot.anLine": "{fish} риби од {casts} фрлања · {weight} kg · просек {avg} kg · најголема {max} kg",
+  "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · макс {max}",
   "spot.anNoFish": "{casts} фрлања без риба",
   "spot.anRemaining": "Преостанато време: {min} мин (≈ {n} фрлања).",
   "spot.anBigTitle": "Шанса за поголема риба",

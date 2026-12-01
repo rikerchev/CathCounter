@@ -327,6 +327,7 @@ export const de = {
   "spot.anTitle": "Platzanalyse",
   "spot.anPeriod": "In {min} Min · {casts} Würfe:",
   "spot.anLine": "{fish} Fische aus {casts} Würfen · {weight} kg · Ø {avg} kg · größter {max} kg",
+  "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · max {max}",
   "spot.anNoFish": "{casts} Würfe ohne Fisch",
   "spot.anRemaining": "Restzeit: {min} Min (≈ {n} Würfe).",
   "spot.anBigTitle": "Chance auf größere Fische",

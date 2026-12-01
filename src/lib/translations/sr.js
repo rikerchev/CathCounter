@@ -327,6 +327,7 @@ export const sr = {
   "spot.anTitle": "Analiza mesta",
   "spot.anPeriod": "Za {min} min · {casts} bacanja:",
   "spot.anLine": "{fish} riba od {casts} bacanja · {weight} kg · prosek {avg} kg · najveća {max} kg",
+  "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · maks {max}",
   "spot.anNoFish": "{casts} bacanja bez ribe",
   "spot.anRemaining": "Preostalo vreme: {min} min (≈ {n} bacanja).",
   "spot.anBigTitle": "Šansa za veću ribu",

@@ -327,6 +327,7 @@ export const cs = {
   "spot.anTitle": "Analýza míst",
   "spot.anPeriod": "Za {min} min · {casts} nahození:",
   "spot.anLine": "{fish} ryb z {casts} nahození · {weight} kg · průměr {avg} kg · největší {max} kg",
+  "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · max {max}",
   "spot.anNoFish": "{casts} nahození bez ryby",
   "spot.anRemaining": "Zbývá času: {min} min (≈ {n} nahození).",
   "spot.anBigTitle": "Šance na větší rybu",

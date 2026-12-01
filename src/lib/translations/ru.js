@@ -327,6 +327,7 @@ export const ru = {
   "spot.anTitle": "Анализ точек",
   "spot.anPeriod": "За {min} мин · {casts} забросов:",
   "spot.anLine": "{fish} рыб из {casts} забросов · {weight} кг · в среднем {avg} кг · самая крупная {max} кг",
+  "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · макс {max}",
   "spot.anNoFish": "{casts} забросов без рыбы",
   "spot.anRemaining": "Осталось времени: {min} мин (≈ {n} забросов).",
   "spot.anBigTitle": "Шанс на более крупную рыбу",

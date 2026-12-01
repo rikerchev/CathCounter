@@ -327,6 +327,7 @@ export const ro = {
   "spot.anTitle": "Analiza locurilor",
   "spot.anPeriod": "În {min} min · {casts} aruncări:",
   "spot.anLine": "{fish} pești din {casts} aruncări · {weight} kg · medie {avg} kg · cel mai mare {max} kg",
+  "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · max {max}",
   "spot.anNoFish": "{casts} aruncări fără pește",
   "spot.anRemaining": "Timp rămas: {min} min (≈ {n} aruncări).",
   "spot.anBigTitle": "Șansă la un pește mai mare",

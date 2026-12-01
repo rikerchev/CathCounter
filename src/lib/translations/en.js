@@ -345,6 +345,7 @@ export const en = {
     "spot.anTitle": "Spot analysis",
     "spot.anPeriod": "Over {min} min · {casts} casts:",
     "spot.anLine": "{fish} fish from {casts} casts · {weight} kg · average {avg} kg · biggest {max} kg",
+    "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · max {max}",
     "spot.anNoFish": "{casts} casts, no fish",
     "spot.anRemaining": "Time left: {min} min (≈ {n} casts).",
     "spot.anBigTitle": "A chance for bigger fish",

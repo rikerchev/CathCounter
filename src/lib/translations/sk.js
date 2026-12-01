@@ -327,6 +327,7 @@ export const sk = {
   "spot.anTitle": "Analýza miest",
   "spot.anPeriod": "Za {min} min · {casts} hodov:",
   "spot.anLine": "{fish} rýb z {casts} hodov · {weight} kg · priemer {avg} kg · najväčšia {max} kg",
+  "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · max {max}",
   "spot.anNoFish": "{casts} hodov bez ryby",
   "spot.anRemaining": "Zostáva času: {min} min (≈ {n} hodov).",
   "spot.anBigTitle": "Šanca na väčšiu rybu",

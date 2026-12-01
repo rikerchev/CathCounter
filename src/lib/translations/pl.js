@@ -327,6 +327,7 @@ export const pl = {
   "spot.anTitle": "Analiza stanowisk",
   "spot.anPeriod": "W {min} min · {casts} rzutów:",
   "spot.anLine": "{fish} ryb z {casts} rzutów · {weight} kg · średnio {avg} kg · największa {max} kg",
+  "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · maks {max}",
   "spot.anNoFish": "{casts} rzutów bez ryby",
   "spot.anRemaining": "Pozostały czas: {min} min (≈ {n} rzutów).",
   "spot.anBigTitle": "Szansa na większą rybę",

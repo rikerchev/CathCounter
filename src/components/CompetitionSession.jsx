@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Square, Ban, RotateCcw, Lightbulb, X, Check } from "lucide-react";
+import { Square, Ban, RotateCcw, Lightbulb, X, Check, Fish } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import * as sessionStore from "@/lib/sessionStore";
 import { logRodCast } from "@/lib/rodCastRepository";
@@ -160,7 +160,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
   const pct = (x) => Math.round(x * 100);
   const lineText = (x) =>
     x.fish > 0
-      ? fill(t("spot.anLine"), { fish: x.fish, casts: x.casts, weight: kg(x.weight), avg: kg(x.avg), max: kg(x.max) })
+      ? fill(t("spot.anLineShort"), { fish: x.fish, casts: x.casts, weight: kg(x.weight), avg: kg(x.avg), max: kg(x.max) })
       : fill(t("spot.anNoFish"), { casts: x.casts });
   const advText = (a) =>
     t("spot.adviceText")
@@ -181,10 +181,10 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
           <Lightbulb className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
           <div className="min-w-0 flex-1 space-y-1">
             {/* v4.010 — title, period and the time left share the top row (they wrap only when too long) */}
-            <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0 leading-snug">
+            <p className="leading-snug">
               <span className="text-sm font-semibold text-slate-800 dark:text-foreground">{t("spot.anTitle")}</span>
               {analysis && (
-                <span className="text-[11px] font-medium text-slate-600 dark:text-muted-foreground">
+                <span className="ml-2 text-[11px] font-medium text-slate-600 dark:text-muted-foreground">
                   {fill(t("spot.anPeriod"), { min: analysis.windowMin, casts: analysis.done }).replace(/[:\s]+$/, "")}
                   {analysis.remainingMin != null &&
                     ` · ${fill(t("spot.anRemaining"), { min: analysis.remainingMin, n: analysis.castsLeft }).replace(/[.\s]+$/, "")}`}
@@ -240,7 +240,8 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
                           <SpotShape shape={s.shape} color={s.hex} size={13} />
                         </span>
                         <span>
-                          <span className="font-semibold">{spotLabel(s)}:</span> {lineText(x)}
+                          <span className="font-semibold">{spotLabel(s)}:</span>{" "}
+                          {x.fish > 0 && <Fish className="inline w-3 h-3 -mt-0.5 text-slate-500" />} {lineText(x)}
                         </span>
                       </p>
                     );

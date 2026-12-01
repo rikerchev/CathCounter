@@ -327,6 +327,7 @@ export const tr = {
   "spot.anTitle": "Nokta analizi",
   "spot.anPeriod": "{min} dk · {casts} atış:",
   "spot.anLine": "{casts} atışta {fish} balık · {weight} kg · ortalama {avg} kg · en büyük {max} kg",
+  "spot.anLineShort": "{fish}/{casts} · {weight} kg · ø {avg} · maks {max}",
   "spot.anNoFish": "{casts} atış, balık yok",
   "spot.anRemaining": "Kalan süre: {min} dk (≈ {n} atış).",
   "spot.anBigTitle": "Daha büyük balık şansı",
