@@ -320,6 +320,10 @@ export function spotAdvice(casts, spotIds) {
 // one, then — with at least 2 casts left — it is worth trying for the bigger fish
 // there. The advice is only given when these numbers say so.
 export const ANALYSIS_MIN_CASTS = 6;
+// v4.016 — the advice comes up BY ITSELF only after at least 20 finished casts and when
+// the last 5 casts in a row were empty (the button still opens it any time).
+export const AUTO_MIN_CASTS = 20;
+export const AUTO_EMPTY_STREAK = 5;
 const r2 = (n) => Math.round(n * 100) / 100;
 
 export function spotAnalysis(casts, spotIds, { now = Date.now(), since = null, endTs = null } = {}) {
@@ -366,9 +370,12 @@ export function spotAnalysis(casts, spotIds, { now = Date.now(), since = null, e
     }
   }
   const change = spotAdvice(casts, spotIds);
-  const sig =
-    `${change ? change.sig : ""}|` +
-    (big ? `${big.spot.id}>${big.safe.id}:${big.spot.fish}/${big.spot.casts}:${big.safe.fish}/${big.safe.casts}` : "");
+  // the current run of empty casts at the end (any spot); its first cast identifies the
+  // moment, so a dismissed advice comes back only after a fish and 5 new empty casts
+  let streak = 0;
+  for (let k = done.length - 1; k >= 0 && done[k].r === 2; k--) streak++;
+  const auto = done.length >= AUTO_MIN_CASTS && streak >= AUTO_EMPTY_STREAK;
+  const sig = auto ? `e${done[done.length - streak].i}` : "";
   return {
     windowMin,
     done: done.length,
@@ -382,5 +389,7 @@ export function spotAnalysis(casts, spotIds, { now = Date.now(), since = null, e
     change,
     sig,
     advice: !!(change || big),
+    streak,
+    auto,
   };
 }

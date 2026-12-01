@@ -150,7 +150,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
     [casts, spotIds, since, endTs, showAnalysis, Math.floor(now / 60000)]
   );
   const [dismissedSig, setDismissedSig] = useState(null);
-  const analysisOn = showAnalysis || (analysis && analysis.advice && analysis.sig !== dismissedSig);
+  const analysisOn = showAnalysis || (analysis && analysis.auto && analysis.sig !== dismissedSig);
   // v4.012 — the Съвет button closes everything: also an analysis that opened by itself
   const analysisSigRef = useRef(null);
   analysisSigRef.current = analysis ? analysis.sig : null;
@@ -485,7 +485,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
             <div key={s.id} className="grid grid-cols-[1.3fr_0.7fr_0.6fr_1fr_1.1fr] gap-x-1 items-center py-0 tabular-nums text-slate-800 dark:text-foreground">
               <span className="flex items-center gap-1.5 min-w-0">
                 <SpotShape shape={s.shape} color={s.hex} size={14} />
-                <span className="truncate text-xs">{s.custom || s.dist || spotLabel(s)}</span>
+                <span className="truncate text-xs">{spotLabel(s)}</span>
               </span>
               <span className="text-right text-base font-bold leading-tight">{st.fish}</span>
               <span className="text-right text-sm text-slate-500 dark:text-muted-foreground">{st.empty}</span>
