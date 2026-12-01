@@ -286,7 +286,10 @@ export default function CompetitionSession({ competition, rods, onLandFish }) {
                 onClick={() => cast(s.id)}
                 disabled={landing}
                 style={{ backgroundColor: s.hex }}
-                className={`text-white rounded-xl min-h-[76px] px-2 py-2 flex flex-col items-center justify-center gap-0.5 active:scale-[0.97] transition disabled:opacity-60 ${
+                aria-disabled={running && !isCur ? true : undefined}
+                className={`text-white rounded-xl min-h-[76px] px-2 py-2 flex flex-col items-center justify-center gap-0.5 transition disabled:opacity-60 ${
+                  running ? "" : "active:scale-[0.97]"
+                } ${running && !isCur ? "opacity-60" : ""} ${
                   isCur ? "ring-4 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900" : ""
                 }`}
               >

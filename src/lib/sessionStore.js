@@ -994,13 +994,18 @@ function clearedCd(cd) {
 export function castCompetition(spotId) {
   const cur = getCompetition();
   if (!cur.enabled || cur.cd.landingAt) return null;
+  // v4.002 — pressing a spot while a cast is going on changes NOTHING: the
+  // countdown is restarted only after the cast was closed (fish / empty / taken
+  // back), never by tapping a spot again.
+  if (cur.cd.startTs) return null;
   ensureSessionStarted();
   const now = Date.now();
   let casts = cur.casts.slice();
   let prev = null;
   const last = casts[casts.length - 1];
   if (last && last.r === 0) {
-    prev = { castId: last.i, startTs: cur.cd.startTs, spot: cur.cd.spot };
+    // an unclosed cast without a running countdown (should not happen): close it as empty
+    prev = null;
     casts[casts.length - 1] = { ...last, r: 2, a: 1 };
   }
   const id = cur.nextCast || 1;
