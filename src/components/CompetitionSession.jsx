@@ -1,0 +1,378 @@
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Square, Ban, RotateCcw, Lightbulb, X, Check } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
+import * as sessionStore from "@/lib/sessionStore";
+import { logRodCast } from "@/lib/rodCastRepository";
+import { ensureNotificationPermission } from "@/lib/compAlert";
+import { ROD_COLORS, rodColorIndex, spotShape } from "@/lib/rodColors";
+import SpotShape from "@/components/SpotShape";
+import {
+  PRESETS_SEC,
+  resolveTimes,
+  countdownRemainingMs,
+  formatCd,
+  formatPreset,
+  parseMinutesInput,
+  spotStats,
+  lastCasts,
+  spotAdvice,
+} from "@/lib/competition";
+
+// v4.001 — the working screen of the "Състезание" mode: ONE shared countdown, the
+// spots to cast on, "Извади" / "Празно", the strip of the last 20 casts and the
+// statistics per spot. Nothing else (location, tackle, groundbait) is here — the
+// tackle of the spots is in SpotSetup, lower on the page.
+
+const kg = (n) => (n > 0 ? String(Math.round(n * 100) / 100) : "—");
+
+export default function CompetitionSession({ competition, rods, onLandFish }) {
+  const { t } = useLanguage();
+  const cd = competition.cd;
+  const casts = competition.casts;
+  const running = !!cd.startTs;
+  const landing = !!cd.landingAt;
+
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!running) return undefined;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [running]);
+
+  // ---- the spots (a spot is a rod of the session) ----
+  const spots = useMemo(
+    () =>
+      rods.map((r) => {
+        const color = ROD_COLORS[rodColorIndex(r)];
+        return { id: r.id, color, hex: color.hex, shape: spotShape(r.id), name: (r.config && r.config.distance) || "", config: r.config || {} };
+      }),
+    [rods]
+  );
+  const spotIds = useMemo(() => spots.map((s) => s.id), [spots]);
+  // a spot that was removed later still has casts in the log: give it its default look
+  const look = (id) => {
+    const s = spots.find((x) => x.id === id);
+    if (s) return s;
+    const color = ROD_COLORS[((id || 1) - 1) % ROD_COLORS.length];
+    return { id, color, hex: color.hex, shape: spotShape(id), name: "", config: {} };
+  };
+  const spotLabel = (s) => `${t("spot.spot")} ${s.id}`;
+  const spotFull = (s) => (s.name ? `${spotLabel(s)} · ${s.name}` : spotLabel(s));
+  const cur = running ? look(cd.spot) : null;
+
+  // ---- the countdown ----
+  const remMs = countdownRemainingMs(cd, now);
+  const over = running && !landing && remMs < 0;
+  const warn = running && !landing && remMs >= 0 && remMs <= 10000;
+  const prefs = sessionStore.getCountdownPrefs();
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualVal, setManualVal] = useState("");
+  const isPreset = PRESETS_SEC.includes(cd.preset);
+
+  const applyManual = () => {
+    const sec = parseMinutesInput(manualVal);
+    if (sec == null) return;
+    sessionStore.setCountdownPreset(sec, true);
+    setManualOpen(false);
+  };
+
+  // ---- actions ----
+  const cast = (spotId) => {
+    ensureNotificationPermission();
+    const id = sessionStore.castCompetition(spotId);
+    if (id == null) return;
+    // counts toward the casts of the session (same as a rod timer start)
+    logRodCast(spotId, sessionStore.getState().sessionStartTime).catch(() => {});
+    try {
+      window.dispatchEvent(new Event("catchcount:cast"));
+    } catch {
+      // non-browser environment
+    }
+    setNow(Date.now());
+  };
+  const land = () => {
+    const r = sessionStore.startCompetitionLanding();
+    if (!r) return;
+    const s = look(r.spot);
+    onLandFish({ ...s.config, rod: r.spot, duration: r.duration }, r.castId);
+  };
+  const empty = () => sessionStore.markCompetitionEmpty();
+  const undo = () => sessionStore.undoCompetitionCast();
+
+  // ---- statistics (from the start of the race when it is set) ----
+  const since = resolveTimes(competition).start || null;
+  const stats = useMemo(() => spotStats(casts, spotIds, since), [casts, spotIds, since]);
+
+  // ---- the last 20 casts; a tap shows what it was for 3 seconds ----
+  const shown = lastCasts(casts);
+  const [tip, setTip] = useState(null); // cast id
+  const tipTimer = useRef(null);
+  useEffect(() => () => clearTimeout(tipTimer.current), []);
+  const showTip = (c) => {
+    clearTimeout(tipTimer.current);
+    setTip(c.i);
+    tipTimer.current = setTimeout(() => setTip(null), 3000);
+  };
+  const tipCast = tip != null ? shown.find((c) => c.i === tip) : null;
+  const tipText = (c) => {
+    const s = look(c.s);
+    const time = new Date(c.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    let what;
+    if (c.r === 1) what = `${c.f || t("spot.fish")}${c.w ? ` · ${kg(c.w)} kg` : ""}`;
+    else if (c.r === 2) what = t("spot.emptyCast");
+    else what = t("spot.inProgress");
+    return `${spotFull(s)} · ${time} · ${what}`;
+  };
+
+  // ---- advice: change the spot ----
+  const adv = useMemo(() => spotAdvice(casts, spotIds), [casts, spotIds]);
+  const [dismissedSig, setDismissedSig] = useState(null);
+
+  const advText = (a) =>
+    t("spot.adviceText")
+      .replace("{to}", String(a.to))
+      .replace("{from}", String(a.from))
+      .replace("{toFish}", String(a.toFish))
+      .replace("{toCasts}", String(a.toCasts))
+      .replace("{fromFish}", String(a.fromFish))
+      .replace("{fromCasts}", String(a.fromCasts));
+
+  const gridCols = spots.length >= 3 ? "grid-cols-3" : "grid-cols-2";
+
+  return (
+    <div className="space-y-2">
+      {/* Advice: change the spot */}
+      {adv && adv.sig !== dismissedSig && (
+        <div className="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-3 py-2 flex items-start gap-2">
+          <Lightbulb className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-sm font-semibold text-slate-800 dark:text-foreground flex items-center gap-1.5">
+              {t("spot.adviceTitle")}
+              <SpotShape shape={look(adv.from).shape} color={look(adv.from).hex} size={14} />
+              <span className="text-slate-400">→</span>
+              <SpotShape shape={look(adv.to).shape} color={look(adv.to).hex} size={14} />
+            </p>
+            <p className="text-xs text-slate-700 dark:text-muted-foreground">{advText(adv)}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDismissedSig(adv.sig)}
+            aria-label={t("fa.dismiss")}
+            className="p-1 -m-1 text-slate-400 hover:text-slate-600"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* The shared countdown */}
+      <div className="rounded-2xl bg-slate-900 overflow-hidden shadow-sm">
+        <div
+          className="px-3 py-1 flex items-center gap-1.5 text-xs font-semibold text-white"
+          style={{ backgroundColor: cur ? cur.hex : "#475569" }}
+        >
+          {cur ? (
+            <>
+              <SpotShape shape={cur.shape} color="#fff" size={14} />
+              <span className="truncate">{spotFull(cur)}</span>
+              <span className="ml-auto flex items-center gap-1 flex-shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" /> {landing ? t("spot.landing") : t("rod.timing")}
+              </span>
+            </>
+          ) : (
+            <span>{t("rod.readyToCast")}</span>
+          )}
+        </div>
+        <div className="px-3 pt-1.5 pb-2 text-center">
+          <div
+            className={`text-6xl font-black tabular-nums leading-none ${
+              over ? "text-rose-400" : warn ? "text-amber-300" : running ? "text-white" : "text-white/60"
+            } ${over && !landing ? "animate-pulse" : ""}`}
+          >
+            {formatCd(remMs)}
+          </div>
+          <p className="text-[11px] text-white/70 mt-1">{over ? t("spot.overtime") : t("spot.countdown")}</p>
+        </div>
+
+        {/* popular times: 5 min, 10 min, manual */}
+        <div className="px-3 pb-2 flex items-center gap-1.5">
+          {PRESETS_SEC.map((sec) => (
+            <button
+              key={sec}
+              type="button"
+              onClick={() => {
+                setManualOpen(false);
+                sessionStore.setCountdownPreset(sec);
+              }}
+              className={`flex-1 h-9 rounded-lg text-sm font-semibold transition-colors ${
+                cd.preset === sec ? "bg-cyan-600 text-white" : "bg-white/10 text-white/80 hover:bg-white/20"
+              }`}
+            >
+              {sec / 60} {t("spot.min")}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => {
+              setManualVal(formatPreset(isPreset ? prefs.manual || cd.preset : cd.preset));
+              setManualOpen((v) => !v);
+            }}
+            className={`flex-1 h-9 rounded-lg text-sm font-semibold transition-colors ${
+              !isPreset ? "bg-cyan-600 text-white" : "bg-white/10 text-white/80 hover:bg-white/20"
+            }`}
+          >
+            {!isPreset ? `${formatPreset(cd.preset)} ${t("spot.min")}` : prefs.manual ? `${t("spot.manual")} · ${formatPreset(prefs.manual)}` : t("spot.manual")}
+          </button>
+        </div>
+        {manualOpen && (
+          <div className="px-3 pb-2 flex items-center gap-1.5">
+            <Input
+              value={manualVal}
+              onChange={(e) => setManualVal(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && applyManual()}
+              inputMode="decimal"
+              placeholder="7:30"
+              aria-label={t("spot.manualMinutes")}
+              className="h-9 text-sm bg-white"
+              autoFocus
+            />
+            <span className="text-xs text-white/70 flex-shrink-0">{t("spot.min")}</span>
+            <Button type="button" onClick={applyManual} className="h-9 px-3 bg-cyan-600 hover:bg-cyan-700 text-white">
+              <Check className="w-4 h-4" />
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {/* Fish / empty / undo */}
+      <div className="flex gap-2">
+        <Button
+          onClick={land}
+          disabled={!running || landing}
+          style={cur ? { backgroundColor: cur.hex } : undefined}
+          className={`flex-1 h-14 text-base text-white hover:opacity-90 ${cur ? "" : "bg-slate-500"}`}
+        >
+          <Square className="w-5 h-5 mr-1.5" /> {t("rod.landFish")}
+        </Button>
+        <Button variant="outline" onClick={empty} disabled={!running || landing} className="h-14 px-4 text-base">
+          <Ban className="w-4 h-4 mr-1.5" /> {t("spot.empty")}
+        </Button>
+        <Button
+          variant="outline"
+          onClick={undo}
+          disabled={!running || landing}
+          title={t("spot.undo")}
+          aria-label={t("spot.undo")}
+          className="h-14 w-12 px-0"
+        >
+          <RotateCcw className="w-4 h-4" />
+        </Button>
+      </div>
+
+      {/* The spots: a cast on one of them starts the countdown */}
+      <div>
+        <p className="text-[11px] text-slate-500 dark:text-muted-foreground mb-1">{t("spot.castOn")}</p>
+        <div className={`grid ${gridCols} gap-2`}>
+          {spots.map((s) => {
+            const st = stats.by[s.id];
+            const isCur = cur && cur.id === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => cast(s.id)}
+                disabled={landing}
+                style={{ backgroundColor: s.hex }}
+                className={`text-white rounded-xl min-h-[76px] px-2 py-2 flex flex-col items-center justify-center gap-0.5 active:scale-[0.97] transition disabled:opacity-60 ${
+                  isCur ? "ring-4 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900" : ""
+                }`}
+              >
+                <span className="flex items-center gap-1.5 text-sm font-bold">
+                  <SpotShape shape={s.shape} color="#fff" size={18} /> {spotLabel(s)}
+                </span>
+                {s.name && <span className="text-[11px] leading-tight text-white/90 truncate max-w-full">{s.name}</span>}
+                <span className="flex items-center gap-2.5 text-xs font-semibold tabular-nums">
+                  <span className="flex items-center gap-1" title={t("spot.fishCount")}>
+                    <SpotShape shape={s.shape} color="#fff" size={13} /> {st ? st.fish : 0}
+                  </span>
+                  <span className="flex items-center gap-1" title={t("spot.emptyCount")}>
+                    <SpotShape shape={s.shape} color="#fff" filled={false} size={13} /> {st ? st.empty : 0}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* The last 20 casts: filled = fish, hollow = empty cast */}
+      <div className="rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm px-2.5 py-2">
+        <div className="flex items-center justify-between mb-1">
+          <p className="text-[11px] font-medium text-slate-600 dark:text-muted-foreground">{t("spot.last20")}</p>
+          <p className="text-[10px] text-slate-400 flex items-center gap-1">
+            <SpotShape shape="circle" color="#64748b" size={10} /> {t("spot.fish")}
+            <SpotShape shape="circle" color="#64748b" filled={false} size={10} className="ml-1" /> {t("spot.emptyCast")}
+          </p>
+        </div>
+        {shown.length === 0 ? (
+          <p className="text-xs text-slate-400 py-1">{t("spot.noCasts")}</p>
+        ) : (
+          <div className="grid grid-cols-10 gap-0.5">
+            {shown.map((c) => {
+              const s = look(c.s);
+              return (
+                <button
+                  key={c.i}
+                  type="button"
+                  onClick={() => showTip(c)}
+                  aria-label={tipText(c)}
+                  className={`h-8 flex items-center justify-center rounded-md ${tip === c.i ? "bg-slate-200 dark:bg-accent" : ""}`}
+                >
+                  <SpotShape shape={s.shape} color={s.hex} filled={c.r === 1} pulse={c.r === 0} size={20} />
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {tipCast && <p className="text-[11px] text-slate-700 dark:text-foreground mt-1 leading-snug">{tipText(tipCast)}</p>}
+      </div>
+
+      {/* Statistics per spot */}
+      <div className="rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm px-2.5 py-2">
+        <div className="grid grid-cols-[1.5fr_0.7fr_0.8fr_1fr_1fr] gap-x-1 text-[10px] text-slate-500 dark:text-muted-foreground pb-1 border-b border-slate-100 dark:border-border">
+          <span>{t("spot.spot")}</span>
+          <span className="text-right">{t("spot.statFish")}</span>
+          <span className="text-right">{t("spot.statEmpty")}</span>
+          <span className="text-right">{t("spot.statBiggest")}</span>
+          <span className="text-right">{t("spot.statWeight")}</span>
+        </div>
+        {spots.map((s) => {
+          const st = stats.by[s.id];
+          return (
+            <div key={s.id} className="grid grid-cols-[1.5fr_0.7fr_0.8fr_1fr_1fr] gap-x-1 items-center text-sm py-1 tabular-nums text-slate-800 dark:text-foreground">
+              <span className="flex items-center gap-1.5 min-w-0">
+                <SpotShape shape={s.shape} color={s.hex} size={14} />
+                <span className="truncate text-xs">{s.name || spotLabel(s)}</span>
+              </span>
+              <span className="text-right font-semibold">{st.fish}</span>
+              <span className="text-right">{st.empty}</span>
+              <span className="text-right">{kg(st.max)}</span>
+              <span className="text-right">{kg(st.weight)}</span>
+            </div>
+          );
+        })}
+        <div className="grid grid-cols-[1.5fr_0.7fr_0.8fr_1fr_1fr] gap-x-1 items-center text-sm pt-1 mt-0.5 border-t border-slate-100 dark:border-border tabular-nums font-bold text-slate-900 dark:text-foreground">
+          <span className="text-xs">{t("spot.total")}</span>
+          <span className="text-right">{stats.total.fish}</span>
+          <span className="text-right">{stats.total.empty}</span>
+          <span className="text-right">{kg(stats.total.max)}</span>
+          <span className="text-right">{kg(stats.total.weight)}</span>
+        </div>
+        <p className="text-[10px] text-slate-400 mt-1">{since ? t("spot.statsFromStart") : t("spot.statsAll")} · kg</p>
+      </div>
+    </div>
+  );
+}

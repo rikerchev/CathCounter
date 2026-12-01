@@ -1,7 +1,17 @@
 // Global session store: persists timer state across navigation.
 // Uses timestamps so timers keep running even when the component unmounts.
 import { base44 } from "@/api/base44Client";
-import { defaultCompetition, pickBaseDay, MAX_COMPETITION_RODS } from "@/lib/competition";
+import {
+  defaultCompetition,
+  defaultCountdown,
+  normalizeCompetition,
+  pickBaseDay,
+  clampPresetSec,
+  MAX_COMPETITION_RODS,
+  MIN_COMPETITION_SPOTS,
+  MAX_CASTS_KEPT,
+  DEFAULT_PRESET_SEC,
+} from "@/lib/competition";
 
 const STORAGE_KEY = "catchcount_session";
 const DEVICE_ID_KEY = "catchcount_device_id";
@@ -739,8 +749,17 @@ function lowestFreeRodId(rods) {
   return id;
 }
 
-function insertRod(rods) {
-  return [...rods, { id: lowestFreeRodId(rods), config: {} }].sort((a, b) => a.id - b.id);
+function insertRod(rods, inheritLocation = false) {
+  const config = {};
+  if (inheritLocation) {
+    // v4.001 — a spot added later takes the place of the others (the location is
+    // set once for the whole session), so its catches get the same weather/place.
+    const src = rods.find((r) => r.config && (r.config.location || r.config.lat != null));
+    if (src) {
+      for (const k of ["location", "lat", "lng"]) if (src.config[k] != null) config[k] = src.config[k];
+    }
+  }
+  return [...rods, { id: lowestFreeRodId(rods), config }].sort((a, b) => a.id - b.id);
 }
 
 export function addRod() {
@@ -760,20 +779,64 @@ export function setRodName(rodId, name) {
   persist();
 }
 
-// --- Competition mode (v3.158) ---
+// --- Competition mode (v3.158, spots + shared countdown v4.001) ---
 // Kept in the session state, so it is mirrored across devices together with
 // the running session (the cloud row only exists once the session started).
 
+const CD_PREF_KEY = "catchcount_comp_cd";
+
+function readCdPref() {
+  try {
+    const p = JSON.parse(localStorage.getItem(CD_PREF_KEY) || "{}");
+    return p && typeof p === "object" ? p : {};
+  } catch {
+    return {};
+  }
+}
+
+// The last used countdown and the last manual one are remembered on the device
+// (the popular 5 / 10 min are fixed buttons; "manual" keeps the angler's own time).
+export function getCountdownPrefs() {
+  const p = readCdPref();
+  return {
+    preset: clampPresetSec(p.preset || DEFAULT_PRESET_SEC),
+    manual: p.manual ? clampPresetSec(p.manual) : null,
+  };
+}
+
+function rememberCdPref(preset, manual) {
+  try {
+    const cur = readCdPref();
+    const next = { ...cur, preset };
+    if (manual) next.manual = manual;
+    localStorage.setItem(CD_PREF_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+}
+
 export function getCompetition() {
-  return state.competition || defaultCompetition();
+  state.competition = normalizeCompetition(state.competition);
+  return state.competition;
+}
+
+function setComp(next) {
+  state.competition = next;
+  persist();
 }
 
 export function setCompetitionEnabled(on) {
   if (on) {
+    // spots, not rods: at least two
+    let rods = state.rods;
+    while (rods.length < MIN_COMPETITION_SPOTS) rods = insertRod(rods, true);
+    state.rods = rods;
+    const base = defaultCompetition();
     state.competition = {
-      ...defaultCompetition(),
+      ...base,
       enabled: true,
-      activeRodId: state.rods[0] ? state.rods[0].id : 1,
+      activeRodId: rods[0] ? rods[0].id : 1,
+      cd: defaultCountdown(getCountdownPrefs().preset),
     };
   } else {
     state.competition = defaultCompetition();
@@ -787,35 +850,134 @@ export function setCompetitionTime(key, hm) {
   const anySet = Object.values(next.hm).some(Boolean);
   if (!anySet) next.baseDay = null;
   else if (!next.baseDay) next.baseDay = pickBaseDay(hm);
-  state.competition = next;
-  persist();
+  setComp(next);
 }
 
 export function setCompetitionActiveRod(rodId) {
-  state.competition = { ...getCompetition(), activeRodId: rodId };
-  persist();
+  setComp({ ...getCompetition(), activeRodId: rodId });
 }
 
-// Brings the number of rods to n (1..MAX_COMPETITION_RODS): new rods are added
-// at the end, surplus ones are removed from the end.
+// Brings the number of spots to n (2..MAX_COMPETITION_RODS): new ones are added
+// at the end, surplus ones are removed from the end (never the spot of a cast in
+// progress).
 export function setCompetitionRodCount(n) {
-  const count = Math.max(1, Math.min(MAX_COMPETITION_RODS, Number(n) || 1));
+  const count = Math.max(MIN_COMPETITION_SPOTS, Math.min(MAX_COMPETITION_RODS, Number(n) || MIN_COMPETITION_SPOTS));
+  const cur = getCompetition();
   let rods = state.rods;
   while (rods.length < count) {
-    rods = insertRod(rods);
+    rods = insertRod(rods, true);
   }
   while (rods.length > count) {
     const removed = rods[rods.length - 1];
-    if (state.rodTimers[removed.id] && state.rodTimers[removed.id].isRunning) break; // never drop a rod with a fish on
+    if (cur.cd.startTs && cur.cd.spot === removed.id) break; // never drop the spot of a cast in progress
     delete state.rodTimers[removed.id];
     rods = rods.slice(0, -1);
   }
   state.rods = rods;
+  const next = { ...cur };
+  if (!rods.some((r) => r.id === cur.activeRodId)) next.activeRodId = rods[0].id;
+  setComp(next);
+}
+
+// --- Shared countdown and the cast log (v4.001) ---
+
+// The preset (seconds) of the shared countdown. manual: the angler typed it.
+export function setCountdownPreset(sec, manual = false) {
+  const preset = clampPresetSec(sec);
   const cur = getCompetition();
-  if (!rods.some((r) => r.id === cur.activeRodId)) {
-    state.competition = { ...cur, activeRodId: rods[0].id };
+  rememberCdPref(preset, manual ? preset : null);
+  setComp({ ...cur, cd: { ...cur.cd, preset } });
+}
+
+function clearedCd(cd) {
+  return { ...cd, startTs: null, spot: null, castId: null, landingAt: null, prev: null };
+}
+
+// A cast on a spot: starts the shared countdown. A cast still in progress is
+// closed as an EMPTY one (an automatic empty cast — it can be taken back with
+// undoCompetitionCast). Returns the id of the new cast, or null.
+export function castCompetition(spotId) {
+  const cur = getCompetition();
+  if (!cur.enabled || cur.cd.landingAt) return null;
+  ensureSessionStarted();
+  const now = Date.now();
+  let casts = cur.casts.slice();
+  let prev = null;
+  const last = casts[casts.length - 1];
+  if (last && last.r === 0) {
+    prev = { castId: last.i, startTs: cur.cd.startTs, spot: cur.cd.spot };
+    casts[casts.length - 1] = { ...last, r: 2, a: 1 };
   }
-  persist();
+  const id = cur.nextCast || 1;
+  casts.push({ i: id, s: spotId, t: now, r: 0 });
+  if (casts.length > MAX_CASTS_KEPT) casts = casts.slice(-MAX_CASTS_KEPT);
+  setComp({
+    ...cur,
+    activeRodId: spotId,
+    nextCast: id + 1,
+    casts,
+    cd: { ...cur.cd, startTs: now, spot: spotId, castId: id, landingAt: null, prev },
+  });
+  return id;
+}
+
+// "Извади": the countdown stops (the time is frozen) while the catch is saved.
+// Returns { castId, spot, duration } — duration = whole seconds from the cast
+// to this moment (a 5 min countdown stopped at 2:00 gives 120).
+export function startCompetitionLanding() {
+  const cur = getCompetition();
+  const cd = cur.cd;
+  if (!cd.startTs || cd.landingAt) return null;
+  const now = Date.now();
+  setComp({ ...cur, cd: { ...cd, landingAt: now } });
+  return { castId: cd.castId, spot: cd.spot, duration: Math.max(0, Math.floor((now - cd.startTs) / 1000)) };
+}
+
+// The save dialog was closed without saving: the cast goes on from where it was.
+export function cancelCompetitionLanding() {
+  const cur = getCompetition();
+  if (!cur.cd.landingAt) return;
+  setComp({ ...cur, cd: { ...cur.cd, landingAt: null } });
+}
+
+// The catch was saved: the cast is closed as a fish.
+export function commitCompetitionFish({ weight, species, duration } = {}) {
+  const cur = getCompetition();
+  const cd = cur.cd;
+  if (!cd.castId) return;
+  const w = Number(weight);
+  const casts = cur.casts.map((c) =>
+    c.i === cd.castId
+      ? { ...c, r: 1, w: w > 0 ? w : undefined, f: species || undefined, d: duration != null ? duration : undefined, a: undefined }
+      : c
+  );
+  setComp({ ...cur, casts, cd: clearedCd(cd) });
+}
+
+// "Празно": the cast in progress ends without a fish.
+export function markCompetitionEmpty() {
+  const cur = getCompetition();
+  const cd = cur.cd;
+  if (!cd.castId) return;
+  const casts = cur.casts.map((c) => (c.i === cd.castId && c.r === 0 ? { ...c, r: 2 } : c));
+  setComp({ ...cur, casts, cd: clearedCd(cd) });
+}
+
+// Takes the last cast back (a wrong spot tapped): it disappears from the log and,
+// if it had closed another cast automatically, that one is running again.
+export function undoCompetitionCast() {
+  const cur = getCompetition();
+  const cd = cur.cd;
+  if (!cd.castId || cd.landingAt) return;
+  let casts = cur.casts.filter((c) => !(c.i === cd.castId && c.r === 0));
+  let next;
+  if (cd.prev) {
+    casts = casts.map((c) => (c.i === cd.prev.castId ? { ...c, r: 0, a: undefined } : c));
+    next = { ...cd, startTs: cd.prev.startTs, spot: cd.prev.spot, castId: cd.prev.castId, landingAt: null, prev: null };
+  } else {
+    next = clearedCd(cd);
+  }
+  setComp({ ...cur, casts, cd: next });
 }
 
 // --- Rod timers ---

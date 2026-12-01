@@ -2,6 +2,9 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { base44 } from "@/api/base44Client";
 import RodTimer from "@/components/RodTimer";
 import CompetitionPanel from "@/components/CompetitionPanel";
+import CompetitionSession from "@/components/CompetitionSession";
+import SpotSetup from "@/components/SpotSetup";
+import { ROD_COLORS, rodColorIndex, spotShape } from "@/lib/rodColors";
 import SaveCatchDialog from "@/components/SaveCatchDialog";
 import { Button } from "@/components/ui/button";
 import { Plus, RotateCcw, Navigation, Loader2, Timer, Waves, Trophy, Lightbulb, X } from "lucide-react";
@@ -88,6 +91,9 @@ export default function ActiveSession() {
     }
   }, [user?.id]);
   const autoLocationRef = useRef(false);
+  // v4.001 — in competition mode a landed fish belongs to a cast of the shared
+  // countdown; the cast stays "being landed" until the catch is really saved.
+  const landingRef = useRef(false);
   const sessionLocation = rods.map((r) => r.config?.location).filter(Boolean)[0] || null;
   const appLock = useAppLockPrompt();
 
@@ -349,9 +355,21 @@ export default function ActiveSession() {
     loadTackle();
   }, [loadTackle]);
 
-  const handleLandFish = (data) => {
+  const handleLandFish = (data, castId) => {
+    // castId is given by the competition screen only (the rod timers have none)
+    landingRef.current = castId != null;
     setPendingCatch(data);
     setDialogOpen(true);
+  };
+
+  // The dialog was closed. If it was closed without saving, the cast of the
+  // competition goes on from where it was (the countdown was only frozen).
+  const handleDialogOpenChange = (v) => {
+    setDialogOpen(v);
+    if (!v && landingRef.current) {
+      landingRef.current = false;
+      sessionStore.cancelCompetitionLanding();
+    }
   };
 
   const addRod = () => {
@@ -483,6 +501,11 @@ export default function ActiveSession() {
   const handleSaveCatch = async (data) => {
     try {
       const created = await saveCatch(data);
+      if (landingRef.current) {
+        // v4.001 — the cast of the competition ends as a fish (weight and species go to the strip and the table)
+        landingRef.current = false;
+        sessionStore.commitCompetitionFish({ weight: data.weight, species: data.species, duration: data.duration });
+      }
       sessionStore.recordCatchTime();
       refreshRodStats();
       toast({ title: `${t("saveCatch.catchLogged")} — ${formatDuration(data.duration || 0)}` });
@@ -526,9 +549,62 @@ export default function ActiveSession() {
       return created;
     } catch {
       toast({ title: t("saveCatch.couldNotSave"), variant: "destructive" });
-      return null;
+      return null; // the dialog's close handler then lets the cast of the competition go on
     }
   };
+
+  // Session controls (v4.001: in the competition only the groundbait mixer and "Close session")
+  const sessionControls = (
+    <div className="grid grid-cols-2 gap-1.5">
+      {!competition.enabled && (
+        <Button variant="outline" onClick={addRod} className="text-xs min-h-[34px] h-auto py-1 px-2">
+          <Plus className="w-3.5 h-3.5 mr-1" /> {t("session.addRod")}
+        </Button>
+      )}
+      <Button variant="outline" onClick={() => setMixerOpen(true)} className="text-xs min-h-[34px] h-auto py-1 px-2">
+        <Waves className="w-3.5 h-3.5 mr-1" /> {t("rod.groundbait")}
+      </Button>
+      <Button variant="outline" onClick={resetTrip} disabled={!sessionActive} className="text-xs min-h-[34px] h-auto py-1 px-2">
+        <RotateCcw className="w-3.5 h-3.5 mr-1" /> {t("session.closeSession")}
+      </Button>
+      {!competition.enabled && (
+        <Button
+          variant="outline"
+          onClick={getAllLocations}
+          disabled={locatingAll}
+          className="text-xs min-h-[34px] h-auto py-1 px-2"
+        >
+          {locatingAll ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Navigation className="w-3.5 h-3.5 mr-1" />}
+          {t("session.getMyLocation")}
+        </Button>
+      )}
+    </div>
+  );
+
+  // Mixed groundbaits summary
+  const mixedSummary =
+    mixedGroundbaits.length > 0 ? (
+      <div className="p-3 rounded-xl bg-cyan-50 dark:bg-accent border border-cyan-100 dark:border-border">
+        <p className="text-xs font-medium text-cyan-700 dark:text-cyan-400 mb-1">{t("session.mixedGroundbait")}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {mixedGroundbaits.map((g, i) => (
+            <span key={i} className="text-xs px-2 py-1 rounded-full bg-white dark:bg-card text-slate-600 dark:text-muted-foreground">
+              {g.name}{g.grams ? ` (${g.grams}${t("common.grams")})` : ""}
+            </span>
+          ))}
+        </div>
+      </div>
+    ) : null;
+
+  // the spot of the catch being saved (competition): its shape goes into the dialog
+  const savingSpot =
+    competition.enabled && pendingCatch && pendingCatch.rod != null
+      ? { id: pendingCatch.rod, shape: spotShape(pendingCatch.rod), hex: ROD_COLORS[((pendingCatch.rod || 1) - 1) % ROD_COLORS.length].hex }
+      : null;
+  if (savingSpot) {
+    const r = rods.find((x) => x.id === savingSpot.id);
+    if (r) savingSpot.hex = ROD_COLORS[rodColorIndex(r)].hex;
+  }
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-3 space-y-2.5">
@@ -544,7 +620,7 @@ export default function ActiveSession() {
           ) : (
             <p className="text-xs text-white/70">{t("session.startByCasting")}</p>
           )}
-          {sessionLocation && (
+          {sessionLocation && !competition.enabled && (
             <p className="text-xs text-white/90 flex items-center gap-1">
               <Navigation className="w-3 h-3 flex-shrink-0" />
               <span className="truncate max-w-[55vw]">{sessionLocation}</span>
@@ -592,78 +668,61 @@ export default function ActiveSession() {
         lng={weatherLng}
       />
 
-      {competition.enabled && (
-        <CompetitionPanel competition={competition} rods={rods} rodStats={rodStats} />
-      )}
-
-      {/* Session controls */}
-      <div className="grid grid-cols-2 gap-1.5">
-        {!competition.enabled && (
-          <Button variant="outline" onClick={addRod} className="text-xs min-h-[34px] h-auto py-1 px-2">
-            <Plus className="w-3.5 h-3.5 mr-1" /> {t("session.addRod")}
-          </Button>
-        )}
-        <Button variant="outline" onClick={() => setMixerOpen(true)} className="text-xs min-h-[34px] h-auto py-1 px-2">
-          <Waves className="w-3.5 h-3.5 mr-1" /> {t("rod.groundbait")}
-        </Button>
-        <Button variant="outline" onClick={resetTrip} disabled={!sessionActive} className="text-xs min-h-[34px] h-auto py-1 px-2">
-          <RotateCcw className="w-3.5 h-3.5 mr-1" /> {t("session.closeSession")}
-        </Button>
-        <Button
-          variant="outline"
-          onClick={getAllLocations}
-          disabled={locatingAll}
-          className="text-xs min-h-[34px] h-auto py-1 px-2"
-        >
-          {locatingAll ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Navigation className="w-3.5 h-3.5 mr-1" />}
-          {t("session.getMyLocation")}
-        </Button>
-      </div>
-
-      {/* Mixed groundbaits summary */}
-      {mixedGroundbaits.length > 0 && (
-        <div className="p-3 rounded-xl bg-cyan-50 dark:bg-accent border border-cyan-100 dark:border-border">
-          <p className="text-xs font-medium text-cyan-700 dark:text-cyan-400 mb-1">{t("session.mixedGroundbait")}</p>
-          <div className="flex flex-wrap gap-1.5">
-            {mixedGroundbaits.map((g, i) => (
-              <span key={i} className="text-xs px-2 py-1 rounded-full bg-white dark:bg-card text-slate-600 dark:text-muted-foreground">
-                {g.name}{g.grams ? ` (${g.grams}${t("common.grams")})` : ""}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Rods */}
-      <div className={`grid grid-cols-1 ${competition.enabled ? "" : "sm:grid-cols-2"} gap-3`}>
-        {(competition.enabled
-          ? rods.filter((r) => r.id === (rods.find((x) => x.id === competition.activeRodId) || rods[0]).id)
-          : rods
-        ).map((rod) => (
-          <RodTimer
-            key={rod.id}
-            rodNumber={rod.id}
-            name={rod.name}
-            config={rod.config}
-            onConfigChange={(config) => {
-              sessionStore.updateRodConfig(rod.id, config);
-              setRods(sessionStore.getRods());
-            }}
-            onLandFish={handleLandFish}
+      {competition.enabled ? (
+        <>
+          {/* v4.001 — competition: times (small), the shared countdown, the spots and the statistics */}
+          <CompetitionPanel competition={competition} />
+          <CompetitionSession competition={competition} rods={rods} onLandFish={handleLandFish} />
+          {/* the preparation (spots, groundbait, bait) is lower, out of the way of the quick work */}
+          <SpotSetup
+            competition={competition}
+            rods={rods}
             tackle={tackle}
             mixedGroundbaits={mixedGroundbaits}
-            onRemoveRod={() => removeRod(rod.id)}
-            canRemove={rods.length > 1 && !competition.enabled}
-            stats={rodStats[rod.id]}
+            onConfigChange={(id, config) => {
+              sessionStore.updateRodConfig(id, config);
+              setRods(sessionStore.getRods());
+            }}
           />
-        ))}
-      </div>
+          {mixedSummary}
+          {sessionControls}
+        </>
+      ) : (
+        <>
+          {sessionControls}
+          {mixedSummary}
+
+          {/* Rods */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {rods.map((rod) => (
+              <RodTimer
+                key={rod.id}
+                rodNumber={rod.id}
+                name={rod.name}
+                config={rod.config}
+                onConfigChange={(config) => {
+                  sessionStore.updateRodConfig(rod.id, config);
+                  setRods(sessionStore.getRods());
+                }}
+                onLandFish={handleLandFish}
+                tackle={tackle}
+                mixedGroundbaits={mixedGroundbaits}
+                onRemoveRod={() => removeRod(rod.id)}
+                canRemove={rods.length > 1}
+                stats={rodStats[rod.id]}
+              />
+            ))}
+          </div>
+        </>
+      )}
 
       <SaveCatchDialog
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        onOpenChange={handleDialogOpenChange}
         catchData={pendingCatch}
         onSave={handleSaveCatch}
+        spot={savingSpot}
+        fast={competition.enabled}
       />
 
       <GroundbaitMixer

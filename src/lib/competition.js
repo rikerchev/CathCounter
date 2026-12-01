@@ -9,16 +9,61 @@
 // The state only keeps "HH:MM" strings plus the local midnight of the day they
 // were entered for (baseDay); timestamps are derived here, so a time earlier
 // than the previous one simply means "after midnight".
+//
+// v4.001 — the mode works with SPOTS (петна), not rods: 2 or 3 spots, ONE shared
+// countdown for all of them, and a log of the casts (`casts`) from which the
+// per-spot statistics, the "last 20 casts" strip and the advice to change the
+// spot are computed. A spot is a rod of the session (rod id = spot number), so a
+// catch is still saved with `rod` = the spot number and nothing changes in the
+// database.
+//
+//   cd     — the shared countdown: { preset (s), startTs, spot, castId, landingAt, prev }
+//   casts  — [{ i id, s spot, t cast time ms, r 0 in progress | 1 fish | 2 empty,
+//               w weight kg, f species, d seconds from the cast to the landing, a 1 = closed
+//               automatically by the next cast }]
 
 export const COMP_KEYS = ["settle", "heavy", "start", "end"];
-export const MAX_COMPETITION_RODS = 6;
+export const MAX_COMPETITION_RODS = 3; // spots
+export const MIN_COMPETITION_SPOTS = 2;
+export const LAST_CASTS = 20;
+export const MAX_CASTS_KEPT = 600;
+export const DEFAULT_PRESET_SEC = 300;
+export const PRESETS_SEC = [300, 600];
+export const MIN_PRESET_SEC = 10;
+export const MAX_PRESET_SEC = 3 * 3600;
+// the one and only sound of the mode: 3 beeps of 0.8 s; the countdown signal is
+// repeated every minute until the angler acts
+export const SIGNAL_COUNT = 3;
+export const SIGNAL_SEC = 0.8;
+export const REPEAT_MS = 60 * 1000;
+export const REPEAT_AHEAD = 20; // how many repeats are kept scheduled in advance
+
+export function defaultCountdown(preset = DEFAULT_PRESET_SEC) {
+  return { preset, startTs: null, spot: null, castId: null, landingAt: null, prev: null };
+}
 
 export function defaultCompetition() {
   return {
     enabled: false,
     baseDay: null, // ms of the local midnight the first time belongs to
     hm: { settle: "", heavy: "", start: "", end: "" },
-    activeRodId: 1,
+    activeRodId: 1, // the spot of the last cast / the one shown in the setup
+    cd: defaultCountdown(),
+    casts: [],
+    nextCast: 1,
+  };
+}
+
+// A competition saved by an older version has no countdown / casts: fill them in.
+export function normalizeCompetition(c) {
+  if (c && c.cd && Array.isArray(c.casts)) return c;
+  const d = defaultCompetition();
+  return {
+    ...d,
+    ...(c || {}),
+    cd: { ...d.cd, ...((c && c.cd) || {}) },
+    casts: Array.isArray(c && c.casts) ? c.casts : [],
+    nextCast: (c && c.nextCast) || 1,
   };
 }
 
@@ -91,11 +136,10 @@ export function getStageInfo(times, now = Date.now()) {
   };
 }
 
-// Moments that get a sound: every entered time (the start of the next stage,
-// and the end of the competition).
+// Moments that get the sound: every entered time (the start of the next stage,
+// and the end of the competition). v4.001 — all with the same signal.
 export function getBoundaries(times) {
-  const counts = { settle: 3, heavy: 3, start: 3, end: 5 };
-  return COMP_KEYS.filter((k) => times[k] != null).map((k) => ({ key: k, ts: times[k], count: counts[k] }));
+  return COMP_KEYS.filter((k) => times[k] != null).map((k) => ({ key: k, ts: times[k], count: SIGNAL_COUNT }));
 }
 
 export function formatClock(ms) {
@@ -111,4 +155,154 @@ export function formatCountdown(ms) {
   const sec = s % 60;
   const p = (n) => String(n).padStart(2, "0");
   return h > 0 ? `${h}:${p(m)}:${p(sec)}` : `${p(m)}:${p(sec)}`;
+}
+
+// ---------------------------------------------------------------------------
+// v4.001 — the shared countdown
+
+// Is a cast being timed right now (and not being landed)?
+export function isCountdownRunning(c) {
+  return !!(c && c.enabled && c.cd && c.cd.startTs && !c.cd.landingAt);
+}
+
+// The moment the countdown reaches zero (ms), or null.
+export function countdownDue(cd) {
+  return cd && cd.startTs ? cd.startTs + cd.preset * 1000 : null;
+}
+
+// Milliseconds left (negative = over time); with no cast in progress the whole preset.
+export function countdownRemainingMs(cd, now = Date.now()) {
+  if (!cd) return 0;
+  if (!cd.startTs) return cd.preset * 1000;
+  const at = cd.landingAt || now; // frozen while the fish is being saved
+  return cd.preset * 1000 - (at - cd.startTs);
+}
+
+// "04:12" before the zero, "+00:35" after it.
+export function formatCd(ms) {
+  return ms >= 0 ? formatCountdown(ms) : `+${formatCountdown(-ms)}`;
+}
+
+// The moments the signal sounds: at the zero and then every minute. Only the
+// ones still ahead (or just passed, within graceMs) and not further than
+// REPEAT_AHEAD repeats ahead.
+export function signalMoments(due, now = Date.now(), graceMs = 0) {
+  if (due == null) return [];
+  const out = [];
+  let k = Math.max(0, Math.floor((now - graceMs - due) / REPEAT_MS));
+  for (; out.length < REPEAT_AHEAD; k++) {
+    const ts = due + k * REPEAT_MS;
+    if (ts >= now - graceMs) out.push({ k, ts });
+  }
+  return out;
+}
+
+export function clampPresetSec(sec) {
+  const n = Math.round(Number(sec));
+  if (!Number.isFinite(n)) return DEFAULT_PRESET_SEC;
+  return Math.max(MIN_PRESET_SEC, Math.min(MAX_PRESET_SEC, n));
+}
+
+// "5" / "7.5" / "7:30" (minutes) -> seconds, or null when it is not a time.
+export function parseMinutesInput(s) {
+  const str = String(s == null ? "" : s).trim().replace(",", ".");
+  if (!str) return null;
+  const mm = /^(\d{1,3}):([0-5]?\d)$/.exec(str);
+  if (mm) return clampPresetSec(Number(mm[1]) * 60 + Number(mm[2]));
+  if (!/^\d+(\.\d+)?$/.test(str)) return null;
+  return clampPresetSec(Number(str) * 60);
+}
+
+export function formatPreset(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return s ? `${m}:${String(s).padStart(2, "0")}` : String(m);
+}
+
+// ---------------------------------------------------------------------------
+// v4.001 — statistics of the spots from the cast log
+
+const emptyStat = () => ({ casts: 0, fish: 0, empty: 0, max: 0, weight: 0 });
+
+// since: only casts from that moment on (the start of the race), or null for all.
+export function spotStats(casts, spotIds, since = null) {
+  const by = {};
+  for (const id of spotIds) by[id] = emptyStat();
+  const total = emptyStat();
+  for (const c of casts || []) {
+    if (since != null && c.t < since) continue;
+    const row = by[c.s];
+    for (const r of row ? [row, total] : [total]) {
+      r.casts += 1;
+      if (c.r === 1) {
+        r.fish += 1;
+        const w = Number(c.w) || 0;
+        r.weight += w;
+        if (w > r.max) r.max = w;
+      } else if (c.r === 2) {
+        r.empty += 1;
+      }
+    }
+  }
+  return { by, total };
+}
+
+export function lastCasts(casts, n = LAST_CASTS) {
+  return (casts || []).slice(-n);
+}
+
+// ---------------------------------------------------------------------------
+// v4.001 — advice to change the spot when the other one is more active.
+//
+// Looked at: the last 20 finished casts. A spot needs at least 3 of them to be
+// judged. The advice comes when the spot of the last cast is clearly worse than
+// another one (fish per cast at least 25 percentage points lower), or when it gave
+// nothing in its last 4+ casts while another spot gave fish.
+export function spotAdvice(casts, spotIds) {
+  const done = (casts || []).filter((c) => c.r !== 0).slice(-LAST_CASTS);
+  if (done.length < 6 || spotIds.length < 2) return null;
+  const cur = (casts || [])[casts.length - 1].s;
+  if (!spotIds.includes(cur)) return null;
+  const st = {};
+  for (const id of spotIds) st[id] = { casts: 0, fish: 0, streak: 0 };
+  for (const c of done) {
+    const s = st[c.s];
+    if (!s) continue;
+    s.casts += 1;
+    if (c.r === 1) s.fish += 1;
+  }
+  // casts of the current spot since its last fish
+  let streak = 0;
+  for (let k = done.length - 1; k >= 0; k--) {
+    if (done[k].s !== cur) continue;
+    if (done[k].r === 1) break;
+    streak++;
+  }
+  const a = st[cur];
+  if (!a || a.casts < 3) return null;
+  const rateA = a.fish / a.casts;
+  let best = null;
+  for (const id of spotIds) {
+    if (id === cur) continue;
+    const b = st[id];
+    if (!b || b.casts < 2 || b.fish < 1) continue;
+    const rateB = b.fish / b.casts;
+    const better = b.casts >= 3 && rateB >= rateA + 0.25;
+    const dry = streak >= 4 && a.fish === 0;
+    if (!better && !dry) continue;
+    if (!best || rateB > best.rate || (rateB === best.rate && b.fish > best.fish)) {
+      best = { to: id, rate: rateB, fish: b.fish, casts: b.casts };
+    }
+  }
+  if (!best) return null;
+  return {
+    from: cur,
+    to: best.to,
+    fromFish: a.fish,
+    fromCasts: a.casts,
+    toFish: best.fish,
+    toCasts: best.casts,
+    // changes when the picture changes — a dismissed advice does not come back for the same one
+    sig: `${cur}>${best.to}:${a.fish}/${a.casts}:${best.fish}/${best.casts}`,
+  };
 }

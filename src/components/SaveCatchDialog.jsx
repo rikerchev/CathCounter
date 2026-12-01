@@ -24,6 +24,7 @@ import { saveCatch } from "@/lib/catchRepository";
 import { savePendingPhoto } from "@/lib/pendingPhotos";
 import { syncAll } from "@/lib/syncEngine";
 import SpeciesSelector from "@/components/SpeciesSelector";
+import SpotShape from "@/components/SpotShape";
 
 const formatDuration = (s) => {
   const m = Math.floor(s / 60);
@@ -31,7 +32,11 @@ const formatDuration = (s) => {
   return `${m}m ${sec}s`;
 };
 
-export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave }) {
+// v4.001 — `fast` (competition mode): the weight field takes the focus when the
+// dialog opens; `spot` ({ id, shape, hex }): the catch belongs to a spot, not to a rod.
+// In every case the title and the Save button sit in a bar fixed to the top of the
+// dialog, so saving never needs a scroll, and the weight starts empty.
+export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave, spot = null, fast = false }) {
   const { t } = useLanguage();
   const [species, setSpecies] = useState("");
   const [customSpecies, setCustomSpecies] = useState("");
@@ -55,13 +60,14 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave 
   const [saving, setSaving] = useState(false);
   const [fetchingWeather, setFetchingWeather] = useState(false);
   const fileInputRef = useRef(null);
+  const weightRef = useRef(null);
 
   useEffect(() => {
     if (open) {
       setSpecies("");
       setCustomSpecies("");
       setNotes("");
-      setWeight("0.5");
+      setWeight(""); // v4.001 — empty: quicker to type
       setAirTemp("");
       setCloudiness("");
       setWindSpeed("");
@@ -195,19 +201,45 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave 
   
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Fish className="w-5 h-5 text-cyan-600" /> {t("saveCatch.title")}
-          </DialogTitle>
-        </DialogHeader>
+      <DialogContent
+        className="sm:max-w-md max-h-[90vh] overflow-y-auto"
+        onOpenAutoFocus={(e) => {
+          if (fast) {
+            e.preventDefault();
+            weightRef.current?.focus();
+          }
+        }}
+      >
+        {/* v4.001 — fixed bar: the title and "Save" stay in view while the form scrolls */}
+        <div className="sticky top-0 z-10 -mx-6 -mt-6 px-6 pr-12 pt-5 pb-3 bg-background border-b flex items-center gap-3">
+          <DialogHeader className="flex-1 min-w-0">
+            <DialogTitle className="flex items-center gap-2">
+              <Fish className="w-5 h-5 text-cyan-600 flex-shrink-0" /> <span className="truncate">{t("saveCatch.title")}</span>
+            </DialogTitle>
+          </DialogHeader>
+          <Button
+            onClick={handleSave}
+            disabled={saving || processingPhoto}
+            className="bg-cyan-600 hover:bg-cyan-700 h-10 px-5 flex-shrink-0"
+          >
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : t("saveCatch.save")}
+          </Button>
+        </div>
 
         <div className="space-y-4">
           {/* Summary */}
           <div className="grid grid-cols-2 gap-2 text-sm">
             <div className="rounded-lg bg-slate-50 p-2">
-              <div className="text-slate-400 text-xs">{t("saveCatch.rod")}</div>
-              <div className="font-semibold">{t("rod.rod")} {catchData.rod}</div>
+              <div className="text-slate-400 text-xs">{spot ? t("spot.spot") : t("saveCatch.rod")}</div>
+              <div className="font-semibold flex items-center gap-1.5">
+                {spot ? (
+                  <>
+                    <SpotShape shape={spot.shape} color={spot.hex} size={16} /> {t("spot.spot")} {catchData.rod}
+                  </>
+                ) : (
+                  <>{t("rod.rod")} {catchData.rod}</>
+                )}
+              </div>
             </div>
             <div className="rounded-lg bg-slate-50 p-2">
               <div className="text-slate-400 text-xs">{t("saveCatch.fightTime")}</div>
@@ -270,7 +302,9 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave 
               </Label>
               <Input
                 id="weight"
+                ref={weightRef}
                 type="number"
+                inputMode="decimal"
                 step="0.01"
                 min="0"
                 value={weight}
