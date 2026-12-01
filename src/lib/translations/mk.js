@@ -335,6 +335,7 @@ export const mk = {
   "spot.anBest": "Најмногу тежина по фрлање дава {spot} ({e} kg по фрлање).",
   "spot.anNoData": "Сè уште нема доволно завршени фрлања за анализа (најмалку 6).",
   "spot.rename": "Име на местото",
+  "spot.renameReset": "Врати го стандардното име",
   "profile.title": "Поставки на Профил",
   "profile.subtitle": "Управувајте со сметка и преференции",
   "profile.displayName": "Име",

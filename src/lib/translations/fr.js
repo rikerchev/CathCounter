@@ -335,6 +335,7 @@ export const fr = {
   "spot.anBest": "Le plus de poids par lancer : {spot} ({e} kg par lancer).",
   "spot.anNoData": "Pas encore assez de lancers terminés pour une analyse (au moins 6).",
   "spot.rename": "Nom du poste",
+  "spot.renameReset": "Rétablir le nom par défaut",
   "profile.title": "Paramètres du Profil",
   "profile.subtitle": "Gérez votre compte et préférences",
   "profile.displayName": "Nom",

@@ -353,6 +353,7 @@ export const en = {
     "spot.anBest": "Most weight per cast: {spot} ({e} kg per cast).",
     "spot.anNoData": "Not enough finished casts for an analysis yet (at least 6).",
     "spot.rename": "Spot name",
+    "spot.renameReset": "Reset to default name",
 
     "profile.title": "Profile Settings",
     "profile.subtitle": "Manage your account and preferences",

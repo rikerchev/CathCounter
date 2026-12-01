@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Waves, Tag, Anchor, Fish, Ruler, Package, Settings2, ChevronDown, ChevronUp, Copy, Pencil, Check } from "lucide-react";
+import { Waves, Tag, Anchor, Fish, Ruler, Package, Settings2, ChevronDown, ChevronUp, Copy, Pencil, Check, RotateCcw } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import * as sessionStore from "@/lib/sessionStore";
 import TackleSelect from "@/components/TackleSelect";
@@ -132,6 +132,19 @@ export default function SpotSetup({ competition, rods, tackle, mixedGroundbaits,
                 autoFocus
                 className="h-9 text-sm"
               />
+              {/* v4.009 — back to the default name ("Spot N"), which follows the app language */}
+              {!!config.spotName && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => change({ spotName: "" })}
+                  aria-label={t("spot.renameReset")}
+                  title={t("spot.renameReset")}
+                  className="h-9 px-3"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </Button>
+              )}
               <Button type="button" onClick={() => setRenaming(false)} className="h-9 px-3 bg-cyan-600 hover:bg-cyan-700 text-white">
                 <Check className="w-4 h-4" />
               </Button>

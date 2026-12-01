@@ -335,6 +335,7 @@ export const hu = {
   "spot.anBest": "Dobásonként a legtöbb súlyt ez adja: {spot} ({e} kg dobásonként).",
   "spot.anNoData": "Még nincs elég befejezett dobás az elemzéshez (legalább 6).",
   "spot.rename": "A hely neve",
+  "spot.renameReset": "Alapértelmezett név visszaállítása",
   "profile.title": "Profilbeállítások",
   "profile.subtitle": "Fiók és preferenciák kezelése",
   "profile.displayName": "Név",

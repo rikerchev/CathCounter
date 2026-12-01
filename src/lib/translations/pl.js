@@ -335,6 +335,7 @@ export const pl = {
   "spot.anBest": "Najwięcej wagi na rzut daje {spot} ({e} kg na rzut).",
   "spot.anNoData": "Za mało zakończonych rzutów do analizy (co najmniej 6).",
   "spot.rename": "Nazwa stanowiska",
+  "spot.renameReset": "Przywróć nazwę domyślną",
   "profile.title": "Ustawienia Profilu",
   "profile.subtitle": "Zarządzaj kontem i preferencjami",
   "profile.displayName": "Nazwa",

@@ -335,6 +335,7 @@ export const nl = {
   "spot.anBest": "Het meeste gewicht per worp geeft {spot} ({e} kg per worp).",
   "spot.anNoData": "Nog niet genoeg afgeronde worpen voor een analyse (minstens 6).",
   "spot.rename": "Naam van de plek",
+  "spot.renameReset": "Standaardnaam herstellen",
   "profile.title": "Profielinstellingen",
   "profile.subtitle": "Beheer uw account en voorkeuren",
   "profile.displayName": "Naam",

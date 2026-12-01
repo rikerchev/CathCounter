@@ -335,6 +335,7 @@ export const de = {
   "spot.anBest": "Das meiste Gewicht pro Wurf bringt {spot} ({e} kg pro Wurf).",
   "spot.anNoData": "Noch nicht genug abgeschlossene Würfe für eine Analyse (mindestens 6).",
   "spot.rename": "Name des Platzes",
+  "spot.renameReset": "Standardnamen wiederherstellen",
   "profile.title": "Profileinstellungen",
   "profile.subtitle": "Konto und Einstellungen verwalten",
   "profile.displayName": "Name",

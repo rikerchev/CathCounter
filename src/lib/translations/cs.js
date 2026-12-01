@@ -335,6 +335,7 @@ export const cs = {
   "spot.anBest": "Nejvíc váhy na nahození dává {spot} ({e} kg na nahození).",
   "spot.anNoData": "Zatím není dost dokončených nahození pro analýzu (alespoň 6).",
   "spot.rename": "Název místa",
+  "spot.renameReset": "Obnovit výchozí název",
   "profile.title": "Nastavení Profilu",
   "profile.subtitle": "Spravujte účet a preference",
   "profile.displayName": "Jméno",

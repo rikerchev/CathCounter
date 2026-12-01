@@ -335,6 +335,7 @@ export const sk = {
   "spot.anBest": "Najviac váhy na hod dáva {spot} ({e} kg na hod).",
   "spot.anNoData": "Zatiaľ nie je dosť dokončených hodov na analýzu (aspoň 6).",
   "spot.rename": "Názov miesta",
+  "spot.renameReset": "Obnoviť predvolený názov",
   "profile.title": "Nastavenia Profilu",
   "profile.subtitle": "Spravujte účet a preferencie",
   "profile.displayName": "Meno",

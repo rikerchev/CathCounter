@@ -335,6 +335,7 @@ export const sr = {
   "spot.anBest": "Najviše težine po bacanju daje {spot} ({e} kg po bacanju).",
   "spot.anNoData": "Još nema dovoljno završenih bacanja za analizu (najmanje 6).",
   "spot.rename": "Naziv mesta",
+  "spot.renameReset": "Vrati podrazumevani naziv",
   "profile.title": "Podešavanja Profila",
   "profile.subtitle": "Upravljajte nalogom i preferencijama",
   "profile.displayName": "Ime",

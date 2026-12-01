@@ -335,6 +335,7 @@ export const ro = {
   "spot.anBest": "Cea mai mare greutate pe aruncare o dă {spot} ({e} kg pe aruncare).",
   "spot.anNoData": "Încă nu sunt destule aruncări încheiate pentru o analiză (cel puțin 6).",
   "spot.rename": "Numele locului",
+  "spot.renameReset": "Revino la numele implicit",
   "profile.title": "Setări Profil",
   "profile.subtitle": "Gestionează contul și preferințele",
   "profile.displayName": "Nume",

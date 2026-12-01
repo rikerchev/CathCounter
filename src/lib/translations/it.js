@@ -335,6 +335,7 @@ export const it = {
   "spot.anBest": "Il maggior peso per lancio lo dà {spot} ({e} kg per lancio).",
   "spot.anNoData": "Non ci sono ancora abbastanza lanci conclusi per un'analisi (almeno 6).",
   "spot.rename": "Nome del posto",
+  "spot.renameReset": "Ripristina il nome predefinito",
   "profile.title": "Impostazioni Profilo",
   "profile.subtitle": "Gestisci account e preferenze",
   "profile.displayName": "Nome",

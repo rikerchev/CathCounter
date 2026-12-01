@@ -335,6 +335,7 @@ export const tr = {
   "spot.anBest": "Atış başına en çok ağırlığı veren: {spot} ({e} kg atış başına).",
   "spot.anNoData": "Analiz için henüz yeterli tamamlanmış atış yok (en az 6).",
   "spot.rename": "Noktanın adı",
+  "spot.renameReset": "Varsayılan ada sıfırla",
   "profile.title": "Profil Ayarları",
   "profile.subtitle": "Hesap ve tercihleri yönetin",
   "profile.displayName": "İsim",

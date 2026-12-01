@@ -335,6 +335,7 @@ export const es = {
   "spot.anBest": "Da más peso por lance: {spot} ({e} kg por lance).",
   "spot.anNoData": "Aún no hay suficientes lances terminados para un análisis (al menos 6).",
   "spot.rename": "Nombre del puesto",
+  "spot.renameReset": "Restablecer el nombre predeterminado",
   "profile.title": "Ajustes de Perfil",
   "profile.subtitle": "Gestiona tu cuenta y preferencias",
   "profile.displayName": "Nombre",
