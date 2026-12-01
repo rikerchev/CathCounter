@@ -6,7 +6,7 @@ import { useLanguage } from "@/lib/i18n";
 import * as sessionStore from "@/lib/sessionStore";
 import { logRodCast } from "@/lib/rodCastRepository";
 import { ensureNotificationPermission } from "@/lib/compAlert";
-import { ROD_COLORS, rodColorIndex, spotShape } from "@/lib/rodColors";
+import { ROD_COLORS, spotColorIndex, spotShape } from "@/lib/rodColors";
 import SpotShape from "@/components/SpotShape";
 import {
   PRESETS_SEC,
@@ -16,7 +16,7 @@ import {
   formatPreset,
   parseMinutesInput,
   spotStats,
-  spotAdvice,
+  spotAnalysis,
 } from "@/lib/competition";
 
 // v4.001 — the working screen of the "Състезание" mode: ONE shared countdown, the
@@ -26,7 +26,7 @@ import {
 
 const kg = (n) => (n > 0 ? String(Math.round(n * 100) / 100) : "—");
 
-export default function CompetitionSession({ competition, rods, onLandFish }) {
+export default function CompetitionSession({ competition, rods, onLandFish, showAnalysis = false, onCloseAnalysis }) {
   const { t } = useLanguage();
   const cd = competition.cd;
   const casts = competition.casts;
@@ -45,8 +45,10 @@ export default function CompetitionSession({ competition, rods, onLandFish }) {
   const spots = useMemo(
     () =>
       rods.map((r) => {
-        const color = ROD_COLORS[rodColorIndex(r)];
-        return { id: r.id, color, hex: color.hex, shape: spotShape(r.id), name: (r.config && r.config.distance) || "", config: r.config || {} };
+        const color = ROD_COLORS[spotColorIndex(r)];
+        const cfg = r.config || {};
+        // custom = the name the angler gave the spot (pencil in "Петна и захранка"), dist = its distance
+        return { id: r.id, color, hex: color.hex, shape: spotShape(r.id), custom: cfg.spotName || "", dist: cfg.distance || "", config: cfg };
       }),
     [rods]
   );
@@ -55,11 +57,11 @@ export default function CompetitionSession({ competition, rods, onLandFish }) {
   const look = (id) => {
     const s = spots.find((x) => x.id === id);
     if (s) return s;
-    const color = ROD_COLORS[((id || 1) - 1) % ROD_COLORS.length];
-    return { id, color, hex: color.hex, shape: spotShape(id), name: "", config: {} };
+    const color = ROD_COLORS[spotColorIndex({ id })];
+    return { id, color, hex: color.hex, shape: spotShape(id), custom: "", dist: "", config: {} };
   };
-  const spotLabel = (s) => `${t("spot.spot")} ${s.id}`;
-  const spotFull = (s) => (s.name ? `${spotLabel(s)} · ${s.name}` : spotLabel(s));
+  const spotLabel = (s) => s.custom || `${t("spot.spot")} ${s.id}`;
+  const spotFull = (s) => (s.dist ? `${spotLabel(s)} · ${s.dist}` : spotLabel(s));
   const cur = running ? look(cd.spot) : null;
 
   // ---- the countdown ----
@@ -103,7 +105,13 @@ export default function CompetitionSession({ competition, rods, onLandFish }) {
 
   // ---- statistics (from the start of the race when it is set) ----
   const since = resolveTimes(competition).start || null;
-  const stats = useMemo(() => spotStats(casts, spotIds, since), [casts, spotIds, since]);
+  // v4.005 — a spot that was used and then hidden (fewer spots chosen later) keeps its
+  // row: its fish are part of the total, so its numbers stay visible
+  const statIds = useMemo(() => {
+    const extra = [...new Set(casts.map((c) => c.s))].filter((id) => !spotIds.includes(id) && (since == null || casts.some((c) => c.s === id && c.t >= since)));
+    return [...spotIds, ...extra.sort((a, b) => a - b)];
+  }, [casts, spotIds, since]);
+  const stats = useMemo(() => spotStats(casts, statIds, since), [casts, statIds, since]);
 
   // ---- all the casts in one row (oldest on the left, the newest on the right); a tap
   // shows what it was for 3 seconds ----
@@ -133,10 +141,26 @@ export default function CompetitionSession({ competition, rods, onLandFish }) {
     return `${spotFull(s)} · ${time} · ${what}`;
   };
 
-  // ---- advice: change the spot ----
-  const adv = useMemo(() => spotAdvice(casts, spotIds), [casts, spotIds]);
+  // ---- analysis and advice (v4.005): per spot, with the arguments ----
+  const endTs = resolveTimes(competition).end || null;
+  const analysis = useMemo(
+    () => spotAnalysis(casts, spotIds, { now: Date.now(), since, endTs }),
+    // the clock moves on: refreshed whenever a cast changes or the advice is opened
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [casts, spotIds, since, endTs, showAnalysis, Math.floor(now / 60000)]
+  );
   const [dismissedSig, setDismissedSig] = useState(null);
-
+  const analysisOn = showAnalysis || (analysis && analysis.advice && analysis.sig !== dismissedSig);
+  const closeAnalysis = () => {
+    if (analysis) setDismissedSig(analysis.sig);
+    if (onCloseAnalysis) onCloseAnalysis();
+  };
+  const fill = (tpl, vals) => Object.keys(vals).reduce((acc, k) => acc.split(`{${k}}`).join(String(vals[k])), tpl);
+  const pct = (x) => Math.round(x * 100);
+  const lineText = (x) =>
+    x.fish > 0
+      ? fill(t("spot.anLine"), { fish: x.fish, casts: x.casts, weight: kg(x.weight), avg: kg(x.avg), max: kg(x.max) })
+      : fill(t("spot.anNoFish"), { casts: x.casts });
   const advText = (a) =>
     t("spot.adviceText")
       .replace("{to}", String(a.to))
@@ -150,22 +174,86 @@ export default function CompetitionSession({ competition, rods, onLandFish }) {
 
   return (
     <div className="space-y-2">
-      {/* Advice: change the spot */}
-      {adv && adv.sig !== dismissedSig && (
+      {/* Analysis of the casts per spot and the advice (v4.005) */}
+      {analysisOn && (
         <div className="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-3 py-2 flex items-start gap-2">
           <Lightbulb className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <p className="text-sm font-semibold text-slate-800 dark:text-foreground flex items-center gap-1.5">
-              {t("spot.adviceTitle")}
-              <SpotShape shape={look(adv.from).shape} color={look(adv.from).hex} size={14} />
-              <span className="text-slate-400">→</span>
-              <SpotShape shape={look(adv.to).shape} color={look(adv.to).hex} size={14} />
-            </p>
-            <p className="text-xs text-slate-700 dark:text-muted-foreground">{advText(adv)}</p>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <p className="text-sm font-semibold text-slate-800 dark:text-foreground">{t("spot.anTitle")}</p>
+            {!analysis ? (
+              <p className="text-xs text-slate-700 dark:text-muted-foreground">{t("spot.anNoData")}</p>
+            ) : (
+              <>
+                {analysis.change && (
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-semibold text-slate-800 dark:text-foreground flex items-center gap-1.5">
+                      {t("spot.adviceTitle")}
+                      <SpotShape shape={look(analysis.change.from).shape} color={look(analysis.change.from).hex} size={14} />
+                      <span className="text-slate-400">→</span>
+                      <SpotShape shape={look(analysis.change.to).shape} color={look(analysis.change.to).hex} size={14} />
+                    </p>
+                    <p className="text-xs text-slate-700 dark:text-muted-foreground">{advText(analysis.change)}</p>
+                  </div>
+                )}
+                {analysis.big && (
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-semibold text-slate-800 dark:text-foreground flex items-center gap-1.5">
+                      {t("spot.anBigTitle")}
+                      <SpotShape shape={look(analysis.big.spot.id).shape} color={look(analysis.big.spot.id).hex} size={14} />
+                    </p>
+                    <p className="text-xs text-slate-700 dark:text-muted-foreground">
+                      {fill(t("spot.anBigText"), {
+                        big: analysis.big.spot.id,
+                        safe: analysis.big.safe.id,
+                        bigP: pct(analysis.big.spot.p),
+                        safeP: pct(analysis.big.safe.p),
+                        bigAvg: kg(analysis.big.spot.avg),
+                        safeAvg: kg(analysis.big.safe.avg),
+                        bigMax: kg(analysis.big.spot.max),
+                      })}
+                      {analysis.remainingMin != null &&
+                        ` ${fill(t("spot.anBigAdvice"), {
+                          min: analysis.remainingMin,
+                          n: analysis.castsLeft,
+                          big: analysis.big.spot.id,
+                        })}`}
+                    </p>
+                  </div>
+                )}
+                <div className="space-y-0.5">
+                  <p className="text-[11px] font-medium text-slate-600 dark:text-muted-foreground">
+                    {fill(t("spot.anPeriod"), { min: analysis.windowMin, casts: analysis.done })}
+                  </p>
+                  {analysis.per.map((x) => {
+                    const s = look(x.id);
+                    return (
+                      <p key={x.id} className="text-xs text-slate-700 dark:text-foreground flex items-start gap-1.5">
+                        <span className="mt-0.5 flex-shrink-0">
+                          <SpotShape shape={s.shape} color={s.hex} size={13} />
+                        </span>
+                        <span>
+                          <span className="font-semibold">{spotLabel(s)}:</span> {lineText(x)}
+                        </span>
+                      </p>
+                    );
+                  })}
+                  {analysis.best != null && analysis.per.filter((x) => x.casts >= 3).length > 1 && (
+                    <p className="text-xs text-slate-700 dark:text-muted-foreground">
+                      {fill(t("spot.anBest"), { spot: analysis.best, e: kg(analysis.bestPerCast) })}
+                    </p>
+                  )}
+                  {analysis.remainingMin != null && (
+                    <p className="text-xs text-slate-700 dark:text-muted-foreground">
+                      {fill(t("spot.anRemaining"), { min: analysis.remainingMin, n: analysis.castsLeft })}
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
           </div>
           <button
             type="button"
-            onClick={() => setDismissedSig(adv.sig)}
+            onClick={closeAnalysis}
             aria-label={t("fa.dismiss")}
             className="p-1 -m-1 text-slate-400 hover:text-slate-600"
           >
@@ -302,7 +390,7 @@ export default function CompetitionSession({ competition, rods, onLandFish }) {
                 <span className="flex items-center gap-1.5 text-sm font-bold">
                   <SpotShape shape={s.shape} color="#fff" size={18} /> {spotLabel(s)}
                 </span>
-                {s.name && <span className="text-[11px] leading-tight text-white/90 truncate max-w-full">{s.name}</span>}
+                {s.dist && <span className="text-[11px] leading-tight text-white/90 truncate max-w-full">{s.dist}</span>}
                 <span className="flex items-center gap-2.5 text-xs font-semibold tabular-nums">
                   <span className="flex items-center gap-1" title={t("spot.fishCount")}>
                     <SpotShape shape={s.shape} color="#fff" size={13} /> {st ? st.fish : 0}
@@ -372,13 +460,13 @@ export default function CompetitionSession({ competition, rods, onLandFish }) {
           <span className="text-right">{t("spot.statBiggest")}</span>
           <span className="text-right">{t("spot.statWeight")}</span>
         </div>
-        {spots.map((s) => {
+        {statIds.map(look).map((s) => {
           const st = stats.by[s.id];
           return (
             <div key={s.id} className="grid grid-cols-[1.3fr_0.7fr_0.6fr_1fr_1.1fr] gap-x-1 items-center py-1 tabular-nums text-slate-800 dark:text-foreground">
               <span className="flex items-center gap-1.5 min-w-0">
                 <SpotShape shape={s.shape} color={s.hex} size={16} />
-                <span className="truncate text-xs">{s.name || spotLabel(s)}</span>
+                <span className="truncate text-xs">{s.custom || s.dist || spotLabel(s)}</span>
               </span>
               <span className="text-right text-xl font-bold leading-tight">{st.fish}</span>
               <span className="text-right text-sm text-slate-500 dark:text-muted-foreground">{st.empty}</span>

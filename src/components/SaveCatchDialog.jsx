@@ -25,6 +25,10 @@ import { savePendingPhoto } from "@/lib/pendingPhotos";
 import { syncAll } from "@/lib/syncEngine";
 import SpeciesSelector from "@/components/SpeciesSelector";
 import SpotShape from "@/components/SpotShape";
+import { sanitizeWeightInput, parseWeight } from "@/lib/weightInput";
+
+// v4.005 — the fixed weights (kg) offered under the weight field in the competition: one row
+const FIXED_WEIGHTS = [0.5, 1, 1.5, 2, 2.5, 3];
 
 const formatDuration = (s) => {
   const m = Math.floor(s / 60);
@@ -57,7 +61,7 @@ function writeLastSpecies(species, custom) {
 }
 
 export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave, spot = null, fast = false }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [species, setSpecies] = useState("");
   const [customSpecies, setCustomSpecies] = useState("");
   const [notes, setNotes] = useState("");
@@ -183,7 +187,7 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
         ...catchData,
         species: species === "other" ? (customSpecies.trim() || undefined) : (species || undefined),
         notes: notes.trim() || undefined,
-        weight: weight ? parseFloat(weight) : undefined,
+        weight: parseWeight(weight),
         air_temperature: airTempV ? parseFloat(airTempV) : undefined,
         cloudiness: cloudinessV || undefined,
         wind_speed: windSpeedV ? parseFloat(windSpeedV) : undefined,
@@ -239,7 +243,7 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
               {fast && spot ? (
                 <>
                   <SpotShape shape={spot.shape} color={spot.hex} size={20} />
-                  <span className="truncate">{t("spot.spot")} {catchData.rod}</span>
+                  <span className="truncate">{spot.label || `${t("spot.spot")} ${catchData.rod}`}</span>
                   {spot.weight > 0 && (
                     <span className="text-cyan-600 tabular-nums whitespace-nowrap">· {Math.round(spot.weight * 100) / 100} kg</span>
                   )}
@@ -273,36 +277,26 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
               <Input
                 id="weight"
                 ref={weightRef}
-                type="number"
+                type="text"
                 inputMode="decimal"
-                step="0.01"
-                min="0"
+                autoComplete="off"
                 value={weight}
-                onChange={(e) => setWeight(e.target.value)}
+                onChange={(e) => setWeight(sanitizeWeightInput(e.target.value))}
                 className="h-14 text-2xl font-semibold"
               />
               <div className="flex gap-1">
-                <button
-                  type="button"
-                  onClick={() => setWeight("0.2")}
-                  className="flex-1 text-xs px-1.5 py-1 rounded-md bg-slate-100 hover:bg-cyan-50 text-slate-600 min-h-[36px]"
-                >
-                  {t("saveCatch.feederCompare")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWeight("1")}
-                  className="flex-1 text-xs px-1.5 py-1 rounded-md bg-slate-100 hover:bg-cyan-50 text-slate-600 min-h-[36px]"
-                >
-                  {t("saveCatch.palmCompare")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWeight("0.5")}
-                  className="flex-1 text-xs px-1.5 py-1 rounded-md bg-slate-100 hover:bg-cyan-50 text-slate-600 min-h-[36px]"
-                >
-                  {t("saveCatch.defaultWeight")}
-                </button>
+                {FIXED_WEIGHTS.map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    onClick={() => setWeight(String(w))}
+                    className={`flex-1 text-xs font-semibold px-0.5 py-1 rounded-md min-h-[40px] ${
+                      parseWeight(weight) === w ? "bg-cyan-600 text-white" : "bg-slate-100 hover:bg-cyan-50 text-slate-600"
+                    }`}
+                  >
+                    {w.toLocaleString(lang)}
+                  </button>
+                ))}
               </div>
             </div>
             <div className="space-y-1.5">
@@ -354,7 +348,7 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
               <div className="font-semibold flex items-center gap-1.5">
                 {spot ? (
                   <>
-                    <SpotShape shape={spot.shape} color={spot.hex} size={16} /> {t("spot.spot")} {catchData.rod}
+                    <SpotShape shape={spot.shape} color={spot.hex} size={16} /> {spot.label || `${t("spot.spot")} ${catchData.rod}`}
                   </>
                 ) : (
                   <>{t("rod.rod")} {catchData.rod}</>
@@ -395,7 +389,7 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
               <div className="font-semibold flex items-center gap-1.5">
                 {spot ? (
                   <>
-                    <SpotShape shape={spot.shape} color={spot.hex} size={16} /> {t("spot.spot")} {catchData.rod}
+                    <SpotShape shape={spot.shape} color={spot.hex} size={16} /> {spot.label || `${t("spot.spot")} ${catchData.rod}`}
                   </>
                 ) : (
                   <>{t("rod.rod")} {catchData.rod}</>
@@ -464,12 +458,11 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
               <Input
                 id="weight"
                 ref={weightRef}
-                type="number"
+                type="text"
                 inputMode="decimal"
-                step="0.01"
-                min="0"
+                autoComplete="off"
                 value={weight}
-                onChange={(e) => setWeight(e.target.value)}
+                onChange={(e) => setWeight(sanitizeWeightInput(e.target.value))}
                 placeholder="0.5"
                 className="h-9 text-sm"
               />

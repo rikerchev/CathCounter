@@ -306,3 +306,81 @@ export function spotAdvice(casts, spotIds) {
     sig: `${cur}>${best.to}:${a.fish}/${a.casts}:${best.fish}/${best.casts}`,
   };
 }
+
+// ---------------------------------------------------------------------------
+// v4.005 — analysis of the casts per spot, with the arguments behind the advice.
+//
+// Looked at: all the finished casts since the start of the race (or of the session
+// when the start time is not set). Per spot: casts, fish, empty casts, weight, the
+// average and the biggest fish and the share of casts that gave a fish.
+//
+// "Bet on the big fish": when the time left is known (the end of the race is set)
+// and a spot gives fish LESS often than the steadiest one, but clearly bigger fish
+// (average at least 1.4x), and its weight per cast is still at least 75% of the best
+// one, then — with at least 2 casts left — it is worth trying for the bigger fish
+// there. The advice is only given when these numbers say so.
+export const ANALYSIS_MIN_CASTS = 6;
+const r2 = (n) => Math.round(n * 100) / 100;
+
+export function spotAnalysis(casts, spotIds, { now = Date.now(), since = null, endTs = null } = {}) {
+  const done = (casts || []).filter((c) => c.r !== 0 && (since == null || c.t >= since));
+  if (done.length < ANALYSIS_MIN_CASTS) return null;
+  const per = spotIds.map((id) => {
+    const mine = done.filter((c) => c.s === id);
+    const fishList = mine.filter((c) => c.r === 1);
+    const weight = fishList.reduce((a, c) => a + (Number(c.w) || 0), 0);
+    const max = fishList.reduce((a, c) => Math.max(a, Number(c.w) || 0), 0);
+    const fish = fishList.length;
+    return {
+      id,
+      casts: mine.length,
+      fish,
+      empty: mine.length - fish,
+      weight: r2(weight),
+      max: r2(max),
+      avg: fish > 0 ? r2(weight / fish) : 0,
+      p: mine.length > 0 ? fish / mine.length : 0, // share of the casts with a fish
+      perCast: mine.length > 0 ? weight / mine.length : 0, // weight per cast
+    };
+  });
+  const firstT = done[0].t;
+  const windowMin = Math.max(1, Math.round((now - firstT) / 60000));
+  const cycleMin = Math.min(30, Math.max(1, windowMin / done.length));
+  const remainingMin = endTs != null && endTs > now ? Math.round((endTs - now) / 60000) : null;
+  const castsLeft = remainingMin != null ? Math.floor(remainingMin / cycleMin) : null;
+
+  // the spot with the most weight per cast
+  const judged = per.filter((x) => x.casts >= 3);
+  const best = judged.reduce((a, x) => (!a || x.perCast > a.perCast ? x : a), null);
+
+  // the steadiest spot (largest share of casts with a fish) and a "big fish" candidate
+  const steady = judged.filter((x) => x.fish >= 1).reduce((a, x) => (!a || x.p > a.p ? x : a), null);
+  let big = null;
+  if (steady && (remainingMin == null || castsLeft >= 2)) {
+    for (const x of judged) {
+      if (x.id === steady.id || x.fish < 2) continue;
+      const rarer = x.p < steady.p * 0.8;
+      const bigger = x.avg >= steady.avg * 1.4;
+      const worthIt = x.perCast >= steady.perCast * 0.75;
+      if (rarer && bigger && worthIt && (!big || x.avg > big.spot.avg)) big = { spot: x, safe: steady };
+    }
+  }
+  const change = spotAdvice(casts, spotIds);
+  const sig =
+    `${change ? change.sig : ""}|` +
+    (big ? `${big.spot.id}>${big.safe.id}:${big.spot.fish}/${big.spot.casts}:${big.safe.fish}/${big.safe.casts}` : "");
+  return {
+    windowMin,
+    done: done.length,
+    per,
+    best: best ? best.id : null,
+    bestPerCast: best ? r2(best.perCast) : 0,
+    cycleMin,
+    remainingMin,
+    castsLeft,
+    big,
+    change,
+    sig,
+    advice: !!(change || big),
+  };
+}

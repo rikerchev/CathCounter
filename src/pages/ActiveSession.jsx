@@ -4,7 +4,7 @@ import RodTimer from "@/components/RodTimer";
 import CompetitionPanel from "@/components/CompetitionPanel";
 import CompetitionSession from "@/components/CompetitionSession";
 import SpotSetup from "@/components/SpotSetup";
-import { ROD_COLORS, rodColorIndex, spotShape } from "@/lib/rodColors";
+import { ROD_COLORS, spotColorIndex, spotShape } from "@/lib/rodColors";
 import SaveCatchDialog from "@/components/SaveCatchDialog";
 import { Button } from "@/components/ui/button";
 import { Plus, RotateCcw, Navigation, Loader2, Timer, Waves, Trophy, Lightbulb, X } from "lucide-react";
@@ -295,21 +295,26 @@ export default function ActiveSession() {
   const [adviceBusy, setAdviceBusy] = useState(false);
   // v3.187 — the button toggles: while advice is on the screen it closes it, otherwise
   // it fetches a fresh analysis.
-  const adviceShown = adviceList.length > 0;
+  // v4.005 — in the competition the button also opens the analysis of the spots
+  // (it needs no connection and no location)
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const adviceShown = adviceList.length > 0 || (competition.enabled && analysisOpen);
   const handleAdviceButton = async () => {
     if (adviceBusy) return;
     if (adviceShown) {
       setAdviceList([]);
+      setAnalysisOpen(false);
       return;
     }
+    if (competition.enabled) setAnalysisOpen(true);
     if (weatherLat == null || weatherLng == null) {
-      toast({ title: t("fa.noLocation"), variant: "destructive" });
+      if (!competition.enabled) toast({ title: t("fa.noLocation"), variant: "destructive" });
       return;
     }
     setAdviceBusy(true);
     try {
       const shown = await runAdvice("manual");
-      if (!shown) toast({ title: t("fa.noWeather"), variant: "destructive" });
+      if (!shown && !competition.enabled) toast({ title: t("fa.noWeather"), variant: "destructive" });
     } finally {
       setAdviceBusy(false);
     }
@@ -655,11 +660,14 @@ export default function ActiveSession() {
   // the spot of the catch being saved (competition): its shape goes into the dialog
   const savingSpot =
     competition.enabled && pendingCatch && pendingCatch.rod != null
-      ? { id: pendingCatch.rod, shape: spotShape(pendingCatch.rod), hex: ROD_COLORS[((pendingCatch.rod || 1) - 1) % ROD_COLORS.length].hex }
+      ? { id: pendingCatch.rod, shape: spotShape(pendingCatch.rod), hex: ROD_COLORS[spotColorIndex({ id: pendingCatch.rod })].hex, label: "" }
       : null;
   if (savingSpot) {
     const r = rods.find((x) => x.id === savingSpot.id);
-    if (r) savingSpot.hex = ROD_COLORS[rodColorIndex(r)].hex;
+    if (r) {
+      savingSpot.hex = ROD_COLORS[spotColorIndex(r)].hex;
+      savingSpot.label = (r.config && r.config.spotName) || "";
+    }
     // v4.004 — the weight of this spot so far (shown in the title of the dialog)
     const st = spotStats(competition.casts, rods.map((x) => x.id), resolveTimes(competition).start || null);
     savingSpot.weight = (st.by[savingSpot.id] && st.by[savingSpot.id].weight) || 0;
@@ -690,7 +698,7 @@ export default function ActiveSession() {
         <>
           {/* v4.001 — competition: the shared countdown, the spots and the statistics
               (v4.004 — the time of the running period is in the top row) */}
-          <CompetitionSession competition={competition} rods={rods} onLandFish={handleLandFish} />
+          <CompetitionSession competition={competition} rods={rods} onLandFish={handleLandFish} showAnalysis={analysisOpen} onCloseAnalysis={() => setAnalysisOpen(false)} />
           {/* the preparation (spots, groundbait, bait) is lower, out of the way of the quick work */}
           <SpotSetup
             competition={competition}

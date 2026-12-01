@@ -3,12 +3,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Waves, Tag, Anchor, Fish, Ruler, Package, Settings2, ChevronDown, ChevronUp, Copy } from "lucide-react";
+import { Waves, Tag, Anchor, Fish, Ruler, Package, Settings2, ChevronDown, ChevronUp, Copy, Pencil, Check } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import * as sessionStore from "@/lib/sessionStore";
 import TackleSelect from "@/components/TackleSelect";
 import SpotShape from "@/components/SpotShape";
-import { ROD_COLORS, rodColorIndex, spotShape } from "@/lib/rodColors";
+import { ROD_COLORS, SPOT_COLOR_ORDER, spotColorIndex, spotShape } from "@/lib/rodColors";
 import { MAX_COMPETITION_RODS, MIN_COMPETITION_SPOTS } from "@/lib/competition";
 
 // v4.001 — the preparation of the spots, kept out of the way (lower on the
@@ -22,6 +22,7 @@ export default function SpotSetup({ competition, rods, tackle, mixedGroundbaits,
   const [openPref, setOpenPref] = useState(null); // null = automatic
   const [selId, setSelId] = useState(null);
   const [advanced, setAdvanced] = useState(false);
+  const [renaming, setRenaming] = useState(false); // v4.005 — pencil: the name of the selected spot
 
   const open = openPref === null ? competition.casts.length === 0 : openPref;
   const sel = rods.find((r) => r.id === selId) || rods.find((r) => r.id === competition.activeRodId) || rods[0];
@@ -84,22 +85,58 @@ export default function SpotSetup({ competition, rods, tackle, mixedGroundbaits,
           {/* the spot being prepared */}
           <div className="flex gap-1.5">
             {rods.map((r) => {
-              const c = ROD_COLORS[rodColorIndex(r)];
+              const c = ROD_COLORS[spotColorIndex(r)];
+              const custom = (r.config && r.config.spotName) || "";
               return (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => setSelId(r.id)}
-                  className={`flex-1 h-10 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 border-2 ${
-                    sel.id === r.id ? "border-slate-700 dark:border-white" : "border-transparent bg-slate-100 dark:bg-accent"
-                  }`}
-                >
-                  <SpotShape shape={spotShape(r.id)} color={c.hex} size={16} />
-                  <span className="text-slate-800 dark:text-foreground">{t("spot.spot")} {r.id}</span>
-                </button>
+                <div key={r.id} className="relative flex-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelId(r.id);
+                      setRenaming(false);
+                    }}
+                    className={`w-full h-10 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 border-2 pl-1 pr-7 ${
+                      sel.id === r.id ? "border-slate-700 dark:border-white" : "border-transparent bg-slate-100 dark:bg-accent"
+                    }`}
+                  >
+                    <SpotShape shape={spotShape(r.id)} color={c.hex} size={16} />
+                    <span className="text-slate-800 dark:text-foreground truncate">{custom || `${t("spot.spot")} ${r.id}`}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelId(r.id);
+                      setRenaming(true);
+                    }}
+                    aria-label={t("spot.rename")}
+                    title={t("spot.rename")}
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               );
             })}
           </div>
+          {renaming && (
+            <div className="flex items-center gap-2">
+              <Input
+                value={config.spotName || ""}
+                onChange={(e) => change({ spotName: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") setRenaming(false);
+                }}
+                placeholder={`${t("spot.spot")} ${sel.id}`}
+                aria-label={t("spot.rename")}
+                maxLength={30}
+                autoFocus
+                className="h-9 text-sm"
+              />
+              <Button type="button" onClick={() => setRenaming(false)} className="h-9 px-3 bg-cyan-600 hover:bg-cyan-700 text-white">
+                <Check className="w-4 h-4" />
+              </Button>
+            </div>
+          )}
 
           <div className="space-y-2.5 rounded-xl bg-slate-900 p-3">
             <div className="grid grid-cols-[1fr_auto] gap-2 items-end">
@@ -115,15 +152,15 @@ export default function SpotSetup({ competition, rods, tackle, mixedGroundbaits,
                   className="h-9 text-sm"
                 />
               </div>
-              <Select value={String(rodColorIndex(sel))} onValueChange={(v) => change({ rodColor: parseInt(v, 10) })}>
+              <Select value={String(spotColorIndex(sel))} onValueChange={(v) => change({ rodColor: parseInt(v, 10) })}>
                 <SelectTrigger className="h-9 w-auto gap-1 text-sm px-2">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {ROD_COLORS.map((c, i) => (
+                  {SPOT_COLOR_ORDER.map((i) => [ROD_COLORS[i], i]).map(([c, i]) => (
                     <SelectItem key={i} value={String(i)}>
                       <div className="flex items-center gap-2">
-                        <div className={`w-3.5 h-3.5 rounded-full ${c.bar}`} />
+                        <div className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: c.hex }} />
                         <span>{t(c.nameKey)}</span>
                       </div>
                     </SelectItem>
