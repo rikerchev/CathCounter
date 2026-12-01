@@ -371,12 +371,6 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
                 <div className="font-semibold">{catchData.distance}</div>
               </div>
             )}
-            {catchData.location && (
-              <div className="rounded-lg bg-slate-50 p-2 col-span-2">
-                <div className="text-slate-400 text-xs">{t("saveCatch.location")}</div>
-                <div className="font-semibold">{catchData.location}</div>
-              </div>
-            )}
           </div>
 
             </>
@@ -581,6 +575,14 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
               placeholder={t("saveCatch.notesPlaceholder")}
             />
           </div>
+
+          {/* v4.006 — competition: the location is the last thing in the dialog */}
+          {fast && catchData.location && (
+            <div className="rounded-lg bg-slate-50 p-2">
+              <div className="text-slate-400 text-xs">{t("saveCatch.location")}</div>
+              <div className="font-semibold">{catchData.location}</div>
+            </div>
+          )}
         </div>
 
         {/* v4.004 — in the competition the Save button of the top bar is the only one */}

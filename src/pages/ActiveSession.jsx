@@ -360,6 +360,23 @@ export default function ActiveSession() {
     loadTackle();
   }, [loadTackle]);
 
+  // v4.006 — a frozen countdown ("Изваждане") with NO save dialog open is a leftover
+  // (the dialog was lost: page reloaded, state adopted from another device, ...):
+  // it is released after a moment, so the buttons never stay disabled for good.
+  const dialogOpenRef = useRef(false);
+  dialogOpenRef.current = dialogOpen;
+  const landingAt = competition.cd && competition.cd.landingAt;
+  useEffect(() => {
+    if (!landingAt || dialogOpen) return undefined;
+    const id = setTimeout(() => {
+      if (!dialogOpenRef.current && sessionStore.getCompetition().cd.landingAt) {
+        landingRef.current = false;
+        sessionStore.cancelCompetitionLanding();
+      }
+    }, 1500);
+    return () => clearTimeout(id);
+  }, [landingAt, dialogOpen]);
+
   const handleLandFish = (data, castId) => {
     // castId is given by the competition screen only (the rod timers have none)
     landingRef.current = castId != null;

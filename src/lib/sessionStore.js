@@ -683,10 +683,30 @@ function emptyState() {
   };
 }
 
+// v4.006 — "Извади" freezes the countdown (cd.landingAt) while the save dialog is open.
+// When the page is loaded again in that state (the browser/PWA was killed or reloaded
+// while the dialog was open, e.g. by the camera app taking the photo) there is no
+// dialog any more, so the countdown stayed frozen for good and every button stayed
+// disabled. A freshly loaded page has no dialog: the cast simply goes on from the
+// frozen value.
+function healLanding(s) {
+  try {
+    const cd = s && s.competition && s.competition.cd;
+    if (cd && cd.landingAt) {
+      const frozen = Date.now() - cd.landingAt;
+      s.competition = { ...s.competition, cd: { ...cd, startTs: cd.startTs ? cd.startTs + Math.max(0, frozen) : cd.startTs, landingAt: null } };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    }
+  } catch {
+    // ignore
+  }
+  return s;
+}
+
 function loadState() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) return JSON.parse(saved);
+    if (saved) return healLanding(JSON.parse(saved));
   } catch {
     // ignore
   }
@@ -1036,8 +1056,11 @@ export function startCompetitionLanding() {
 // The save dialog was closed without saving: the cast goes on from where it was.
 export function cancelCompetitionLanding() {
   const cur = getCompetition();
-  if (!cur.cd.landingAt) return;
-  setComp({ ...cur, cd: { ...cur.cd, landingAt: null } });
+  const cd = cur.cd;
+  if (!cd.landingAt) return;
+  // from where it was: the time the countdown stood still is not counted (v4.006)
+  const frozen = Math.max(0, Date.now() - cd.landingAt);
+  setComp({ ...cur, cd: { ...cd, startTs: cd.startTs ? cd.startTs + frozen : cd.startTs, landingAt: null } });
 }
 
 // The catch was saved: the cast is closed as a fish.
