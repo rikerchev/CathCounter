@@ -25,7 +25,10 @@ const LEVEL_STYLE = {
 // v4.007 — the card and its detailed analysis can be folded/unfolded. With `compact`
 // (the competition: the analysis of the spots has the priority there) both start
 // folded; otherwise both start open, as before.
-export default function FishAdvice({ items, onDismiss, lat, lng, compact = false }) {
+// v4.008 — ONE "x" closes all the advice (not every card separately): it sits on the
+// first card (onDismissAll), or is left out (showDismiss=false) when the analysis of
+// the spots above has it.
+export default function FishAdvice({ items, onDismiss, onDismissAll, showDismiss = true, lat, lng, compact = false }) {
   const { t } = useLanguage();
   const dark = useIsDark();
   // which element's chart is open, per card: { [cardId]: "temp" | "press" | "wind" }
@@ -40,7 +43,7 @@ export default function FishAdvice({ items, onDismiss, lat, lng, compact = false
 
   return (
     <div className="space-y-2">
-      {items.map((a) => {
+      {items.map((a, cardIdx) => {
         // cards saved by v3.174/175 have plain-string lines, no chips and "action"
         const lines = (a.lines || []).map((l) => (typeof l === "string" ? { id: null, text: l } : l));
         const chips = a.chips || [];
@@ -62,14 +65,16 @@ export default function FishAdvice({ items, onDismiss, lat, lng, compact = false
                 <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${LEVEL_STYLE[a.level] || ""}`}>{a.activity}</span>
                 {isOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
               </button>
-              <button
-                type="button"
-                onClick={() => onDismiss(a.id)}
-                aria-label={t("fa.dismiss")}
-                className="p-1 -m-1 text-slate-400 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-200"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              {cardIdx === 0 && showDismiss && (
+                <button
+                  type="button"
+                  onClick={() => (onDismissAll ? onDismissAll() : onDismiss(a.id))}
+                  aria-label={t("fa.dismiss")}
+                  className="p-1 -m-1 text-slate-400 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-200"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
 
             {isOpen && (

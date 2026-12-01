@@ -26,7 +26,7 @@ import {
 
 const kg = (n) => (n > 0 ? String(Math.round(n * 100) / 100) : "—");
 
-export default function CompetitionSession({ competition, rods, onLandFish, showAnalysis = false, onCloseAnalysis, afterAnalysis = null }) {
+export default function CompetitionSession({ competition, rods, onLandFish, showAnalysis = false, onCloseAnalysis, onCloseAll, afterAnalysis = null }) {
   const { t } = useLanguage();
   const cd = competition.cd;
   const casts = competition.casts;
@@ -154,6 +154,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
   const closeAnalysis = () => {
     if (analysis) setDismissedSig(analysis.sig);
     if (onCloseAnalysis) onCloseAnalysis();
+    if (onCloseAll) onCloseAll(); // v4.008 — one "x" closes the weather advice too
   };
   const fill = (tpl, vals) => Object.keys(vals).reduce((acc, k) => acc.split(`{${k}}`).join(String(vals[k])), tpl);
   const pct = (x) => Math.round(x * 100);
@@ -263,7 +264,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
       )}
 
       {/* the weather advice comes after the analysis of the spots (v4.007) */}
-      {afterAnalysis}
+      {typeof afterAnalysis === "function" ? afterAnalysis(!!analysisOn) : afterAnalysis}
 
       {/* The shared countdown */}
       <div className="rounded-2xl bg-slate-900 overflow-hidden shadow-sm">
