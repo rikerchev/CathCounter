@@ -299,19 +299,19 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
             <span>{t("rod.readyToCast")}</span>
           )}
         </div>
-        <div className="px-3 pt-1.5 pb-2 text-center">
+        <div className="px-3 pt-1 pb-1.5 text-center">
           <div
-            className={`text-6xl font-black tabular-nums leading-none ${
+            className={`text-4xl font-black tabular-nums leading-none ${
               over ? "text-rose-400" : warn ? "text-amber-300" : running ? "text-white" : "text-white/60"
             } ${over && !landing ? "animate-pulse" : ""}`}
           >
             {formatCd(remMs)}
           </div>
-          <p className="text-[11px] text-white/70 mt-1">{over ? t("spot.overtime") : t("spot.countdown")}</p>
+          <p className="text-[10px] text-white/70 mt-0.5">{over ? t("spot.overtime") : t("spot.countdown")}</p>
         </div>
 
         {/* popular times: 5 min, 10 min, manual */}
-        <div className="px-3 pb-2 flex items-center gap-1.5">
+        <div className="px-3 pb-1.5 flex items-center gap-1.5">
           {PRESETS_SEC.map((sec) => (
             <button
               key={sec}
@@ -320,7 +320,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
                 setManualOpen(false);
                 sessionStore.setCountdownPreset(sec);
               }}
-              className={`flex-1 h-9 rounded-lg text-sm font-semibold transition-colors ${
+              className={`flex-1 h-7 rounded-lg text-xs font-semibold transition-colors ${
                 cd.preset === sec ? "bg-cyan-600 text-white" : "bg-white/10 text-white/80 hover:bg-white/20"
               }`}
             >
@@ -333,7 +333,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
               setManualVal(formatPreset(isPreset ? prefs.manual || cd.preset : cd.preset));
               setManualOpen((v) => !v);
             }}
-            className={`flex-1 h-9 rounded-lg text-sm font-semibold transition-colors ${
+            className={`flex-1 h-7 rounded-lg text-xs font-semibold transition-colors ${
               !isPreset ? "bg-cyan-600 text-white" : "bg-white/10 text-white/80 hover:bg-white/20"
             }`}
           >
@@ -400,22 +400,22 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
                 disabled={landing}
                 style={{ backgroundColor: s.hex }}
                 aria-disabled={running && !isCur ? true : undefined}
-                className={`text-white rounded-xl min-h-[76px] px-2 py-2 flex flex-col items-center justify-center gap-0.5 transition disabled:opacity-60 ${
+                className={`text-white rounded-xl min-h-[52px] px-2 py-1 flex flex-col items-center justify-center gap-0 transition disabled:opacity-60 ${
                   running ? "" : "active:scale-[0.97]"
                 } ${running && !isCur ? "opacity-60" : ""} ${
                   isCur ? "ring-4 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900" : ""
                 }`}
               >
-                <span className="flex items-center gap-1.5 text-sm font-bold">
-                  <SpotShape shape={s.shape} color="#fff" size={18} /> {spotLabel(s)}
+                <span className="flex items-center gap-1.5 text-xs font-bold">
+                  <SpotShape shape={s.shape} color="#fff" size={15} /> {spotLabel(s)}
                 </span>
                 {s.dist && <span className="text-[11px] leading-tight text-white/90 truncate max-w-full">{s.dist}</span>}
-                <span className="flex items-center gap-2.5 text-xs font-semibold tabular-nums">
+                <span className="flex items-center gap-2.5 text-[11px] font-semibold tabular-nums leading-tight">
                   <span className="flex items-center gap-1" title={t("spot.fishCount")}>
-                    <SpotShape shape={s.shape} color="#fff" size={13} /> {st ? st.fish : 0}
+                    <SpotShape shape={s.shape} color="#fff" size={11} /> {st ? st.fish : 0}
                   </span>
                   <span className="flex items-center gap-1" title={t("spot.emptyCount")}>
-                    <SpotShape shape={s.shape} color="#fff" filled={false} size={13} /> {st ? st.empty : 0}
+                    <SpotShape shape={s.shape} color="#fff" filled={false} size={11} /> {st ? st.empty : 0}
                   </span>
                 </span>
               </button>
@@ -426,8 +426,8 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
 
       {/* All the casts: filled = fish, hollow = empty cast. Oldest on the left, the newest
           on the right (the row follows it); swipe left/right to see the earlier ones. */}
-      <div className="rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm px-2.5 py-2">
-        <div className="flex items-center justify-between mb-1">
+      <div className="rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm px-2.5 py-1.5">
+        <div className="flex items-center justify-between mb-0.5">
           <p className="text-[11px] font-medium text-slate-600 dark:text-muted-foreground">
             {t("spot.castsTitle")}
             {shown.length > 0 && <span className="text-slate-400 tabular-nums"> · {shown.length}</span>}
@@ -451,12 +451,12 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
                     type="button"
                     onClick={() => showTip(c)}
                     aria-label={tipText(c)}
-                    className={`flex-shrink-0 w-8 flex flex-col items-center justify-center rounded-md py-0.5 ${
+                    className={`flex-shrink-0 w-6 flex flex-col items-center justify-center rounded-md py-px ${
                       tip === c.i ? "bg-slate-200 dark:bg-accent" : newest ? "bg-slate-100 dark:bg-accent/60" : ""
                     }`}
                   >
-                    <SpotShape shape={s.shape} color={s.hex} filled={c.r === 1} pulse={c.r === 0} size={20} />
-                    <span className="text-[9px] leading-none text-slate-400 tabular-nums mt-0.5">{c.i}</span>
+                    <SpotShape shape={s.shape} color={s.hex} filled={c.r === 1} pulse={c.r === 0} size={15} />
+                    <span className="text-[8px] leading-none text-slate-400 tabular-nums mt-px">{c.i}</span>
                   </button>
                 );
               })}
@@ -482,24 +482,24 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
         {statIds.map(look).map((s) => {
           const st = stats.by[s.id];
           return (
-            <div key={s.id} className="grid grid-cols-[1.3fr_0.7fr_0.6fr_1fr_1.1fr] gap-x-1 items-center py-1 tabular-nums text-slate-800 dark:text-foreground">
+            <div key={s.id} className="grid grid-cols-[1.3fr_0.7fr_0.6fr_1fr_1.1fr] gap-x-1 items-center py-0 tabular-nums text-slate-800 dark:text-foreground">
               <span className="flex items-center gap-1.5 min-w-0">
-                <SpotShape shape={s.shape} color={s.hex} size={16} />
+                <SpotShape shape={s.shape} color={s.hex} size={14} />
                 <span className="truncate text-xs">{s.custom || s.dist || spotLabel(s)}</span>
               </span>
-              <span className="text-right text-xl font-bold leading-tight">{st.fish}</span>
+              <span className="text-right text-base font-bold leading-tight">{st.fish}</span>
               <span className="text-right text-sm text-slate-500 dark:text-muted-foreground">{st.empty}</span>
-              <span className="text-right text-lg font-semibold leading-tight">{kg(st.max)}</span>
-              <span className="text-right text-xl font-bold leading-tight">{kg(st.weight)}</span>
+              <span className="text-right text-sm font-semibold leading-tight">{kg(st.max)}</span>
+              <span className="text-right text-base font-bold leading-tight">{kg(st.weight)}</span>
             </div>
           );
         })}
-        <div className="grid grid-cols-[1.3fr_0.7fr_0.6fr_1fr_1.1fr] gap-x-1 items-center pt-1 mt-0.5 border-t border-slate-100 dark:border-border tabular-nums font-bold text-slate-900 dark:text-foreground">
+        <div className="grid grid-cols-[1.3fr_0.7fr_0.6fr_1fr_1.1fr] gap-x-1 items-center pt-0.5 mt-0.5 border-t border-slate-100 dark:border-border tabular-nums font-bold text-slate-900 dark:text-foreground">
           <span className="text-xs">{t("spot.total")}</span>
-          <span className="text-right text-2xl leading-tight">{stats.total.fish}</span>
+          <span className="text-right text-lg leading-tight">{stats.total.fish}</span>
           <span className="text-right text-sm text-slate-500 dark:text-muted-foreground">{stats.total.empty}</span>
-          <span className="text-right text-xl leading-tight">{kg(stats.total.max)}</span>
-          <span className="text-right text-2xl leading-tight text-cyan-700 dark:text-cyan-400">{kg(stats.total.weight)}</span>
+          <span className="text-right text-base leading-tight">{kg(stats.total.max)}</span>
+          <span className="text-right text-lg leading-tight text-cyan-700 dark:text-cyan-400">{kg(stats.total.weight)}</span>
         </div>
         <p className="text-[10px] text-slate-400 mt-1">{since ? t("spot.statsFromStart") : t("spot.statsAll")} · kg</p>
       </div>
