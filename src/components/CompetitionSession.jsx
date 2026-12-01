@@ -177,10 +177,20 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
     <div className="space-y-2">
       {/* Analysis of the casts per spot and the advice (v4.005) */}
       {analysisOn && (
-        <div className="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-3 py-2 flex items-start gap-2">
+        <div className="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-3 py-1.5 flex items-start gap-2">
           <Lightbulb className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <p className="text-sm font-semibold text-slate-800 dark:text-foreground">{t("spot.anTitle")}</p>
+          <div className="min-w-0 flex-1 space-y-1">
+            {/* v4.010 — title, period and the time left share the top row (they wrap only when too long) */}
+            <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0 leading-snug">
+              <span className="text-sm font-semibold text-slate-800 dark:text-foreground">{t("spot.anTitle")}</span>
+              {analysis && (
+                <span className="text-[11px] font-medium text-slate-600 dark:text-muted-foreground">
+                  {fill(t("spot.anPeriod"), { min: analysis.windowMin, casts: analysis.done }).replace(/[:\s]+$/, "")}
+                  {analysis.remainingMin != null &&
+                    ` · ${fill(t("spot.anRemaining"), { min: analysis.remainingMin, n: analysis.castsLeft }).replace(/[.\s]+$/, "")}`}
+                </span>
+              )}
+            </p>
             {!analysis ? (
               <p className="text-xs text-slate-700 dark:text-muted-foreground">{t("spot.anNoData")}</p>
             ) : (
@@ -221,14 +231,11 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
                     </p>
                   </div>
                 )}
-                <div className="space-y-0.5">
-                  <p className="text-[11px] font-medium text-slate-600 dark:text-muted-foreground">
-                    {fill(t("spot.anPeriod"), { min: analysis.windowMin, casts: analysis.done })}
-                  </p>
+                <div className="space-y-px">
                   {analysis.per.map((x) => {
                     const s = look(x.id);
                     return (
-                      <p key={x.id} className="text-xs text-slate-700 dark:text-foreground flex items-start gap-1.5">
+                      <p key={x.id} className="text-[11px] leading-snug text-slate-700 dark:text-foreground flex items-start gap-1.5">
                         <span className="mt-0.5 flex-shrink-0">
                           <SpotShape shape={s.shape} color={s.hex} size={13} />
                         </span>
@@ -239,13 +246,8 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
                     );
                   })}
                   {analysis.best != null && analysis.per.filter((x) => x.casts >= 3).length > 1 && (
-                    <p className="text-xs text-slate-700 dark:text-muted-foreground">
+                    <p className="text-[11px] leading-snug text-slate-700 dark:text-muted-foreground">
                       {fill(t("spot.anBest"), { spot: spotLabel(look(analysis.best)), e: kg(analysis.bestPerCast) })}
-                    </p>
-                  )}
-                  {analysis.remainingMin != null && (
-                    <p className="text-xs text-slate-700 dark:text-muted-foreground">
-                      {fill(t("spot.anRemaining"), { min: analysis.remainingMin, n: analysis.castsLeft })}
                     </p>
                   )}
                 </div>
