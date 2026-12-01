@@ -659,6 +659,17 @@ export default function ActiveSession() {
       </Button>
   );
 
+  // v3.174 — fish-activity advice cards (v4.007: folded in the competition)
+  const fishAdvice = (
+    <FishAdvice
+      items={adviceList}
+      onDismiss={(id) => setAdviceList((list) => list.filter((x) => x.id !== id))}
+      lat={weatherLat}
+      lng={weatherLng}
+      compact={competition.enabled}
+    />
+  );
+
   // Mixed groundbaits summary
   const mixedSummary =
     mixedGroundbaits.length > 0 ? (
@@ -703,19 +714,15 @@ export default function ActiveSession() {
         {adviceButton}
       </div>
 
-      {/* v3.174 — fish-activity advice, right under the button (v3.186) */}
-      <FishAdvice
-        items={adviceList}
-        onDismiss={(id) => setAdviceList((list) => list.filter((x) => x.id !== id))}
-        lat={weatherLat}
-        lng={weatherLng}
-      />
+      {/* v3.174 — fish-activity advice, right under the button (v3.186); v4.007 — in the
+          competition it comes AFTER the analysis of the spots (see CompetitionSession) and is folded */}
+      {!competition.enabled && fishAdvice}
 
       {competition.enabled ? (
         <>
           {/* v4.001 — competition: the shared countdown, the spots and the statistics
               (v4.004 — the time of the running period is in the top row) */}
-          <CompetitionSession competition={competition} rods={rods} onLandFish={handleLandFish} showAnalysis={analysisOpen} onCloseAnalysis={() => setAnalysisOpen(false)} />
+          <CompetitionSession competition={competition} rods={rods} onLandFish={handleLandFish} showAnalysis={analysisOpen} onCloseAnalysis={() => setAnalysisOpen(false)} afterAnalysis={fishAdvice} />
           {/* the preparation (spots, groundbait, bait) is lower, out of the way of the quick work */}
           <SpotSetup
             competition={competition}

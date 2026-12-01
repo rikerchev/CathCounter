@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Lightbulb, X, Thermometer, Gauge, Wind } from "lucide-react";
+import { Lightbulb, X, Thermometer, Gauge, Wind, ChevronDown, ChevronUp } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import Weather48Chart, { seriesColor, useIsDark } from "@/components/Weather48Chart";
 
@@ -22,11 +22,16 @@ const LEVEL_STYLE = {
   low: "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300",
 };
 
-export default function FishAdvice({ items, onDismiss, lat, lng }) {
+// v4.007 — the card and its detailed analysis can be folded/unfolded. With `compact`
+// (the competition: the analysis of the spots has the priority there) both start
+// folded; otherwise both start open, as before.
+export default function FishAdvice({ items, onDismiss, lat, lng, compact = false }) {
   const { t } = useLanguage();
   const dark = useIsDark();
   // which element's chart is open, per card: { [cardId]: "temp" | "press" | "wind" }
   const [open, setOpen] = useState({});
+  const [cardOpen, setCardOpen] = useState({}); // { [cardId]: bool } — default: !compact
+  const [detailsOpen, setDetailsOpen] = useState({}); // { [cardId]: bool } — default: !compact
   // v3.186 — a card is read once and closed, so it is always shown in full (the
   // v3.185 collapsed mode is gone); the chips still open the 48 h chart.
   if (!items || items.length === 0) return null;
@@ -41,14 +46,22 @@ export default function FishAdvice({ items, onDismiss, lat, lng }) {
         const chips = a.chips || [];
         const conclusion = a.conclusion || a.action;
         const sel = open[a.id] || null;
+        const isOpen = cardOpen[a.id] ?? !compact;
+        const isDetailsOpen = detailsOpen[a.id] ?? !compact;
         return (
           <div key={a.id} className="rounded-xl bg-white dark:bg-card border border-cyan-100 dark:border-border shadow-sm px-3 py-2 space-y-2">
             <div className="flex items-start justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => setCardOpen((s) => ({ ...s, [a.id]: !isOpen }))}
+                aria-expanded={isOpen}
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 flex-1 text-left"
+              >
                 <Lightbulb className="w-4 h-4 text-amber-500 flex-shrink-0" />
                 <span className="text-sm font-semibold text-slate-800 dark:text-foreground">{t("fa.title." + a.kind)}</span>
                 <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${LEVEL_STYLE[a.level] || ""}`}>{a.activity}</span>
-              </div>
+                {isOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+              </button>
               <button
                 type="button"
                 onClick={() => onDismiss(a.id)}
@@ -59,6 +72,8 @@ export default function FishAdvice({ items, onDismiss, lat, lng }) {
               </button>
             </div>
 
+            {isOpen && (
+              <>
             {chips.length > 0 ? (
               <div>
                 <div className="flex flex-wrap gap-1">
@@ -99,6 +114,16 @@ export default function FishAdvice({ items, onDismiss, lat, lng }) {
             {/* v3.191 — the summary comes right after the weather data; every detail sits in
                 a small scroll box so the rod timer below stays in view */}
             <p className="text-[13px] leading-snug font-medium text-cyan-800 dark:text-cyan-200 bg-cyan-50 dark:bg-cyan-900/30 rounded-lg px-3 py-1.5">{conclusion}</p>
+            <button
+              type="button"
+              onClick={() => setDetailsOpen((s) => ({ ...s, [a.id]: !isDetailsOpen }))}
+              aria-expanded={isDetailsOpen}
+              className="flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-muted-foreground"
+            >
+              {isDetailsOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              {t("fa.details")}
+            </button>
+            {isDetailsOpen && (
             <div className="max-h-32 overflow-y-auto overscroll-contain rounded-lg border border-slate-200 dark:border-border bg-slate-50/60 dark:bg-muted/20 px-2.5 py-2 space-y-2" tabIndex={0}>
               {a.intro && <p className="text-sm text-slate-600 dark:text-muted-foreground">{a.intro}</p>}
 
@@ -147,6 +172,9 @@ export default function FishAdvice({ items, onDismiss, lat, lng }) {
               )}
               <div aria-hidden="true" className="pointer-events-none sticky bottom-0 h-3 -mx-2.5 bg-gradient-to-t from-slate-50 dark:from-card to-transparent" />
             </div>
+            )}
+              </>
+            )}
           </div>
         );
       })}

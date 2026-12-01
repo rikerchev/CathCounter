@@ -26,7 +26,7 @@ import {
 
 const kg = (n) => (n > 0 ? String(Math.round(n * 100) / 100) : "—");
 
-export default function CompetitionSession({ competition, rods, onLandFish, showAnalysis = false, onCloseAnalysis }) {
+export default function CompetitionSession({ competition, rods, onLandFish, showAnalysis = false, onCloseAnalysis, afterAnalysis = null }) {
   const { t } = useLanguage();
   const cd = competition.cd;
   const casts = competition.casts;
@@ -163,8 +163,8 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
       : fill(t("spot.anNoFish"), { casts: x.casts });
   const advText = (a) =>
     t("spot.adviceText")
-      .replace("{to}", String(a.to))
-      .replace("{from}", String(a.from))
+      .split("{to}").join(spotLabel(look(a.to)))
+      .split("{from}").join(spotLabel(look(a.from)))
       .replace("{toFish}", String(a.toFish))
       .replace("{toCasts}", String(a.toCasts))
       .replace("{fromFish}", String(a.fromFish))
@@ -203,8 +203,8 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
                     </p>
                     <p className="text-xs text-slate-700 dark:text-muted-foreground">
                       {fill(t("spot.anBigText"), {
-                        big: analysis.big.spot.id,
-                        safe: analysis.big.safe.id,
+                        big: spotLabel(look(analysis.big.spot.id)),
+                        safe: spotLabel(look(analysis.big.safe.id)),
                         bigP: pct(analysis.big.spot.p),
                         safeP: pct(analysis.big.safe.p),
                         bigAvg: kg(analysis.big.spot.avg),
@@ -215,7 +215,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
                         ` ${fill(t("spot.anBigAdvice"), {
                           min: analysis.remainingMin,
                           n: analysis.castsLeft,
-                          big: analysis.big.spot.id,
+                          big: spotLabel(look(analysis.big.spot.id)),
                         })}`}
                     </p>
                   </div>
@@ -239,7 +239,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
                   })}
                   {analysis.best != null && analysis.per.filter((x) => x.casts >= 3).length > 1 && (
                     <p className="text-xs text-slate-700 dark:text-muted-foreground">
-                      {fill(t("spot.anBest"), { spot: analysis.best, e: kg(analysis.bestPerCast) })}
+                      {fill(t("spot.anBest"), { spot: spotLabel(look(analysis.best)), e: kg(analysis.bestPerCast) })}
                     </p>
                   )}
                   {analysis.remainingMin != null && (
@@ -261,6 +261,9 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
           </button>
         </div>
       )}
+
+      {/* the weather advice comes after the analysis of the spots (v4.007) */}
+      {afterAnalysis}
 
       {/* The shared countdown */}
       <div className="rounded-2xl bg-slate-900 overflow-hidden shadow-sm">
