@@ -173,12 +173,46 @@ function isStaleSessionData(d) {
 
 // The caller's OWN session rows, newest update first. null = not signed in /
 // request failed (the caller then does nothing).
-async function fetchMyRows() {
+//
+// v4.002 — the account id is taken from the copy of the signed-in user that the
+// app already keeps (AuthContext), instead of asking the server (/api/auth/me) at
+// every call: the 15-second poll used to send TWO requests every time, and the
+// first one is the one that kept ending in 504. Only when there is no such copy
+// is the server asked (once, the answer is remembered for that token).
+const CACHED_USER_KEY = "catchcount_cached_user";
+let askedMe = null; // { fp, id }
+
+function tokenFp() {
+  try {
+    const tok = localStorage.getItem("token");
+    return tok ? tok.slice(-24) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function getMyId() {
+  const fp = tokenFp();
+  if (!fp) return null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(CACHED_USER_KEY) || "null");
+    if (saved && saved.fp === fp && saved.user && saved.user.id) return saved.user.id;
+  } catch {
+    // fall through
+  }
+  if (askedMe && askedMe.fp === fp) return askedMe.id;
   const me = await base44.auth.me().catch(() => null);
   if (!me || !me.id) return null;
-  const rows = await base44.entities.SessionSync.list("-updated_at", 100);
+  askedMe = { fp, id: me.id };
+  return me.id;
+}
+
+async function fetchMyRows(limit = 100) {
+  const myId = await getMyId();
+  if (!myId) return null;
+  const rows = await base44.entities.SessionSync.list("-updated_at", limit);
   return (rows || [])
-    .filter((r) => r.created_by_id === me.id)
+    .filter((r) => r.created_by_id === myId)
     .sort((a, b) => (rowStamp(a) < rowStamp(b) ? 1 : rowStamp(a) > rowStamp(b) ? -1 : 0));
 }
 
@@ -476,8 +510,63 @@ export async function resumeFromCloud(cloudSession) {
 // request entirely (see startCrossDeviceSync).
 const CROSS_DEVICE_POLL_MS = 15000;
 
+//
+// v4.002 — lighter and calmer:
+//  - never two polls at once (a slow answer used to be followed by the next
+//    poll 15 s later on top of it, and a hung server was hit again and again);
+//  - after a failure the next polls are postponed 30 s, 60 s, ... up to 2 min, so
+//    a struggling server or a lost connection is not hammered (it resets at the
+//    first success);
+//  - most rounds ask for the ONE row of the current session (SessionSync.get)
+//    instead of the list of the latest rows with all their data; the list is
+//    taken every 4th round (about once a minute), and at once when that row is
+//    gone or no longer active;
+//  - the list itself is limited to the 20 latest rows (the live session and the
+//    recent "closed" records are always among them).
+let pollRunning = false;
+let pollFailures = 0;
+let pollBlockedUntil = 0;
+let pollRound = 0;
+const POLL_BACKOFF_MS = [30000, 60000, 120000];
+const POLL_FULL_EVERY = 4;
+const POLL_LIST_LIMIT = 20;
+
+async function fetchPollRows() {
+  pollRound++;
+  // an idle device (no session here, none known in the cloud) only looks every 2nd round
+  if (!cloudSessionId && state.sessionStartTime == null && pollRound % 2 === 0) return null;
+  if (cloudSessionId && pollRound % POLL_FULL_EVERY !== 0) {
+    try {
+      const row = await base44.entities.SessionSync.get(cloudSessionId);
+      if (row && row.is_active) return [row];
+    } catch (e) {
+      if (!e || (e.status !== 404 && e.status !== 403)) throw e;
+    }
+    // gone / closed: look at the whole picture
+  }
+  return fetchMyRows(POLL_LIST_LIMIT);
+}
+
 async function pollCrossDeviceOnce() {
+  if (pollRunning) return;
+  if (Date.now() < pollBlockedUntil) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  pollRunning = true;
   try {
+    await pollCrossDeviceBody();
+    pollFailures = 0;
+    pollBlockedUntil = 0;
+  } catch {
+    // Silently fail — cross-device sync is best-effort; back off a little
+    pollBlockedUntil = Date.now() + POLL_BACKOFF_MS[Math.min(pollFailures, POLL_BACKOFF_MS.length - 1)];
+    pollFailures++;
+  } finally {
+    pollRunning = false;
+  }
+}
+
+async function pollCrossDeviceBody() {
+  {
     if (!reconciled) {
       await reconcileFromCloud();
       return;
@@ -486,7 +575,7 @@ async function pollCrossDeviceOnce() {
     if (unpushed && !cloudSyncTimer) syncToCloud();
     if (cloudSyncTimer || unpushed) return;
     await retryPendingClose();
-    const rows = await fetchMyRows();
+    const rows = await fetchPollRows();
     if (!rows) return;
     // Local changes made while the request was running win this round.
     if (cloudSyncTimer || unpushed) return;
@@ -506,8 +595,6 @@ async function pollCrossDeviceOnce() {
       }
       return;
     }
-  } catch {
-    // Silently fail — cross-device sync is best-effort
   }
 }
 
@@ -542,6 +629,14 @@ if (typeof window !== "undefined") {
 }
 
 let crossDeviceVisibilityHandler = null;
+
+if (typeof window !== "undefined") {
+  // the connection is back: no waiting for the back-off to run out
+  window.addEventListener("online", () => {
+    pollBlockedUntil = 0;
+    pollFailures = 0;
+  });
+}
 
 export function startCrossDeviceSync() {
   if (crossDevicePollTimer) return;

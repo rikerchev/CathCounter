@@ -54,7 +54,24 @@ export async function recordLogin(userId: string, country: string | null = null)
   );
 }
 
+// v4.002 — this instance remembers when it last wrote "last seen" for an account,
+// so the (already throttled in SQL) UPDATE is not even sent again for 10 minutes:
+// GET /api/auth/me no longer costs a second database round trip on every call.
+const TOUCH_MEMORY_MS = 10 * 60 * 1000;
+const lastTouched = new Map<string, string>();
+const lastTouchedAt = new Map<string, number>();
+
 export async function touchLastSeen(userId: string, country: string | null = null): Promise<void> {
+  const key = `${country || ""}`;
+  const prev = lastTouched.get(userId);
+  const stamp = lastTouchedAt.get(userId) || 0;
+  if (prev === key && Date.now() - stamp < TOUCH_MEMORY_MS) return;
+  if (lastTouched.size > 500) {
+    lastTouched.clear();
+    lastTouchedAt.clear();
+  }
+  lastTouched.set(userId, key);
+  lastTouchedAt.set(userId, Date.now());
   await runWithColumnRetry(
     () => country
       ? sql`

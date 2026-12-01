@@ -29,7 +29,9 @@ function createClient() {
     max: 3,
     prepare: false,
     idle_timeout: 20,
-    connect_timeout: 10,
+    // v4.002 — 5 s (was 10 s): a connection that cannot be opened in 5 s is not
+    // going to be opened in time for a request that gives up after 4-9 s anyway.
+    connect_timeout: 5,
     max_lifetime: 60 * 5,
   });
 }
@@ -56,6 +58,16 @@ function createClient() {
 // without ever touching how an individual query is invoked.
 export let sql = createClient();
 
+// v4.002 — the replaced client used to be left open: its (probably dead)
+// sockets were never closed, so after every timeout another client was added and
+// the database (pooler) was left with more and more half-dead connections of
+// this one instance — each new request then had to compete with them, which
+// made the next timeouts more likely. The old client is now closed: queries that
+// are still running on it get up to 8 s to finish (healthy requests that were
+// already in flight are not cut), after that its sockets are closed whatever
+// state they are in.
 export function reconnect(): void {
+  const old = sql;
   sql = createClient();
+  old.end({ timeout: 8 }).catch(() => {});
 }

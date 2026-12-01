@@ -589,7 +589,12 @@ export async function handleAuthRoute(
   if (action === "me" && req.method === "GET") {
     if (!user) return json({ error: "Not authenticated" }, 401);
     // v3.163 — "last seen" for Admin → Управление на потребители (throttled).
-    await touchLastSeen(user.id, ipCountry(req));
+    // v4.002 — the answer must never wait for this bookkeeping: at most 1.5 s, then
+    // the user is returned anyway (the UPDATE finishes or fails on its own).
+    await Promise.race([
+      touchLastSeen(user.id, ipCountry(req)).catch(() => {}),
+      new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+    ]);
     return json(publicUser(user));
   }
 
