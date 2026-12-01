@@ -20,6 +20,68 @@ const INPUT_LABEL = {
   end: "sesscomp.inputEnd",
 };
 
+// v4.019 — typed time (no round clock): digits only, HH:MM with the hours 00–23 and the
+// minutes 00–59. A digit that would make the hour impossible is not accepted; a first
+// digit 3–9 means the hour 03–09, a minutes digit 6–9 means 06–09. The value is saved when the time is complete (or when
+// the field loses focus: "14" → 14:00, "143" → 14:30) and cleared when emptied.
+export function cleanTimeDigits(raw) {
+  let out = "";
+  for (const ch of String(raw || "").replace(/\D/g, "")) {
+    const d = Number(ch);
+    if (out.length === 0 && d > 2) out = "0" + ch; // 9 -> 09
+    else if (out.length === 1) {
+      if (Number(out + ch) <= 23) out += ch;
+    } else if (out.length === 2) {
+      out += d <= 5 ? ch : "0" + ch; // minutes tens 0–5; 7 -> 07
+    } else if (out.length === 3) out += ch;
+    else if (out.length === 0) out = ch;
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+const showTime = (digits) => (digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits);
+export function completeTime(digits) {
+  if (!digits) return "";
+  const hh = digits.slice(0, 2).padStart(2, "0");
+  const mm = (digits.slice(2) + "00").slice(0, 2);
+  return `${hh}:${mm}`;
+}
+
+function TimeField({ value, onCommit, label }) {
+  const [draft, setDraft] = useState(String(value || "").replace(":", ""));
+  useEffect(() => {
+    setDraft(String(value || "").replace(":", ""));
+  }, [value]);
+  const finish = () => {
+    const full = completeTime(draft);
+    setDraft(full.replace(":", ""));
+    if (full !== (value || "")) onCommit(full);
+  };
+  return (
+    <Input
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      maxLength={5}
+      placeholder="00:00"
+      aria-label={label}
+      value={showTime(draft)}
+      onChange={(e) => {
+        const digits = cleanTimeDigits(e.target.value);
+        setDraft(digits);
+        if (digits.length === 4) onCommit(completeTime(digits));
+        else if (digits.length === 0) onCommit("");
+      }}
+      onBlur={finish}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") finish();
+      }}
+      onFocus={(e) => e.target.select()}
+      className="h-12 text-xl px-3 tabular-nums"
+    />
+  );
+}
+
 // v3.158 — the times of the competition and the countdown of the current stage.
 // v4.001 — compact: the time left is shown for the CURRENT period only (settling in /
 // heavy groundbait / race). A pencil opens a large dialog to change the four times.
@@ -98,11 +160,10 @@ export default function CompetitionPanel({ competition }) {
             {COMP_KEYS.map((k) => (
               <div key={k} className="space-y-1">
                 <Label className="text-sm text-slate-600 dark:text-muted-foreground">{t(INPUT_LABEL[k])}</Label>
-                <Input
-                  type="time"
+                <TimeField
                   value={competition.hm[k] || ""}
-                  onChange={(e) => sessionStore.setCompetitionTime(k, e.target.value)}
-                  className="h-12 text-xl px-3"
+                  onCommit={(v) => sessionStore.setCompetitionTime(k, v)}
+                  label={t(INPUT_LABEL[k])}
                 />
               </div>
             ))}
