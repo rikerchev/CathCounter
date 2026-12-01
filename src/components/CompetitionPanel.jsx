@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -39,7 +39,18 @@ export function cleanTimeDigits(raw) {
   }
   return out;
 }
-const showTime = (digits) => (digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits);
+// v4.020 — the ":" is there from the first digit: 1 -> "1_:__", 14 -> "14:__"
+export const showTime = (digits) => {
+  if (!digits) return "";
+  const p = (i) => digits[i] || "_";
+  return `${p(0)}${p(1)}:${p(2)}${p(3)}`;
+};
+// the new digits after an edit; erasing a "_" or the ":" of the mask removes the last digit
+export function nextDigits(raw, prevShown, draft) {
+  const digits = cleanTimeDigits(String(raw || "").replace(/_/g, ""));
+  if (raw.length < prevShown.length && digits === draft) return draft.slice(0, -1);
+  return digits;
+}
 export function completeTime(digits) {
   if (!digits) return "";
   const hh = digits.slice(0, 2).padStart(2, "0");
@@ -52,6 +63,17 @@ function TimeField({ value, onCommit, label }) {
   useEffect(() => {
     setDraft(String(value || "").replace(":", ""));
   }, [value]);
+  const ref = useRef(null);
+  const shown = showTime(draft);
+  // the caret stays at the end, so typing and erasing always work on the last digit
+  const toEnd = () => {
+    const el = ref.current;
+    if (el && document.activeElement === el) {
+      const n = el.value.length;
+      if (el.selectionStart !== n || el.selectionEnd !== n) el.setSelectionRange(n, n);
+    }
+  };
+  useEffect(toEnd);
   const finish = () => {
     const full = completeTime(draft);
     setDraft(full.replace(":", ""));
@@ -62,12 +84,12 @@ function TimeField({ value, onCommit, label }) {
       type="text"
       inputMode="numeric"
       autoComplete="off"
-      maxLength={5}
-      placeholder="00:00"
+      ref={ref}
+      placeholder="__:__"
       aria-label={label}
-      value={showTime(draft)}
+      value={shown}
       onChange={(e) => {
-        const digits = cleanTimeDigits(e.target.value);
+        const digits = nextDigits(e.target.value, shown, draft);
         setDraft(digits);
         if (digits.length === 4) onCommit(completeTime(digits));
         else if (digits.length === 0) onCommit("");
@@ -76,7 +98,9 @@ function TimeField({ value, onCommit, label }) {
       onKeyDown={(e) => {
         if (e.key === "Enter") finish();
       }}
-      onFocus={(e) => e.target.select()}
+      onFocus={() => setTimeout(toEnd, 0)}
+      onSelect={toEnd}
+      onClick={toEnd}
       className="h-12 text-xl px-3 tabular-nums"
     />
   );
