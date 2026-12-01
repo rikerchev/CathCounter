@@ -131,11 +131,57 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
     tipTimer.current = setTimeout(() => setTip(null), 3000);
   };
   const tipCast = tip != null ? shown.find((c) => c.i === tip) : null;
+
+  // v4.018 — the cast with the biggest fish per spot (and overall); the first one wins a tie
+  const { bestBySpot, bestAll, bestIds } = useMemo(() => {
+    const by = {};
+    let all = null;
+    for (const c of casts) {
+      if (since != null && c.t < since) continue;
+      const w = c.r === 1 ? Number(c.w) || 0 : 0;
+      if (w <= 0) continue;
+      if (!by[c.s] || w > by[c.s].w) by[c.s] = c;
+      if (!all || w > all.w) all = c;
+    }
+    const ids = new Set(Object.values(by).map((c) => c.i));
+    return { bestBySpot: by, bestAll: all, bestIds: ids };
+  }, [casts, since]);
+  // a link in the table: scroll the row of casts to that cast and show what it was
+  const jumpToCast = (c) => {
+    if (!c) return;
+    const el = stripRef.current;
+    const btn = el && el.querySelector(`[data-cast="${c.i}"]`);
+    if (el && btn) {
+      const er = el.getBoundingClientRect();
+      const br = btn.getBoundingClientRect();
+      el.scrollTo({ left: el.scrollLeft + (br.left - er.left) - (er.width / 2 - br.width / 2), behavior: "smooth" });
+    }
+    clearTimeout(tipTimer.current);
+    setTip(c.i);
+    tipTimer.current = setTimeout(() => setTip(null), 6000);
+  };
+  // a tap anywhere else brings the row back to the newest cast
+  useEffect(() => {
+    const onDown = (e) => {
+      if (e.target && e.target.closest && e.target.closest("[data-keep-strip]")) return;
+      const el = stripRef.current;
+      if (el) el.scrollTo({ left: el.scrollWidth, behavior: "smooth" });
+      clearTimeout(tipTimer.current);
+      setTip(null);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, []);
   const tipText = (c) => {
     const s = look(c.s);
     const time = new Date(c.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     let what;
-    if (c.r === 1) what = `${c.f || t("spot.fish")}${c.w ? ` · ${kg(c.w)} kg` : ""}`;
+    if (c.r === 1) {
+      const d = Number(c.d);
+      const fight = d > 0 ? ` · ${Math.floor(d / 60)}:${String(Math.floor(d % 60)).padStart(2, "0")} ${t("spot.min")}` : "";
+      const star = bestIds.has(c.i) ? ` · ★ ${t("spot.statBiggest")}` : "";
+      what = `${c.f || t("spot.fish")}${c.w ? ` · ${kg(c.w)} kg` : ""}${fight}${star}`;
+    }
     else if (c.r === 2) what = t("spot.emptyCast");
     else what = t("spot.inProgress");
     return `${spotFull(s)} · ${time} · ${what}`;
@@ -299,15 +345,15 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
             <span>{t("rod.readyToCast")}</span>
           )}
         </div>
-        <div className="px-3 pt-1 pb-1.5 text-center">
+        <div className="px-3 pt-2.5 pb-3 text-center">
           <div
-            className={`text-4xl font-black tabular-nums leading-none ${
+            className={`text-5xl font-black tabular-nums leading-none ${
               over ? "text-rose-400" : warn ? "text-amber-300" : running ? "text-white" : "text-white/60"
             } ${over && !landing ? "animate-pulse" : ""}`}
           >
             {formatCd(remMs)}
           </div>
-          <p className="text-[10px] text-white/70 mt-0.5">{over ? t("spot.overtime") : t("spot.countdown")}</p>
+          <p className="text-[11px] text-white/70 mt-1.5">{over ? t("spot.overtime") : t("spot.countdown")}</p>
         </div>
 
         {/* popular times: 5 min, 10 min, manual */}
@@ -426,7 +472,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
 
       {/* All the casts: filled = fish, hollow = empty cast. Oldest on the left, the newest
           on the right (the row follows it); swipe left/right to see the earlier ones. */}
-      <div className="rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm px-2.5 py-1.5">
+      <div data-keep-strip className="rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm px-2.5 py-1.5">
         <div className="flex items-center justify-between mb-0.5">
           <p className="text-[11px] font-medium text-slate-600 dark:text-muted-foreground">
             {t("spot.castsTitle")}
@@ -449,14 +495,16 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
                   <button
                     key={c.i}
                     type="button"
+                    data-cast={c.i}
                     onClick={() => showTip(c)}
                     aria-label={tipText(c)}
-                    className={`flex-shrink-0 w-6 flex flex-col items-center justify-center rounded-md py-px ${
+                    className={`relative flex-shrink-0 w-6 flex flex-col items-center justify-center rounded-md py-px ${
                       tip === c.i ? "bg-slate-200 dark:bg-accent" : newest ? "bg-slate-100 dark:bg-accent/60" : ""
                     }`}
                   >
                     <SpotShape shape={s.shape} color={s.hex} filled={c.r === 1} pulse={c.r === 0} size={15} />
                     <span className="text-[8px] leading-none text-slate-400 tabular-nums mt-px">{c.i}</span>
+                    {bestIds.has(c.i) && <span className="absolute -top-1 -right-0.5 text-[10px] leading-none text-amber-500 pointer-events-none">★</span>}
                   </button>
                 );
               })}
@@ -489,7 +537,18 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
               </span>
               <span className="text-right text-base font-bold leading-tight">{st.fish}</span>
               <span className="text-right text-sm text-slate-500 dark:text-muted-foreground">{st.empty}</span>
-              <span className="text-right text-sm font-semibold leading-tight">{kg(st.max)}</span>
+              {bestBySpot[s.id] ? (
+                <button
+                  type="button"
+                  data-keep-strip
+                  onClick={() => jumpToCast(bestBySpot[s.id])}
+                  className="text-right text-sm font-semibold leading-tight underline decoration-dotted underline-offset-2 decoration-slate-400"
+                >
+                  {kg(st.max)}
+                </button>
+              ) : (
+                <span className="text-right text-sm font-semibold leading-tight">{kg(st.max)}</span>
+              )}
               <span className="text-right text-base font-bold leading-tight">{kg(st.weight)}</span>
             </div>
           );
@@ -498,7 +557,18 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
           <span className="text-xs">{t("spot.total")}</span>
           <span className="text-right text-lg leading-tight">{stats.total.fish}</span>
           <span className="text-right text-sm text-slate-500 dark:text-muted-foreground">{stats.total.empty}</span>
-          <span className="text-right text-base leading-tight">{kg(stats.total.max)}</span>
+          {bestAll ? (
+            <button
+              type="button"
+              data-keep-strip
+              onClick={() => jumpToCast(bestAll)}
+              className="text-right text-base leading-tight underline decoration-dotted underline-offset-2 decoration-slate-400"
+            >
+              {kg(stats.total.max)}
+            </button>
+          ) : (
+            <span className="text-right text-base leading-tight">{kg(stats.total.max)}</span>
+          )}
           <span className="text-right text-lg leading-tight text-cyan-700 dark:text-cyan-400">{kg(stats.total.weight)}</span>
         </div>
         <p className="text-[10px] text-slate-400 mt-1">{since ? t("spot.statsFromStart") : t("spot.statsAll")} · kg</p>
