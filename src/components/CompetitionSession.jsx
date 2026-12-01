@@ -366,12 +366,12 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
           onClick={land}
           disabled={!running || landing}
           style={cur ? { backgroundColor: cur.hex } : undefined}
-          className={`flex-1 h-14 text-base text-white hover:opacity-90 ${cur ? "" : "bg-slate-500"}`}
+          className={`flex-1 h-10 text-sm text-white hover:opacity-90 ${cur ? "" : "bg-slate-500"}`}
         >
-          <Square className="w-5 h-5 mr-1.5" /> {t("rod.landFish")}
+          <Square className="w-4 h-4 mr-1.5" /> {t("rod.landFish")}
         </Button>
-        <Button variant="outline" onClick={empty} disabled={!running || landing} className="h-14 px-4 text-base">
-          <Ban className="w-4 h-4 mr-1.5" /> {t("spot.empty")}
+        <Button variant="outline" onClick={empty} disabled={!running || landing} className="h-10 px-4 text-sm">
+          <Ban className="w-3.5 h-3.5 mr-1.5" /> {t("spot.empty")}
         </Button>
         <Button
           variant="outline"
@@ -379,7 +379,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
           disabled={!running || landing}
           title={t("spot.undo")}
           aria-label={t("spot.undo")}
-          className="h-14 w-12 px-0"
+          className="h-10 w-10 px-0"
         >
           <RotateCcw className="w-4 h-4" />
         </Button>
