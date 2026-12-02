@@ -81,6 +81,13 @@ function ensureCatchWeatherColumns(): Promise<void> {
 // until the admin applied the migration. Only plain nullable TEXT columns are
 // added here — the migration's other steps (custom_ads, deactivating old ads) stay
 // in the migration.
+// v4.032 — only an administrator may bring a water body / venue into existence
+// as "approved", or change its approval status. Everyone else's new record is
+// always stored as "pending" (the admin approves it later), and a non-admin
+// update can never touch `status` (an owner may otherwise edit their own row,
+// which used to be enough to approve it by hand with a crafted request).
+const APPROVAL_ENTITIES = new Set(["WaterBody", "Venue"]);
+
 const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   water_bodies: ["ad_description", "ad_link", "banner_bg"],
   venues: ["banner_bg"],
@@ -297,6 +304,7 @@ export async function handleEntitiesRoute(
     if (!(await isAllowed(entity, "create", user, body))) return json({ error: "Forbidden" }, 403);
     const payload = await stripMissingColumns(table, sanitizePayload(entity, body));
     payload.created_by_id = user?.id ?? null;
+    if (APPROVAL_ENTITIES.has(entityName) && !isAdmin(user)) payload.status = "pending";
     // v3.150 — a dead (10 h+ untouched) session is stored as closed, never live.
     if (entityName === "SessionSync" && isDeadSessionData(payload.session_data)) payload.is_active = false;
 
@@ -317,6 +325,7 @@ export async function handleEntitiesRoute(
     for (const rec of records) {
       const payload = await stripMissingColumns(table, sanitizePayload(entity, rec));
       payload.created_by_id = user?.id ?? null;
+      if (APPROVAL_ENTITIES.has(entityName) && !isAdmin(user)) payload.status = "pending";
       const keys = Object.keys(payload);
       const rows = await sql`INSERT INTO ${sql(table)} ${sql(payload, ...keys)} RETURNING *`;
       created.push(rows[0]);
@@ -356,6 +365,7 @@ export async function handleEntitiesRoute(
       await deactivateDeadSessions([stored]);
       return json(stored);
     }
+    if (APPROVAL_ENTITIES.has(entityName) && !isAdmin(user)) delete payload.status;
     payload.updated_at = new Date();
     const keys = Object.keys(payload);
     if (keys.length === 0) return json(existing);
@@ -401,6 +411,7 @@ export async function handleEntitiesRoute(
           delete payload.catch_results;
         }
       }
+      if (APPROVAL_ENTITIES.has(entityName) && !isAdmin(user)) delete payload.status;
       payload.updated_at = new Date();
       const keys = Object.keys(payload);
       const rows = await sql`UPDATE ${sql(table)} SET ${sql(payload, ...keys)} WHERE id = ${id} RETURNING *`;

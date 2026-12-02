@@ -37,13 +37,16 @@ export default function MerchantRequest() {
   const [searchParams] = useSearchParams();
   const [type, setType] = useState(searchParams.get("type") === "venue" ? "venue" : "water_body");
   // v4.031 — "Регистрация" from the Търговци menu (and its Админ. Водоеми /
-  // Админ. Търговски обекти submenus): an admin or a confirmed merchant
-  // registers a merchant directly, WITHOUT the admin approval step — it is
-  // stored as approved and opens right away in its management page. With a
-  // `type` in the link the category is fixed, otherwise the toggle stays.
-  const auto = searchParams.get("auto") === "1" && (hasRole(user, "admin") || hasRole(user, "water_owner"));
-  const typeLocked = auto && ["venue", "water_body"].includes(searchParams.get("type"));
+  // Админ. Търговски обекти submenus): an ADMINISTRATOR registers a merchant
+  // directly, without the approval step — it is stored as approved and opens
+  // right away in its management page. v4.032 — nobody else can do that: for
+  // every other user group the registration is an ordinary request waiting for
+  // an admin (the server also forces status "pending" for non-admins, see
+  // server/routes/entities.ts). With a `type` in the link the category is
+  // fixed, otherwise the toggle stays.
   const isAdmin = hasRole(user, "admin");
+  const auto = searchParams.get("auto") === "1" && isAdmin;
+  const typeLocked = auto && ["venue", "water_body"].includes(searchParams.get("type"));
   const [submitting, setSubmitting] = useState(false);
   const [locating, setLocating] = useState(false);
 
@@ -267,7 +270,7 @@ export default function MerchantRequest() {
           <MerchantBannerEditor
             value={{ ...wbForm, name: wbForm.name }}
             onChange={(patch) => setWbForm((f) => ({ ...f, ...patch }))}
-            isAdmin={auto && isAdmin}
+            isAdmin={auto}
           />
 
         </form>
@@ -313,7 +316,7 @@ export default function MerchantRequest() {
           <MerchantBannerEditor
             value={{ ...venueForm, name: venueForm.name }}
             onChange={(patch) => setVenueForm((f) => ({ ...f, ...patch }))}
-            isAdmin={auto && isAdmin}
+            isAdmin={auto}
           />
 
         </form>
