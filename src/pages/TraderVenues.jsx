@@ -4,7 +4,7 @@ import { Store, Download, Loader2, Power, Pencil, Trash2, Users, ArrowLeft, Arro
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/use-toast";
@@ -24,7 +24,8 @@ import MerchantBannerEditor from "@/components/MerchantBannerEditor";
 import DialogSaveBar from "@/components/DialogSaveBar";
 import MerchantBanner from "@/components/MerchantBanner";
 import PendingMerchantApprovals from "@/components/PendingMerchantApprovals";
-import { MerchantSearchInput, MerchantRow, matchesSearch } from "@/components/MerchantList";
+import { MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
+import { useBannerPreview } from "@/lib/bannerPreview";
 import { reassignMerchantOwner } from "@/lib/merchantAdmin";
 import { syncMerchantIntoAds } from "@/lib/merchantBanner";
 
@@ -298,7 +299,10 @@ export default function TraderVenues() {
   }
 
   const selectedVenue = venues.find((v) => v.id === selectedId) || null;
-  const filteredVenues = venues.filter((v) => matchesSearch(v, search, ["address"]));
+  // v4.027 — every merchant is listed, those waiting for approval first.
+  const filteredVenues = sortPendingFirst(venues.filter((v) => matchesSearch(v, search, ["address"])));
+  // v4.027 — the selected merchant's banner replaces the normal top banner.
+  useBannerPreview("venue", selectedVenue);
 
   async function reassignOwner(v) {
     setReassigning(true);
@@ -450,13 +454,7 @@ export default function TraderVenues() {
                 logoUrl={v.logo_url}
                 subtitle={v.address}
                 onClick={() => setSelectedId(v.id)}
-                badges={
-                  v.status === "pending" ? (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">{t("awb.pending")}</span>
-                  ) : !v.is_active ? (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-600">{t("tv.inactive")}</span>
-                  ) : null
-                }
+                badges={<MerchantStatusBadge status={v.status} isActive={v.is_active} />}
               />
             ))
           )}
@@ -580,9 +578,6 @@ export default function TraderVenues() {
                 className="min-h-[44px]"
               />
             </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setShowForm(false)} className="min-h-[44px]">{t("wb.cancel")}</Button>
-            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

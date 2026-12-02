@@ -8,6 +8,7 @@ import { useLanguage } from "@/lib/i18n";
 import { hasRole } from "@/lib/roles";
 import MerchantBanner from "@/components/MerchantBanner";
 import { MerchantSearchInput, MerchantRow, matchesSearch } from "@/components/MerchantList";
+import { useBannerPreview } from "@/lib/bannerPreview";
 // v3.61 — same Country filter dropdown as CommercialVenues.jsx; see its own
 // comment. Every approved water body already has `country` available (it's
 // been a required field in WaterBodyEditDialog.jsx since before this
@@ -46,6 +47,8 @@ export default function WaterBodies() {
     [waterBodies, countryFilter, search]
   );
   const selected = waterBodies.find((w) => w.id === selectedId) || null;
+  // v4.027 — the selected merchant's banner replaces the normal top banner.
+  useBannerPreview("water_body", selected);
   const canEdit = (w) => !!user && (hasRole(user, "admin") || w.created_by_id === user.id);
 
   return (

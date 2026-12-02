@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Dialog, DialogContent, DialogFooter,
+  Dialog, DialogContent,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -341,9 +341,6 @@ export default function WaterBodyEditDialog({ wb, open, onOpenChange, onSaved })
               className="min-h-[44px]"
             />
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="min-h-[44px]">{t("wbd.cancel")}</Button>
-          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

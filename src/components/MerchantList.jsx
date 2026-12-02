@@ -13,6 +13,30 @@ export function matchesSearch(item, query, extraFields = []) {
     .some((v) => String(v).toLowerCase().includes(q));
 }
 
+// Merchants waiting for approval first, then the rest (the original order is kept).
+export function sortPendingFirst(items) {
+  const rank = (x) => (x.status === "pending" ? 0 : 1);
+  return items
+    .map((x, i) => [x, i])
+    .sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1])
+    .map(([x]) => x);
+}
+
+// Small status chip for a merchant row: pending / rejected / inactive.
+export function MerchantStatusBadge({ status, isActive = true }) {
+  const { t } = useLanguage();
+  if (status === "pending") {
+    return <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 shrink-0">{t("awb.pending")}</span>;
+  }
+  if (status === "rejected") {
+    return <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400 shrink-0">{t("awb.statusRejected")}</span>;
+  }
+  if (!isActive) {
+    return <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 dark:bg-accent dark:text-muted-foreground shrink-0">{t("tv.inactive")}</span>;
+  }
+  return null;
+}
+
 export function MerchantSearchInput({ value, onChange }) {
   const { t } = useLanguage();
   return (

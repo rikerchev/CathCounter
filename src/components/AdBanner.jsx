@@ -1,6 +1,7 @@
 import { useEligibleAds } from "@/hooks/useEligibleAds";
 import AdBannerItem from "@/components/AdBannerItem";
 import AdSenseSlot from "@/components/AdSenseSlot";
+import { usePreviewBanner, previewAdFor } from "@/lib/bannerPreview";
 
 /**
  * AdBanner — the TOP-of-page banner stack. Since v2.46 it can hold several
@@ -27,6 +28,17 @@ import AdSenseSlot from "@/components/AdSenseSlot";
  */
 export default function AdBanner() {
   const { top, userCountry, publisherId, eligibleMerchantKeys } = useEligibleAds();
+  // v4.027 — a merchant detail page asks to see that merchant's banner right
+  // here, in the real top banner slot, instead of the normal ads.
+  const preview = usePreviewBanner();
+
+  if (preview) {
+    return (
+      <div className="bg-white/90 dark:bg-card/90 backdrop-blur-md border-b border-slate-100 dark:border-border">
+        <AdBannerItem ad={previewAdFor(preview)} userCountry={userCountry} />
+      </div>
+    );
+  }
 
   if (top.sourceType === "adsense") {
     if (!top.adUnitId) return null;

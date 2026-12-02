@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { hasRole } from "@/lib/roles";
 import MerchantBanner from "@/components/MerchantBanner";
 import { MerchantSearchInput, MerchantRow, matchesSearch } from "@/components/MerchantList";
+import { useBannerPreview } from "@/lib/bannerPreview";
 // v3.61 — Country filter dropdown for this public browse list, grouped by
 // the same 17 supported-language groups WaterBodyEditDialog.jsx's country
 // picker already uses (src/lib/countries.js). See venues.country's own
@@ -63,6 +64,8 @@ export default function CommercialVenues() {
     [venues, countryFilter, search]
   );
   const selected = venues.find((v) => v.id === selectedId) || null;
+  // v4.027 — the selected merchant's banner replaces the normal top banner.
+  useBannerPreview("venue", selected);
   const canEdit = (v) => !!user && (hasRole(user, "admin") || v.created_by_id === user.id);
 
   return (

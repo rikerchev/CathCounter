@@ -413,8 +413,8 @@ export default function CustomAdsManager() {
         <PageSaveBar
           title={editing ? "Редакция на реклама" : "Ново заглавие"}
           onSave={save}
+          onCancel={resetForm}
           saving={saving}
-          extra={<Button variant="outline" size="sm" onClick={resetForm} className="h-10">Отказ</Button>}
         />
       ) : (
         <div className="flex items-center justify-between">

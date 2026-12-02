@@ -1,17 +1,22 @@
-import { Loader2 } from "lucide-react";
+import { Loader2, Save, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogClose, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/lib/i18n";
 
 // v4.026 — the fixed bar at the top of every form dialog: title on the left and
-// the "Запази" button on the right, always in view while the form scrolls (the
+// the save button on the right, always in view while the form scrolls (the
 // same layout as the catch-saving dialog in Competition mode). Put it as the
 // first child of <DialogContent>. With `formId` the button submits that <form>;
 // otherwise it calls `onSave`.
-export default function DialogSaveBar({ title, formId, onSave, saving = false, disabled = false, saveLabel }) {
+// v4.027 — the buttons are icon-only: a floppy disk (save) and, right next to
+// it, a cancel (X) that closes the dialog (or calls `onCancel`). The text label
+// stays as the tooltip / screen-reader name.
+export default function DialogSaveBar({ title, formId, onSave, onCancel, saving = false, disabled = false, saveLabel, cancelLabel }) {
   const { t } = useLanguage();
+  const saveText = saveLabel || t("common.save");
+  const cancelText = cancelLabel || t("common.cancel");
   return (
-    <div className="sticky top-0 z-10 -mx-6 -mt-6 px-6 pr-12 pt-5 pb-3 bg-background border-b flex items-center gap-3">
+    <div className="sticky top-0 z-10 -mx-6 -mt-6 px-6 pr-12 pt-5 pb-3 bg-background border-b flex items-center gap-2">
       <DialogHeader className="flex-1 min-w-0">
         <DialogTitle className="truncate">{title}</DialogTitle>
       </DialogHeader>
@@ -20,10 +25,23 @@ export default function DialogSaveBar({ title, formId, onSave, saving = false, d
         form={formId || undefined}
         onClick={formId ? undefined : onSave}
         disabled={saving || disabled}
-        className="bg-cyan-600 hover:bg-cyan-700 h-10 px-5 flex-shrink-0"
+        title={saveText}
+        aria-label={saveText}
+        className="bg-cyan-600 hover:bg-cyan-700 h-10 w-10 p-0 flex-shrink-0"
       >
-        {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : (saveLabel || t("common.save"))}
+        {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
       </Button>
+      {onCancel ? (
+        <Button type="button" variant="outline" onClick={onCancel} title={cancelText} aria-label={cancelText} className="h-10 w-10 p-0 flex-shrink-0">
+          <X className="w-5 h-5" />
+        </Button>
+      ) : (
+        <DialogClose asChild>
+          <Button type="button" variant="outline" title={cancelText} aria-label={cancelText} className="h-10 w-10 p-0 flex-shrink-0">
+            <X className="w-5 h-5" />
+          </Button>
+        </DialogClose>
+      )}
     </div>
   );
 }
