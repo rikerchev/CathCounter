@@ -346,6 +346,8 @@ export const ru = {
   "am.confirmDeleteAll": "Удалить все отклонённые заявки ({n})? Это нельзя отменить.",
   "am.deleted": "Удалено.",
   "am.deleteAllRejected": "Удалить все отклонённые",
+  "mr.register": "Регистрация",
+  "mr.registered": "Продавец зарегистрирован.",
   "profile.title": "Настройки Профиля",
   "profile.subtitle": "Управляйте аккаунтом и настройками",
   "profile.displayName": "Имя",

@@ -346,6 +346,8 @@ export const uk = {
   "am.confirmDeleteAll": "Видалити всі відхилені заявки ({n})? Це неможливо скасувати.",
   "am.deleted": "Видалено.",
   "am.deleteAllRejected": "Видалити всі відхилені",
+  "mr.register": "Реєстрація",
+  "mr.registered": "Продавця зареєстровано.",
   "profile.title": "Налаштування Профілю",
   "profile.subtitle": "Керуйте обліковим записом і налаштуваннями",
   "profile.displayName": "Ім'я",

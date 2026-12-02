@@ -364,6 +364,8 @@ export const en = {
     "am.confirmDeleteAll": "Delete all rejected requests ({n})? This cannot be undone.",
     "am.deleted": "Deleted.",
     "am.deleteAllRejected": "Delete all rejected",
+    "mr.register": "Register",
+    "mr.registered": "Merchant registered.",
 
     "profile.title": "Profile Settings",
     "profile.subtitle": "Manage your account and preferences",

@@ -346,6 +346,8 @@ export const de = {
   "am.confirmDeleteAll": "Alle abgelehnten Anfragen löschen ({n})? Das kann nicht rückgängig gemacht werden.",
   "am.deleted": "Gelöscht.",
   "am.deleteAllRejected": "Alle abgelehnten löschen",
+  "mr.register": "Registrieren",
+  "mr.registered": "Händler registriert.",
   "profile.title": "Profileinstellungen",
   "profile.subtitle": "Konto und Einstellungen verwalten",
   "profile.displayName": "Name",

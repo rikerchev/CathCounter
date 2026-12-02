@@ -346,6 +346,8 @@ export const sr = {
   "am.confirmDeleteAll": "Obrisati sve odbijene zahteve ({n})? Ovo se ne može poništiti.",
   "am.deleted": "Obrisano.",
   "am.deleteAllRejected": "Obriši sve odbijene",
+  "mr.register": "Registracija",
+  "mr.registered": "Trgovac je registrovan.",
   "profile.title": "Podešavanja Profila",
   "profile.subtitle": "Upravljajte nalogom i preferencijama",
   "profile.displayName": "Ime",

@@ -346,6 +346,8 @@ export const nl = {
   "am.confirmDeleteAll": "Alle afgewezen aanvragen verwijderen ({n})? Dit kan niet ongedaan worden gemaakt.",
   "am.deleted": "Verwijderd.",
   "am.deleteAllRejected": "Alle afgewezen verwijderen",
+  "mr.register": "Registratie",
+  "mr.registered": "Handelaar geregistreerd.",
   "profile.title": "Profielinstellingen",
   "profile.subtitle": "Beheer uw account en voorkeuren",
   "profile.displayName": "Naam",

@@ -346,6 +346,8 @@ export const es = {
   "am.confirmDeleteAll": "¿Eliminar todas las solicitudes rechazadas ({n})? No se puede deshacer.",
   "am.deleted": "Eliminado.",
   "am.deleteAllRejected": "Eliminar todas las rechazadas",
+  "mr.register": "Registro",
+  "mr.registered": "Comerciante registrado.",
   "profile.title": "Ajustes de Perfil",
   "profile.subtitle": "Gestiona tu cuenta y preferencias",
   "profile.displayName": "Nombre",

@@ -346,6 +346,8 @@ export const cs = {
   "am.confirmDeleteAll": "Smazat všechny zamítnuté žádosti ({n})? Nelze vrátit zpět.",
   "am.deleted": "Smazáno.",
   "am.deleteAllRejected": "Smazat všechny zamítnuté",
+  "mr.register": "Registrace",
+  "mr.registered": "Obchodník byl zaregistrován.",
   "profile.title": "Nastavení Profilu",
   "profile.subtitle": "Spravujte účet a preference",
   "profile.displayName": "Jméno",

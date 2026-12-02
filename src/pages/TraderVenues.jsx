@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { Store, Download, Loader2, Power, Pencil, Trash2, Users, ArrowLeft, ArrowLeftRight } from "lucide-react";
+import { useSearchParams, Link } from "react-router-dom";
+import { Store, Download, Loader2, Power, Pencil, Trash2, Users, ArrowLeft, ArrowLeftRight, PlusCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -335,9 +335,17 @@ export default function TraderVenues() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-      <div className="flex items-center gap-2">
-        <Store className="w-6 h-6 text-cyan-600" />
-        <h1 className="text-xl font-bold text-slate-800 dark:text-foreground">{t("nav.traderVenues")}</h1>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Store className="w-6 h-6 text-cyan-600 shrink-0" />
+          <h1 className="text-xl font-bold text-slate-800 dark:text-foreground truncate">{t("nav.traderVenues")}</h1>
+        </div>
+        <Link
+          to="/merchant-request?type=venue&auto=1"
+          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-600 text-white text-sm font-medium hover:bg-cyan-700 min-h-[44px] shrink-0"
+        >
+          <PlusCircle className="w-4 h-4" /> {t("mr.register")}
+        </Link>
       </div>
       {isAdmin && <PendingMerchantApprovals type="venue" onChanged={load} />}
 

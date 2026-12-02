@@ -346,6 +346,8 @@ export const mk = {
   "am.confirmDeleteAll": "Избриши ги сите одбиени барања ({n})? Ова не може да се врати.",
   "am.deleted": "Избришано.",
   "am.deleteAllRejected": "Избриши ги сите одбиени",
+  "mr.register": "Регистрација",
+  "mr.registered": "Трговецот е регистриран.",
   "profile.title": "Поставки на Профил",
   "profile.subtitle": "Управувајте со сметка и преференции",
   "profile.displayName": "Име",

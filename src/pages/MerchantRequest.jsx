@@ -12,6 +12,7 @@ import MerchantBannerEditor from "@/components/MerchantBannerEditor";
 import PageSaveBar from "@/components/PageSaveBar";
 import { getCurrentLocation } from "@/lib/geolocation";
 import { useLanguage } from "@/lib/i18n";
+import { hasRole } from "@/lib/roles";
 // v3.61 — same country list WaterBodyEditDialog.jsx already uses for water
 // bodies (grouped by language, src/lib/countries.js), now also offered here
 // at REGISTRATION time for both types, so a new merchant/water body can be
@@ -35,6 +36,14 @@ export default function MerchantRequest() {
   const { t } = useLanguage();
   const [searchParams] = useSearchParams();
   const [type, setType] = useState(searchParams.get("type") === "venue" ? "venue" : "water_body");
+  // v4.031 — "Регистрация" from the Търговци menu (and its Админ. Водоеми /
+  // Админ. Търговски обекти submenus): an admin or a confirmed merchant
+  // registers a merchant directly, WITHOUT the admin approval step — it is
+  // stored as approved and opens right away in its management page. With a
+  // `type` in the link the category is fixed, otherwise the toggle stays.
+  const auto = searchParams.get("auto") === "1" && (hasRole(user, "admin") || hasRole(user, "water_owner"));
+  const typeLocked = auto && ["venue", "water_body"].includes(searchParams.get("type"));
+  const isAdmin = hasRole(user, "admin");
   const [submitting, setSubmitting] = useState(false);
   const [locating, setLocating] = useState(false);
 
@@ -92,8 +101,10 @@ export default function MerchantRequest() {
     e.preventDefault();
     setSubmitting(true);
     try {
+      let created;
+      const status = auto ? "approved" : "pending";
       if (type === "water_body") {
-        await base44.entities.WaterBody.create({
+        created = await base44.entities.WaterBody.create({
           ...wbForm,
           country: wbForm.country || null,
           max_depth: wbForm.max_depth ? Number(wbForm.max_depth) : null,
@@ -101,15 +112,21 @@ export default function MerchantRequest() {
           fee_per_person: wbForm.fee_per_person ? Number(wbForm.fee_per_person) : 0,
           latitude: wbForm.latitude ? Number(wbForm.latitude) : null,
           longitude: wbForm.longitude ? Number(wbForm.longitude) : null,
-          status: "pending",
+          status,
         });
       } else {
-        await base44.entities.Venue.create({
+        created = await base44.entities.Venue.create({
           ...venueForm,
           country: venueForm.country || null,
-          status: "pending",
+          status,
           is_active: true,
         });
+      }
+      if (auto) {
+        toast({ title: t("mr.registered") });
+        const page = type === "water_body" ? "/water-body-management" : "/trader-venues";
+        navigate(created?.id ? `${page}?open=${created.id}` : page);
+        return;
       }
       toast({ title: t("wbr.requestSent"), description: t("wbr.requestSentDesc") });
       navigate(type === "water_body" ? "/water-bodies" : "/commercial-venues");
@@ -127,10 +144,12 @@ export default function MerchantRequest() {
         title={t("mr.title")}
         formId={type === "water_body" ? "merchant-request-wb" : "merchant-request-venue"}
         saving={submitting}
-        saveLabel={t("wbr.submit")}
+        saveLabel={auto ? t("mr.register") : t("wbr.submit")}
+        onCancel={auto ? () => navigate(-1) : undefined}
       />
-      <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("mr.description")}</p>
+      {!auto && <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("mr.description")}</p>}
 
+      {!typeLocked && (
       <div className="flex gap-2">
         <button
           type="button"
@@ -151,6 +170,7 @@ export default function MerchantRequest() {
           <Store className="w-4 h-4" /> {t("mr.typeVenue")}
         </button>
       </div>
+      )}
 
       {type === "water_body" ? (
         <form id="merchant-request-wb" onSubmit={handleSubmit} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-5 shadow-sm space-y-4">
@@ -247,7 +267,7 @@ export default function MerchantRequest() {
           <MerchantBannerEditor
             value={{ ...wbForm, name: wbForm.name }}
             onChange={(patch) => setWbForm((f) => ({ ...f, ...patch }))}
-            isAdmin={false}
+            isAdmin={auto && isAdmin}
           />
 
         </form>
@@ -293,7 +313,7 @@ export default function MerchantRequest() {
           <MerchantBannerEditor
             value={{ ...venueForm, name: venueForm.name }}
             onChange={(patch) => setVenueForm((f) => ({ ...f, ...patch }))}
-            isAdmin={false}
+            isAdmin={auto && isAdmin}
           />
 
         </form>

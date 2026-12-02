@@ -318,6 +318,8 @@ export const bg = {
     "am.confirmDeleteAll": "Изтриване на всички отказани заявки ({n})? Това не може да се върне.",
     "am.deleted": "Изтрито.",
     "am.deleteAllRejected": "Изтрий всички отказани",
+    "mr.register": "Регистрация",
+    "mr.registered": "Търговецът е регистриран.",
 
     "profile.title": "Настройки на профила",
     "profile.subtitle": "Управлявайте акаунта и предпочитанията",

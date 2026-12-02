@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
-import { Waves, PlusCircle, MapPin, Phone, Fish, ShieldCheck, Clock, Globe, ArrowLeft, Pencil } from "lucide-react";
+import { Waves, PlusCircle, MapPin, Phone, Fish, Clock, Globe, ArrowLeft, Pencil } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/i18n";
 import { hasRole } from "@/lib/roles";
@@ -59,19 +59,11 @@ export default function WaterBodies() {
           <h1 className="text-xl font-bold text-slate-800 dark:text-foreground">{t("wbs.title")}</h1>
         </div>
         <div className="flex items-center gap-2">
-          {user?.role === "admin" && (
-            <Link
-              to="/water-body-management"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-100 text-amber-700 text-sm font-medium hover:bg-amber-200 min-h-[44px]"
-            >
-              <ShieldCheck className="w-4 h-4" /> {t("wbs.approvals")}
-            </Link>
-          )}
           <Link
             to="/merchant-request?type=water_body"
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-600 text-white text-sm font-medium hover:bg-cyan-700 min-h-[44px]"
           >
-            <PlusCircle className="w-4 h-4" /> {t("wbs.request")}
+            <PlusCircle className="w-4 h-4" /> {t("mr.register")}
           </Link>
         </div>
       </div>

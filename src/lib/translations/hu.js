@@ -346,6 +346,8 @@ export const hu = {
   "am.confirmDeleteAll": "Törlöd az összes elutasított kérelmet ({n})? Ez nem vonható vissza.",
   "am.deleted": "Törölve.",
   "am.deleteAllRejected": "Összes elutasított törlése",
+  "mr.register": "Regisztráció",
+  "mr.registered": "A kereskedő regisztrálva.",
   "profile.title": "Profilbeállítások",
   "profile.subtitle": "Fiók és preferenciák kezelése",
   "profile.displayName": "Név",

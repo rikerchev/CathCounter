@@ -346,6 +346,8 @@ export const fr = {
   "am.confirmDeleteAll": "Supprimer toutes les demandes refusées ({n}) ? Cette action est irréversible.",
   "am.deleted": "Supprimé.",
   "am.deleteAllRejected": "Supprimer toutes les refusées",
+  "mr.register": "Inscription",
+  "mr.registered": "Commerçant enregistré.",
   "profile.title": "Paramètres du Profil",
   "profile.subtitle": "Gérez votre compte et préférences",
   "profile.displayName": "Nom",

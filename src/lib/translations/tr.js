@@ -346,6 +346,8 @@ export const tr = {
   "am.confirmDeleteAll": "Reddedilen tüm talepler ({n}) silinsin mi? Bu işlem geri alınamaz.",
   "am.deleted": "Silindi.",
   "am.deleteAllRejected": "Reddedilenlerin hepsini sil",
+  "mr.register": "Kayıt",
+  "mr.registered": "Satıcı kaydedildi.",
   "profile.title": "Profil Ayarları",
   "profile.subtitle": "Hesap ve tercihleri yönetin",
   "profile.displayName": "İsim",

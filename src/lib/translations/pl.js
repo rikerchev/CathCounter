@@ -346,6 +346,8 @@ export const pl = {
   "am.confirmDeleteAll": "Usunąć wszystkie odrzucone zgłoszenia ({n})? Tej operacji nie można cofnąć.",
   "am.deleted": "Usunięto.",
   "am.deleteAllRejected": "Usuń wszystkie odrzucone",
+  "mr.register": "Rejestracja",
+  "mr.registered": "Sprzedawca zarejestrowany.",
   "profile.title": "Ustawienia Profilu",
   "profile.subtitle": "Zarządzaj kontem i preferencjami",
   "profile.displayName": "Nazwa",

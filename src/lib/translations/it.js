@@ -346,6 +346,8 @@ export const it = {
   "am.confirmDeleteAll": "Eliminare tutte le richieste rifiutate ({n})? L'operazione non può essere annullata.",
   "am.deleted": "Eliminato.",
   "am.deleteAllRejected": "Elimina tutte le rifiutate",
+  "mr.register": "Registrazione",
+  "mr.registered": "Commerciante registrato.",
   "profile.title": "Impostazioni Profilo",
   "profile.subtitle": "Gestisci account e preferenze",
   "profile.displayName": "Nome",

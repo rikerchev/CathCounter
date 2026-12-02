@@ -346,6 +346,8 @@ export const ro = {
   "am.confirmDeleteAll": "Ștergeți toate cererile respinse ({n})? Acțiunea nu poate fi anulată.",
   "am.deleted": "Șters.",
   "am.deleteAllRejected": "Șterge toate respinse",
+  "mr.register": "Înregistrare",
+  "mr.registered": "Comerciant înregistrat.",
   "profile.title": "Setări Profil",
   "profile.subtitle": "Gestionează contul și preferințele",
   "profile.displayName": "Nume",
