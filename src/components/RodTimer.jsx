@@ -11,7 +11,7 @@ import * as sessionStore from "@/lib/sessionStore";
 import { logRodCast } from "@/lib/rodCastRepository";
 import { playBeeps, stopBeeps } from "@/lib/beep";
 import TackleSelect from "@/components/TackleSelect";
-import { ROD_COLORS } from "@/lib/rodColors";
+import { ROD_COLORS, SPOT_COLOR_ORDER, spotColorIndex } from "@/lib/rodColors";
 
 const BEEP_DURATIONS = [0.4, 0.8, 1.2, 1.6];
 
@@ -148,8 +148,11 @@ export default function RodTimer({ rodNumber, name, config, onConfigChange, onLa
     }
   };
 
-  const colorIdx = config.rodColor ?? (rodNumber - 1) % ROD_COLORS.length;
-  const { bar, text: timerColor } = ROD_COLORS[colorIdx];
+  // v4.023 — the same colours and order as the spots of the competition (green, orange,
+  // red, blue, ...; calm, not bright). The angler's own pick still wins.
+  const colorIdx = spotColorIndex({ id: rodNumber, config });
+  const { hex: barHex } = ROD_COLORS[colorIdx];
+  const barStyle = { backgroundColor: barHex };
 
   const rods = (tackle || []).filter((it) => it.category === "rod");
   const mixedNames = (mixedGroundbaits || []).map((g) => g.name);
@@ -165,7 +168,7 @@ export default function RodTimer({ rodNumber, name, config, onConfigChange, onLa
       className={`rounded-2xl bg-white border border-slate-100 shadow-sm overflow-hidden ${reminderTriggered ? "ring-4 ring-amber-400 animate-pulse cursor-pointer" : ""}`}
       onClick={reminderTriggered ? handleDismissBeep : undefined}
     >
-      <div className={`${bar} px-4 py-2 flex flex-wrap items-center justify-between gap-y-1`}>
+      <div style={barStyle} className="px-4 py-2 flex flex-wrap items-center justify-between gap-y-1">
         <span className="font-bold text-white flex items-center gap-1.5">
           <Fish className="w-4 h-4" /> {name || `${t("rod.rod")} ${rodNumber}`}
           {/* v3.145 — fish count and approximate total weight logged for
@@ -195,10 +198,10 @@ export default function RodTimer({ rodNumber, name, config, onConfigChange, onLa
               <ChevronDown className="w-3 h-3" />
             </SelectTrigger>
             <SelectContent>
-              {ROD_COLORS.map((c, i) => (
+              {SPOT_COLOR_ORDER.map((i) => [ROD_COLORS[i], i]).map(([c, i]) => (
                 <SelectItem key={i} value={String(i)}>
                   <div className="flex items-center gap-2">
-                    <div className={`w-3.5 h-3.5 rounded-full ${c.bar}`} />
+                    <div className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: c.hex }} />
                     <span>{t(c.nameKey)}</span>
                   </div>
                 </SelectItem>
@@ -315,7 +318,8 @@ export default function RodTimer({ rodNumber, name, config, onConfigChange, onLa
             <Button
               key="start"
               onClick={handleStart}
-              className={`flex-1 ${bar} text-white hover:opacity-90 h-11`}
+              style={barStyle}
+              className="flex-1 text-white hover:opacity-90 h-11"
             >
               <Play className="w-4 h-4 mr-1" /> {t("rod.startTimer")}
             </Button>
@@ -325,12 +329,13 @@ export default function RodTimer({ rodNumber, name, config, onConfigChange, onLa
                   the rod card itself was set to; the user's own explicit
                   ask was for this button (and the already-matching Старт
                   button above) to always match the rod's own banner color
-                  (${bar}, from ROD_COLORS — the same value driving the
+                  (barStyle, from ROD_COLORS — the same value driving the
                   card header at the top of this component and the Старт
                   button's own className) instead of a hardcoded color. */}
               <Button
                 onClick={handleLand}
-                className={`flex-1 ${bar} text-white hover:opacity-90 h-11`}
+                style={barStyle}
+                className="flex-1 text-white hover:opacity-90 h-11"
               >
                 <Square className="w-4 h-4 mr-1" /> {t("rod.landFish")}
               </Button>
