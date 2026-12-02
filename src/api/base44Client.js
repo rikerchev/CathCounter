@@ -13,6 +13,9 @@
 // v3.117 — only used by auth.loginWithProvider below, to forward a pending
 // referral/merchant code into the Google OAuth redirect.
 import { getPendingReferralCode, getPendingMerchantCode } from "@/lib/referral";
+// v4.035 — demo mode: every request is answered from memory, see src/lib/demo/.
+import { isDemoMode } from "@/lib/demo/demoMode";
+import { demoFetch } from "@/lib/demo/demoServer";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 const TOKEN_KEY = "token";
@@ -87,6 +90,8 @@ async function apiFetch(path, opts = {}) {
 }
 
 async function apiFetchOnce(path, { method = "GET", body, headers, raw, timeoutMs } = {}) {
+  // v4.035 — demo mode never touches the network for the account's own data.
+  if (isDemoMode()) return demoFetch(path, { method, body, raw }, API_BASE);
   const token = getToken();
   const finalHeaders = { ...headers };
   let finalBody = body;

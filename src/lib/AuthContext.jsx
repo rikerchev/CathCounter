@@ -2,6 +2,7 @@ import React, { createContext, useState, useContext, useEffect, useCallback, use
 import { base44 } from '@/api/base44Client';
 import { getPendingReferralCode, clearPendingReferralCode, getPendingMerchantCode, clearPendingMerchantCode } from '@/lib/referral';
 import { clearAllLocalData } from '@/lib/localDb';
+import { isDemoMode, exitDemoMode } from '@/lib/demo/demoMode';
 
 // v3.27 — the local-first IndexedDB store (src/lib/localDb.js) is keyed by
 // browser, not by account, so on a shared device where more than one
@@ -277,6 +278,8 @@ export const AuthProvider = ({ children }) => {
   }, [checkUserAuth]);
 
   const logout = (shouldRedirect = true) => {
+    // v4.035 — leaving the demo: nothing to sign out of, just drop the demo flag.
+    if (isDemoMode()) { exitDemoMode(); return; }
     cancelRetry();
     setUser(null);
     setIsAuthenticated(false);

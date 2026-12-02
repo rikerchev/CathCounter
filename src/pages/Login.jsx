@@ -10,7 +10,8 @@ import GoogleIcon from "@/components/GoogleIcon";
 import { safeReturnTo } from "@/lib/authReturnTo";
 import { useLanguage } from "@/lib/i18n";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
-import { WifiOff } from "lucide-react";
+import { WifiOff, FlaskConical } from "lucide-react";
+import { isDemoLogin, startDemoMode } from "@/lib/demo/demoMode";
 
 const PUBLIC_LANGS = ["bg", "cs", "de", "en", "es", "fr", "hu", "it", "mk", "nl", "pl", "ro", "ru", "sk", "sr", "tr", "uk"];
 
@@ -45,6 +46,11 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    // v4.035 — demo / demo opens the demo mode (no account, nothing saved).
+    if (isDemoLogin(email, password)) {
+      startDemoMode(returnTo);
+      return;
+    }
     setLoading(true);
     try {
       await base44.auth.loginViaEmailPassword(email, password);
@@ -122,7 +128,7 @@ export default function Login() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="email">{t("login.email")}</Label>
           <div className="relative">
@@ -172,6 +178,16 @@ export default function Login() {
           )}
         </Button>
       </form>
+
+      <Button
+        type="button"
+        variant="ghost"
+        className="w-full h-10 mt-3 text-sm text-muted-foreground"
+        onClick={() => startDemoMode(returnTo)}
+      >
+        <FlaskConical className="w-4 h-4 mr-2" />
+        {lang === "bg" ? "Демо (без регистрация, нищо не се записва)" : "Demo (no sign-up, nothing is saved)"}
+      </Button>
     </AuthLayout>
   );
 }

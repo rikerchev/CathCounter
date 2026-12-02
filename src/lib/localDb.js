@@ -1,4 +1,8 @@
 // IndexedDB wrapper for local-first catch storage
+// v4.035 — in demo mode an in-memory database is used instead (nothing is saved).
+import { isDemoMode } from "@/lib/demo/demoMode";
+import { createMemoryDb } from "@/lib/demo/memoryIdb";
+import { getDemoSeed } from "@/lib/demo/demoData";
 const DB_NAME = "catchcount_db";
 const DB_VERSION = 3;
 const CATCHES_STORE = "catches";
@@ -12,6 +16,11 @@ let dbPromise = null;
 
 function openDB() {
   if (dbPromise) return dbPromise;
+  if (isDemoMode()) {
+    const seed = getDemoSeed();
+    dbPromise = Promise.resolve(createMemoryDb({ catches: seed.catches, bait: seed.baits, rod_casts: seed.casts }));
+    return dbPromise;
+  }
   dbPromise = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = (event) => {

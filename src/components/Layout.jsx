@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { LanguageSelector, useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
+import DemoBar from "@/components/DemoBar";
 import { useTheme } from "@/hooks/useTheme";
 import AdBanner from "@/components/AdBanner";
 import BottomAdBanner from "@/components/BottomAdBanner";
@@ -445,6 +446,7 @@ export default function Layout() {
           appearing only in the content area to its right, exactly like
           <main> below (which already has this same `lg:ml-60`). */}
       <div ref={topStackRef} className="sticky top-0 z-30 lg:ml-60">
+        <DemoBar />
         <header
           className="lg:hidden bg-white/80 backdrop-blur-md border-b border-slate-100 dark:bg-card/80 dark:border-border flex items-center justify-between px-4 pb-2"
           style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.5rem)" }}
