@@ -1,5 +1,6 @@
-import { Search, Image as ImageIcon } from "lucide-react";
+import { Search, Image as ImageIcon, Globe } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
+import { COUNTRY_GROUPS } from "@/lib/countries";
 
 // v4.026 — shared search + list for every merchant menu (Търговски обекти,
 // Водоеми, and the two management menus under "Одобрени търговци"): a search
@@ -75,5 +76,32 @@ export function MerchantRow({ name, logoUrl, subtitle, badges, onClick }) {
       </div>
       {badges}
     </button>
+  );
+}
+
+// v4.030 — the "Държава" filter, same look as in the public Водоеми / Търговски
+// обекти lists; used by the three "Търговци" pages. "" = all countries.
+export function CountryFilterSelect({ value, onChange }) {
+  const { t } = useLanguage();
+  return (
+    <div className="space-y-1.5">
+      <label className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-muted-foreground">
+        <Globe className="w-3.5 h-3.5" /> {t("wbd.country")}
+      </label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:text-sm dark:bg-card dark:text-foreground"
+      >
+        <option value="">{t("common.allCountries")}</option>
+        {COUNTRY_GROUPS.map((group) => (
+          <optgroup key={group.language} label={group.label}>
+            {group.countries.map((c) => (
+              <option key={c.code} value={c.code}>{c.name}</option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </div>
   );
 }

@@ -26,7 +26,7 @@ import { downloadStandingsImage, downloadParticipantsImage, downloadDrawResultsI
 import WaterBodyEditDialog from "@/components/WaterBodyEditDialog";
 import MerchantBanner from "@/components/MerchantBanner";
 import PendingMerchantApprovals from "@/components/PendingMerchantApprovals";
-import { MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
+import { CountryFilterSelect, MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
 import { useBannerPreview } from "@/lib/bannerPreview";
 import MerchantRegistrationsDialog from "@/components/MerchantRegistrationsDialog";
 import { Button } from "@/components/ui/button";
@@ -531,6 +531,7 @@ export default function WaterBodyManagement() {
   const isAdmin = hasRole(user, "admin");
   const [searchParams] = useSearchParams();
   const [wbSearch, setWbSearch] = useState("");
+  const [countryFilter, setCountryFilter] = useState("");
   const [selectedWbId, setSelectedWbId] = useState(searchParams.get("open") || "");
   // v4.027 — the selected merchant's banner replaces the normal top banner
   // (hook kept above every early return).
@@ -1789,7 +1790,9 @@ export default function WaterBodyManagement() {
   // v4.027 — every merchant is listed (approved, pending, rejected), the ones
   // waiting for approval first.
   const selectedWb = waterBodies.find((w) => w.id === selectedWbId) || null;
-  const filteredWb = sortPendingFirst(waterBodies.filter((w) => matchesSearch(w, wbSearch, ["location"])));
+  const filteredWb = sortPendingFirst(
+    waterBodies.filter((w) => (!countryFilter || w.country === countryFilter) && matchesSearch(w, wbSearch, ["location"]))
+  );
 
   const wbMap = {};
   waterBodies.forEach((w) => { wbMap[w.id] = w; });
@@ -1884,6 +1887,7 @@ export default function WaterBodyManagement() {
       ) : !selectedWb ? (
         <div className="space-y-3">
           <MerchantSearchInput value={wbSearch} onChange={setWbSearch} />
+          <CountryFilterSelect value={countryFilter} onChange={setCountryFilter} />
           {filteredWb.length === 0 ? (
             <p className="text-sm text-slate-400 text-center py-6">{t("mbe.noResults")}</p>
           ) : (

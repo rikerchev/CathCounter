@@ -22,7 +22,7 @@ export const en = {
     "nav.adminTraffic": "Site Traffic",
     "nav.adminSetup": "Integrations Setup",
     "nav.adminTraders": "Traders",
-    "nav.approvedTraders": "Approved Traders",
+    "nav.approvedTraders": "Traders",
     "nav.roleRequests": "Role Requests",
     "nav.dataExport": "Export / Import",
     "nav.ads": "Ads",
@@ -1441,8 +1441,8 @@ export const en = {
 
     // v2.69 — "Traders" (Water bodies + Commercial venues) brochure QR codes
     "nav.traders": "Traders",
-    "nav.traderWaterBodies": "Water Bodies",
-    "nav.traderVenues": "Commercial Venues",
+    "nav.traderWaterBodies": "Admin: Water Bodies",
+    "nav.traderVenues": "Admin: Commercial Venues",
     "tv.newVenue": "New venue",
     "tv.subtitle": "Download an individual QR brochure for each venue. A registration through it can earn it free banner-advertising time (optional, see below).",
     "tv.noVenues": "You haven't added any venues yet",

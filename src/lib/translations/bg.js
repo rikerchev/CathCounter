@@ -22,7 +22,7 @@ export const bg = {
     "nav.adminTraffic": "Посещаемост на сайта",
     "nav.adminSetup": "Настройка на интеграциите",
     "nav.adminTraders": "Търговци",
-    "nav.approvedTraders": "Одобрени търговци",
+    "nav.approvedTraders": "Търговци",
     "nav.roleRequests": "Заявки за роли",
     "nav.dataExport": "Експорт / Импорт",
     "nav.ads": "Реклами",
@@ -1437,8 +1437,8 @@ export const bg = {
 
     // v2.69 — "Търговци" (Водоеми + Търговски обекти) брошури с QR код
     "nav.traders": "Търговци",
-    "nav.traderWaterBodies": "Водоеми",
-    "nav.traderVenues": "Търговски обекти",
+    "nav.traderWaterBodies": "Админ. Водоеми",
+    "nav.traderVenues": "Админ. Търговски обекти",
     "tv.newVenue": "Нов търговски обект",
     "tv.subtitle": "Изтеглете индивидуална брошура с QR код за всеки обект. Регистрация през него може да му донесе безплатно рекламно време (по избор, вижте по-долу).",
     "tv.noVenues": "Все още нямате добавени търговски обекти",

@@ -24,7 +24,7 @@ import MerchantBannerEditor from "@/components/MerchantBannerEditor";
 import DialogSaveBar from "@/components/DialogSaveBar";
 import MerchantBanner from "@/components/MerchantBanner";
 import PendingMerchantApprovals from "@/components/PendingMerchantApprovals";
-import { MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
+import { CountryFilterSelect, MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
 import { useBannerPreview } from "@/lib/bannerPreview";
 import { reassignMerchantOwner } from "@/lib/merchantAdmin";
 import { syncMerchantIntoAds } from "@/lib/merchantBanner";
@@ -94,6 +94,7 @@ export default function TraderVenues() {
   const [searchParams] = useSearchParams();
   const [venues, setVenues] = useState([]);
   const [search, setSearch] = useState("");
+  const [countryFilter, setCountryFilter] = useState("");
   const [selectedId, setSelectedId] = useState(searchParams.get("open") || "");
   const [reassignEmail, setReassignEmail] = useState("");
   const [reassigning, setReassigning] = useState(false);
@@ -300,7 +301,9 @@ export default function TraderVenues() {
 
   const selectedVenue = venues.find((v) => v.id === selectedId) || null;
   // v4.027 — every merchant is listed, those waiting for approval first.
-  const filteredVenues = sortPendingFirst(venues.filter((v) => matchesSearch(v, search, ["address"])));
+  const filteredVenues = sortPendingFirst(
+    venues.filter((v) => (!countryFilter || v.country === countryFilter) && matchesSearch(v, search, ["address"]))
+  );
   // v4.027 — the selected merchant's banner replaces the normal top banner.
   useBannerPreview("venue", selectedVenue);
 
@@ -444,6 +447,7 @@ export default function TraderVenues() {
       ) : (
         <div className="space-y-3">
           <MerchantSearchInput value={search} onChange={setSearch} />
+          <CountryFilterSelect value={countryFilter} onChange={setCountryFilter} />
           {filteredVenues.length === 0 ? (
             <p className="text-sm text-slate-400 text-center py-6">{t("mbe.noResults")}</p>
           ) : (

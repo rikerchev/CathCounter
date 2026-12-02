@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { base44 } from "@/api/base44Client";
 import { hasRole } from "@/lib/roles";
 import PendingMerchantApprovals from "@/components/PendingMerchantApprovals";
-import { MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
+import { CountryFilterSelect, MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
 
 // v4.029 — the page behind the "Одобрени търговци" menu itself: EVERY merchant
 // (water bodies and commercial venues together), the ones waiting for approval
@@ -26,6 +26,7 @@ export default function ApprovedMerchants() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [countryFilter, setCountryFilter] = useState("");
   const [busyKey, setBusyKey] = useState("");
 
   const load = useCallback(async () => {
@@ -93,7 +94,9 @@ export default function ApprovedMerchants() {
     );
   }
 
-  const shown = sortPendingFirst(items.filter((x) => matchesSearch(x, search, ["location", "address"])));
+  const shown = sortPendingFirst(
+    items.filter((x) => (!countryFilter || x.country === countryFilter) && matchesSearch(x, search, ["location", "address"]))
+  );
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-4">
@@ -114,6 +117,7 @@ export default function ApprovedMerchants() {
       ) : (
         <div className="space-y-3">
           <MerchantSearchInput value={search} onChange={setSearch} />
+          <CountryFilterSelect value={countryFilter} onChange={setCountryFilter} />
           {rejected.length > 0 && (
             <Button
               size="sm"
@@ -143,7 +147,7 @@ export default function ApprovedMerchants() {
                         <span className="flex items-center gap-1.5 shrink-0">
                           <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-accent dark:text-muted-foreground">
                             {x._type === "water_body" ? <Waves className="w-3 h-3" /> : <Store className="w-3 h-3" />}
-                            {x._type === "water_body" ? t("nav.traderWaterBodies") : t("nav.traderVenues")}
+                            {x._type === "water_body" ? t("mr.typeWaterBody") : t("mr.typeVenue")}
                           </span>
                           <MerchantStatusBadge status={x.status} isActive={x._type === "venue" ? x.is_active : true} />
                         </span>
