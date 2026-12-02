@@ -8,6 +8,10 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from '@/App.jsx'
 import '@/index.css'
+import { installPhotoRetry } from '@/lib/photoRetry.js'
+
+// v4.024 — pictures of catches are asked for again when a request fails
+installPhotoRetry()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <App />

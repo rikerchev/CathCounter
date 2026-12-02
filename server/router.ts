@@ -232,9 +232,11 @@ const RETRY_SECOND_MS = 5000;
 
 // v4.002 — GET /api/auth/me is a cheap idempotent read too (the app asks for it at
 // every start and a 504 there looked like a broken session): same retry.
+// v4.024 — and GET /api/catch-photos/:id (a catch photo): a 504 there left a broken
+// picture and an error in the console; the photo is read again on a fresh connection.
 function canRetryRead(req: Request): boolean {
   if (!isReadRequest(req)) return false;
-  return /^\/api\/(settings|entities)\/|^\/api\/auth\/me\/?$/.test(new URL(req.url, "http://x").pathname);
+  return /^\/api\/(settings|entities)\/|^\/api\/auth\/me\/?$|^\/api\/catch-photos\/[^/]+\/?$/.test(new URL(req.url, "http://x").pathname);
 }
 
 // resolves to the response, or to null when it took longer than `ms`
