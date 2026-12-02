@@ -164,6 +164,7 @@ async function handleEntities(apiBase, parts, method, body, qs) {
       const patch = clone(body || {});
       delete patch.id;
       delete patch._synced;
+      if (name === "User" && row.id === user.id) { delete patch.role; delete patch.roles; } // the demo stays a plain user
       Object.assign(row, patch, { updated_date: new Date().toISOString() });
       if (name === "User" && row.id === user.id) user = row;
       return clone(row);
@@ -191,7 +192,8 @@ export async function demoFetch(path, { method = "GET", body, raw } = {}, apiBas
       if (method === "PUT") {
         const patch = clone(body || {});
         delete patch.id;
-        delete patch.role; // the role is switched from the demo bar only
+        delete patch.role; // the demo account is always a plain user
+        delete patch.roles;
         Object.assign(user, patch, { updated_date: new Date().toISOString() });
       }
       return clone(user);

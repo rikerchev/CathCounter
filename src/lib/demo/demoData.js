@@ -3,7 +3,6 @@
 // weather are made up, the tackle lists are the owner's real inventory. Built once per page load and shared by the in-memory "server"
 // (demoServer.js) and the in-memory local database (memoryIdb.js).
 // The tackle lists (groundbait, bait, hooks, feeders) are the owner's real inventory.
-import { getDemoRole } from "./demoMode";
 
 export const DEMO_USER_ID = "demo-user";
 export const DEMO_EMAIL = "demo@catchcount.app";
@@ -256,7 +255,7 @@ export function getDemoSeed() {
   if (cache) return cache;
   const catches = buildCatches();
   const now = new Date().toISOString();
-  const role = getDemoRole();
+  const role = "user"; // the demo is only ever a plain angler
   const user = {
     id: DEMO_USER_ID,
     email: DEMO_EMAIL,
