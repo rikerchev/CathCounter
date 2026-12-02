@@ -13,10 +13,17 @@ function installMemoryLocalStorage() {
   } catch {
     return; // storage blocked: the app already copes with that
   }
-  const mem = new Map([
-    ["token", "demo-token"],
-    ["appLang", "bg"],
-  ]);
+  const mem = new Map([["token", "demo-token"]]);
+  // v4.039 — the demo opens in the language the person already picked (or the
+  // one detected from the country) on the sign-in screen, not always Bulgarian.
+  for (const k of ["appLang", "appLangExplicit"]) {
+    try {
+      const v = real.getItem(k);
+      if (v) mem.set(k, v);
+    } catch {
+      // ignore
+    }
+  }
   const P = Storage.prototype;
   const orig = {
     getItem: P.getItem, setItem: P.setItem, removeItem: P.removeItem, clear: P.clear, key: P.key,

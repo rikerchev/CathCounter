@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
+import { useLanguage } from "@/lib/i18n";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,9 +11,11 @@ import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 
 // v3.60 — see the matching comment in Register.jsx: this page isn't on the
 // translation system, so this stays hardcoded Bulgarian too.
-const NETWORK_ERROR_MESSAGE = "Няма връзка с интернет. Проверете връзката си и опитайте отново.";
+// v4.039 — now translated ("auth.*" keys).
 
 export default function ForgotPassword() {
+  const { t } = useLanguage();
+  const NETWORK_ERROR_MESSAGE = t("common.networkError");
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -52,17 +55,17 @@ export default function ForgotPassword() {
   return (
     <AuthLayout
       icon={Mail}
-      title="Възстановяване на парола"
-      subtitle="Ще ви изпратим линк за възстановяване"
+      title={t("auth.fpTitle")}
+      subtitle={t("auth.fpSubtitle")}
       footer={
         <Link to="/login" className="text-primary font-medium hover:underline">
-          <ArrowLeft className="w-3 h-3 inline mr-1" />Обратно към входа
+          <ArrowLeft className="w-3 h-3 inline mr-1" />{t("auth.fpBack")}
         </Link>
       }
     >
       {sent ? (
         <p className="text-sm text-foreground text-center">
-          Ако съществува профил с този имейл, ще получите линк за възстановяване на паролата скоро.
+          {t("auth.fpSent")}
         </p>
       ) : (
         <>
@@ -85,7 +88,7 @@ export default function ForgotPassword() {
           )}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="email">Имейл адрес</Label>
+            <Label htmlFor="email">{t("auth.fpEmail")}</Label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
               <Input
@@ -105,10 +108,10 @@ export default function ForgotPassword() {
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Изпращане...
+                {t("auth.fpSending")}
                 </>
                 ) : (
-                "Изпрати линк"
+                t("auth.fpSend")
                 )}
           </Button>
         </form>

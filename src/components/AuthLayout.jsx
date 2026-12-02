@@ -1,5 +1,5 @@
 import React from "react";
-import { useLanguage } from "@/lib/i18n";
+import { useLanguage, LanguageSelector } from "@/lib/i18n";
 
 // v3.34 — the "Общи условия" link below used to be hardcoded in Bulgarian;
 // now reuses the existing "nav.terms" key (already translated — the
@@ -18,8 +18,14 @@ import { useLanguage } from "@/lib/i18n";
 export default function AuthLayout({ icon: Icon, useLogo, appName, title, subtitle, footer, children }) {
   const { t } = useLanguage();
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
-      <div className="w-full max-w-md">
+    <div className="relative min-h-screen flex items-center justify-center bg-background px-4">
+      {/* v4.039 — language picker on every sign-in / sign-up / recovery
+          screen, so nobody is stuck in a language they can't read (VPN,
+          travel, a country that isn't mapped to a language). */}
+      <div className="absolute top-3 right-3 z-10">
+        <LanguageSelector className="!min-h-[36px] !py-1.5" />
+      </div>
+      <div className="w-full max-w-md py-14">
         <div className="text-center mb-10">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 mb-4 overflow-hidden">
             {useLogo ? (

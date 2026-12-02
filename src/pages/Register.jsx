@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
+import { useLanguage } from "@/lib/i18n";
+import { translateAuthError } from "@/lib/authErrors";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,9 +25,12 @@ import { getPendingReferralCode, getPendingMerchantCode } from "@/lib/referral";
 // the network-error message below matches that existing style rather than
 // introducing a lone translated string. See base44Client.js's apiFetch()
 // for where isNetworkError actually gets set.
-const NETWORK_ERROR_MESSAGE = "Няма връзка с интернет. Проверете връзката си и опитайте отново.";
+// v4.039 — every string on this page now goes through t() ("auth.*" keys, all
+// 17 languages — see translations/authTranslations.js).
 
 export default function Register() {
+  const { t } = useLanguage();
+  const NETWORK_ERROR_MESSAGE = t("common.networkError");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -47,15 +52,15 @@ export default function Register() {
     e.preventDefault();
     setError("");
     if (password !== confirmPassword) {
-      setError("Паролите не съвпадат");
+      setError(t("auth.errMismatch"));
       return;
     }
     if (!acceptedTerms) {
-      setError("Трябва да приемете общите условия, за да продължите");
+      setError(t("auth.errTerms"));
       return;
     }
     if (!fullName.trim() || !phone.trim()) {
-      setError("Моля, въведете име и телефон");
+      setError(t("auth.errFields"));
       return;
     }
     setLoading(true);
@@ -77,7 +82,7 @@ export default function Register() {
       }
       setShowOtp(true);
     } catch (err) {
-      setError(err.isNetworkError ? NETWORK_ERROR_MESSAGE : (err.message || "Регистрацията е неуспешна"));
+      setError(err.isNetworkError ? NETWORK_ERROR_MESSAGE : (translateAuthError(err.message, t) || t("auth.errRegFailed")));
     } finally {
       setLoading(false);
     }
@@ -93,7 +98,7 @@ export default function Register() {
       }
       window.location.href = safeReturnTo();
     } catch (err) {
-      setError(err.isNetworkError ? NETWORK_ERROR_MESSAGE : (err.message || "Невалиден код за потвърждение"));
+      setError(err.isNetworkError ? NETWORK_ERROR_MESSAGE : (translateAuthError(err.message, t) || t("auth.errCode")));
     } finally {
       setLoading(false);
     }
@@ -104,11 +109,11 @@ export default function Register() {
     try {
       await base44.auth.resendOtp(email);
       toast({
-        title: "Кодът е изпратен",
-        description: "Проверете имейла си за новия код.",
+        title: t("auth.codeSent"),
+        description: t("auth.codeSentDesc"),
       });
     } catch (err) {
-      setError(err.isNetworkError ? NETWORK_ERROR_MESSAGE : (err.message || "Неуспешно изпращане на код"));
+      setError(err.isNetworkError ? NETWORK_ERROR_MESSAGE : (translateAuthError(err.message, t) || t("auth.resendFailed")));
     }
   };
 
@@ -120,8 +125,8 @@ export default function Register() {
     return (
       <AuthLayout
         icon={Mail}
-        title="Потвърдете имейла си"
-        subtitle={`Изпратихме код до ${email}`}
+        title={t("auth.verifyTitle")}
+        subtitle={`${t("auth.codeSentTo")} ${email}`}
       >
         {!isOnline && (
           <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm flex items-center gap-2">
@@ -160,16 +165,16 @@ export default function Register() {
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              Потвърждение...
+              {t("auth.verifying")}
             </>
           ) : (
-            "Потвърди"
+            t("auth.verify")
           )}
         </Button>
         <p className="text-center text-sm text-muted-foreground mt-4">
-          Не получихте кода?{" "}
+          {t("auth.noCode")}{" "}
           <button onClick={handleResend} className="text-primary font-medium hover:underline">
-            Изпрати отново
+            {t("auth.resend")}
           </button>
         </p>
       </AuthLayout>
@@ -181,16 +186,16 @@ export default function Register() {
       icon={Fish}
       useLogo
       appName="CatchCount"
-      title="Създайте профил"
-      subtitle="Регистрирайте се, за да започнете"
+      title={t("auth.regTitle")}
+      subtitle={t("auth.regSubtitle")}
       footer={
         <>
-          Вече имате профил?{" "}
+          {t("auth.haveAccount")}{" "}
           <Link
             to={"/login" + (safeReturnTo() !== "/" ? "?returnTo=" + encodeURIComponent(safeReturnTo()) : "")}
             className="text-primary font-medium hover:underline"
           >
-            Вход
+            {t("auth.logIn")}
           </Link>
         </>
       }
@@ -201,7 +206,7 @@ export default function Register() {
         onClick={handleGoogle}
       >
         <GoogleIcon className="w-5 h-5 mr-2" />
-        Продължи с Google
+        {t("login.continueWithGoogle")}
       </Button>
 
       <div className="relative mb-6">
@@ -209,7 +214,7 @@ export default function Register() {
           <div className="w-full border-t border-border" />
         </div>
         <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-card px-3 text-muted-foreground">или</span>
+          <span className="bg-card px-3 text-muted-foreground">{t("login.or")}</span>
         </div>
       </div>
 
@@ -228,7 +233,7 @@ export default function Register() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="email">Имейл</Label>
+          <Label htmlFor="email">{t("login.email")}</Label>
           <div className="relative">
             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
             <Input
@@ -245,7 +250,7 @@ export default function Register() {
           </div>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="password">Парола</Label>
+          <Label htmlFor="password">{t("login.password")}</Label>
           <div className="relative">
             <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
             <Input
@@ -261,7 +266,7 @@ export default function Register() {
           </div>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="confirm">Потвърдете паролата</Label>
+          <Label htmlFor="confirm">{t("auth.confirmPassword")}</Label>
           <div className="relative">
             <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
             <Input
@@ -284,11 +289,11 @@ export default function Register() {
             className="mt-0.5 w-4 h-4 accent-cyan-600 flex-shrink-0"
           />
           <span className="text-sm text-muted-foreground">
-            Съгласен/на съм с{" "}
+            {t("auth.termsPre")}{" "}
             <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-              общите условия
+              {t("auth.termsLink")}
             </a>{" "}
-            и обработката на личните ми данни
+            {t("auth.termsPost")}
           </span>
         </label>
         {/* v3.03 — shown right after accepting the terms, per the site
@@ -298,11 +303,11 @@ export default function Register() {
         {acceptedTerms && (
           <>
             <div className="space-y-2">
-              <Label htmlFor="fullName">Име</Label>
+              <Label htmlFor="fullName">{t("auth.name")}</Label>
               <Input
                 id="fullName"
                 autoComplete="name"
-                placeholder="Име и фамилия"
+                placeholder={t("auth.namePh")}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 className="h-12"
@@ -310,12 +315,12 @@ export default function Register() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="phone">Телефон</Label>
+              <Label htmlFor="phone">{t("auth.phone")}</Label>
               <Input
                 id="phone"
                 type="tel"
                 autoComplete="tel"
-                placeholder="08XX XXX XXX"
+                placeholder="+00 000 000 000"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 className="h-12"
@@ -332,10 +337,10 @@ export default function Register() {
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              Създаване на профил...
+              {t("auth.creating")}
             </>
           ) : (
-            "Създай профил"
+            t("auth.createAccount")
           )}
         </Button>
       </form>

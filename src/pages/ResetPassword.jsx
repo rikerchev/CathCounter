@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useLanguage } from "@/lib/i18n";
+import { translateAuthError } from "@/lib/authErrors";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,9 +12,11 @@ import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 
 // v3.60 — see the matching comment in Register.jsx: this page isn't on the
 // translation system, so this stays hardcoded Bulgarian too.
-const NETWORK_ERROR_MESSAGE = "Няма връзка с интернет. Проверете връзката си и опитайте отново.";
+// v4.039 — now translated ("auth.*" keys).
 
 export default function ResetPassword() {
+  const { t } = useLanguage();
+  const NETWORK_ERROR_MESSAGE = t("common.networkError");
   const [searchParams] = useSearchParams();
   const resetToken = searchParams.get("token");
 
@@ -27,7 +31,7 @@ export default function ResetPassword() {
     e.preventDefault();
     setError("");
     if (newPassword !== confirmPassword) {
-      setError("Паролите не съвпадат");
+      setError(t("auth.errMismatch"));
       return;
     }
     setLoading(true);
@@ -35,7 +39,7 @@ export default function ResetPassword() {
       await base44.auth.resetPassword({ resetToken, newPassword });
       window.location.href = "/login";
     } catch (err) {
-      setError(err.isNetworkError ? NETWORK_ERROR_MESSAGE : (err.message || "Неуспешно възстановяване на парола"));
+      setError(err.isNetworkError ? NETWORK_ERROR_MESSAGE : (translateAuthError(err.message, t) || t("auth.rpFailed")));
     } finally {
       setLoading(false);
     }
@@ -45,16 +49,16 @@ export default function ResetPassword() {
     return (
       <AuthLayout
         icon={AlertTriangle}
-        title="Невалиден линк"
-        subtitle="Този линк за възстановяване липсва или е невалиден"
+        title={t("auth.rpInvalid")}
+        subtitle={t("auth.rpInvalidSub")}
         footer={
           <Link to="/forgot-password" className="text-primary font-medium hover:underline">
-            Заявете нов линк
+            {t("auth.rpRequestNew")}
           </Link>
         }
       >
         <p className="text-sm text-foreground text-center">
-          Линкът, който използвахте, изглежда непълен. Моля, заявете нов имейл за възстановяване на парола.
+          {t("auth.rpInvalidBody")}
         </p>
       </AuthLayout>
     );
@@ -63,8 +67,8 @@ export default function ResetPassword() {
   return (
     <AuthLayout
       icon={Lock}
-      title="Нова парола"
-      subtitle="Въведете новата си парола по-долу"
+      title={t("auth.rpTitle")}
+      subtitle={t("auth.rpSubtitle")}
     >
       {!isOnline && (
         <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm flex items-center gap-2">
@@ -80,7 +84,7 @@ export default function ResetPassword() {
       )}
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="password">Нова парола</Label>
+          <Label htmlFor="password">{t("auth.rpNew")}</Label>
           <div className="relative">
             <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
             <Input
@@ -97,7 +101,7 @@ export default function ResetPassword() {
           </div>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="confirm">Потвърдете паролата</Label>
+          <Label htmlFor="confirm">{t("auth.confirmPassword")}</Label>
           <div className="relative">
             <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
             <Input
@@ -116,10 +120,10 @@ export default function ResetPassword() {
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              Възстановяване...
+              {t("auth.rpSubmitting")}
             </>
           ) : (
-            "Възстанови парола"
+            t("auth.rpSubmit")
           )}
         </Button>
       </form>

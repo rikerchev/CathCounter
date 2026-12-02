@@ -19,12 +19,19 @@ import { mk } from "./translations/mk";
 import { tr } from "./translations/tr";
 import { en } from "./translations/en";
 import { bg } from "./translations/bg";
+import { authTranslations } from "./translations/authTranslations";
 
-export const translations = {
+const baseTranslations = {
   en,
   bg,
   ro, hu, fr, de, it, ru, uk, pl, cs, nl, es, sr, sk, mk, tr,
 };
+
+// v4.039 — the sign-up / password-recovery / demo strings ("auth.*", see
+// translations/authTranslations.js) are merged into every language here.
+export const translations = Object.fromEntries(
+  Object.entries(baseTranslations).map(([code, dict]) => [code, { ...dict, ...(authTranslations[code] || {}) }])
+);
 
 const LanguageContext = createContext();
 

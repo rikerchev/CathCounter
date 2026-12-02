@@ -9,6 +9,7 @@ import AuthLayout from "@/components/AuthLayout";
 import GoogleIcon from "@/components/GoogleIcon";
 import { safeReturnTo } from "@/lib/authReturnTo";
 import { useLanguage } from "@/lib/i18n";
+import { translateAuthError } from "@/lib/authErrors";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { WifiOff, FlaskConical } from "lucide-react";
 import { isDemoLogin, startDemoMode } from "@/lib/demo/demoMode";
@@ -62,7 +63,7 @@ export default function Login() {
       // translated "check your connection" message instead of the raw,
       // untranslated browser error (e.g. "Failed to fetch") that used to
       // land here as err.message.
-      setError(err.isNetworkError ? t("common.networkError") : (err.message || t("login.invalidCredentials")));
+      setError(err.isNetworkError ? t("common.networkError") : (translateAuthError(err.message, t) || t("login.invalidCredentials")));
     } finally {
       setLoading(false);
     }
@@ -186,7 +187,7 @@ export default function Login() {
         onClick={() => startDemoMode(returnTo)}
       >
         <FlaskConical className="w-4 h-4 mr-2" />
-        {lang === "bg" ? "Демо (без регистрация, нищо не се записва)" : "Demo (no sign-up, nothing is saved)"}
+        {t("auth.demoBtn")}
       </Button>
     </AuthLayout>
   );
