@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation, Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import {
@@ -77,10 +77,6 @@ const navItems = [
   // v3.164 — own statistics of the public marketing pages.
   { to: "/admin-traffic", labelKey: "nav.adminTraffic", icon: BarChart3, adminOnly: true },
   { to: "/admin-setup", labelKey: "nav.adminSetup", icon: Settings, adminOnly: true },
-  // v2.77 — replaces the old water-body-only approval screen: one merged
-  // pending queue for water bodies + commercial venues, plus bonus ad-time,
-  // brochure download and reassigning the owner (AdminTraders.jsx).
-  { to: "/admin-traders", labelKey: "nav.adminTraders", icon: Store, adminOnly: true },
   { to: "/admin-role-requests", labelKey: "nav.roleRequests", icon: UserCog, adminOnly: true },
   { to: "/admin-data-export", labelKey: "nav.dataExport", icon: Download, adminOnly: true },
   { to: "/admin-translations", labelKey: "nav.translations", icon: Languages, adminOnly: true },
@@ -171,7 +167,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
   });
 
   const visibleTraderItems = traderNavItems.filter((item) => {
-    if (item.waterOwnerOnly && !hasRole(user, "water_owner")) return false;
+    if (item.waterOwnerOnly && !hasRole(user, "water_owner") && !isAdmin) return false;
     if (!isMenuItemAllowed(item.to, allowedPaths, isAdmin)) return false;
     return true;
   });
@@ -183,7 +179,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
   const renderNavLink = (item) => {
     const { to, labelKey, label, icon: Icon, end, adminOnly, waterOwnerOnly, advertiserOnly } = item;
     if (adminOnly && !hasRole(user, "admin")) return null;
-    if (waterOwnerOnly && !hasRole(user, "water_owner")) return null;
+    if (waterOwnerOnly && !hasRole(user, "water_owner") && !hasRole(user, "admin")) return null;
     if (advertiserOnly && !hasAnyRole(user, ["advertiser", "admin"])) return false;
     return (
       <NavLink
@@ -318,6 +314,20 @@ export default function Layout() {
   // the fetch resolves, and stays on it if nothing's been saved yet or the
   // request fails — never blocks rendering the menu.
   const [menuOrder, setMenuOrder] = useState(DEFAULT_MENU_ORDER);
+  // v4.026 — height of the sticky top group (mobile header + top banners) as the
+  // CSS variable --top-stack-h, so a page's own fixed "Запази" bar can stick
+  // right below it (see PageSaveBar.jsx).
+  const topStackRef = useRef(null);
+  useEffect(() => {
+    const el = topStackRef.current;
+    if (!el) return undefined;
+    const apply = () => document.documentElement.style.setProperty("--top-stack-h", `${el.offsetHeight}px`);
+    apply();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   useRodTimerMonitor();
   useCompetitionAlerts();
   useLanguageSync();
@@ -401,7 +411,7 @@ export default function Layout() {
           straight over the sidebar's logo and first nav links instead of
           appearing only in the content area to its right, exactly like
           <main> below (which already has this same `lg:ml-60`). */}
-      <div className="sticky top-0 z-30 lg:ml-60">
+      <div ref={topStackRef} className="sticky top-0 z-30 lg:ml-60">
         <header
           className="lg:hidden bg-white/80 backdrop-blur-md border-b border-slate-100 dark:bg-card/80 dark:border-border flex items-center justify-between px-4 pb-2"
           style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.5rem)" }}

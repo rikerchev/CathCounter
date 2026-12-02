@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { hasRole } from "@/lib/roles";
 import { COUNTRY_GROUPS } from "@/lib/countries";
 import MerchantBanner from "@/components/MerchantBanner";
+import PageSaveBar from "@/components/PageSaveBar";
 import { merchantSnapshot, MERCHANT_ENTITY } from "@/lib/merchantBanner";
 import { rotationUiToSeconds, findSlotForPosition, setLastAdSyncAt } from "@/lib/adCache";
 
@@ -116,7 +117,7 @@ export default function CustomAdsManager() {
   }
 
   // Remaining QR-bonus time of the attached (non-forced) merchants.
-  const eligibilityKeys = (form.merchants || []).filter((m) => !m.forced).map((m) => `${m.type}:${m.id}`);
+  const eligibilityKeys = (form.merchants || []).filter((m) => !m.forced).map((m) => `${m.type}:${m.id}:${Math.max(1, Math.round(Number(m.bonus_days)) || 3)}`);
   const eligibilitySig = eligibilityKeys.join(",");
   useEffect(() => {
     if (!isAdmin || !formOpen || eligibilityKeys.length === 0) {
@@ -126,8 +127,8 @@ export default function CustomAdsManager() {
     let cancelled = false;
     base44.merchantReferrals
       .eligibilityRemaining(eligibilityKeys.map((k) => {
-        const [type, id] = k.split(":");
-        return { type, id };
+        const [type, id, bonus_days] = k.split(":");
+        return { type, id, bonus_days: Number(bonus_days) };
       }))
       .then((data) => { if (!cancelled) setEligibility(data || {}); })
       .catch(() => { if (!cancelled) setEligibility({}); });
@@ -214,7 +215,7 @@ export default function CustomAdsManager() {
       const live = poolByKey[`${m.type}:${m.id}`];
       const base = live ? merchantSnapshot(m.type, live) : m;
       const ui = secondsToUi(m.duration_seconds);
-      return { ...base, forced: m.forced === true, duration_value: ui.value, duration_unit: ui.unit };
+      return { ...base, forced: m.forced === true, duration_value: ui.value, duration_unit: ui.unit, bonus_days: String(Number(m.bonus_days) > 0 ? m.bonus_days : 3) };
     });
     const langs = (ad.languages || "all") === "all" ? [] : String(ad.languages).split(",").map((x) => x.trim()).filter(Boolean);
     const language = langs[0] || "all";
@@ -270,7 +271,7 @@ export default function CustomAdsManager() {
     if (!m) return;
     setForm((f) => ({
       ...f,
-      merchants: [...f.merchants, { ...merchantSnapshot(m._type, m), forced: false, duration_value: "10", duration_unit: "seconds" }],
+      merchants: [...f.merchants, { ...merchantSnapshot(m._type, m), forced: false, duration_value: "10", duration_unit: "seconds", bonus_days: "3" }],
     }));
     setAddKey("");
   }
@@ -322,6 +323,7 @@ export default function CustomAdsManager() {
           bg: base.bg || "",
           forced: m.forced === true,
           duration_seconds: rotationUiToSeconds(m.duration_value, m.duration_unit),
+          bonus_days: Math.max(1, Math.round(Number(m.bonus_days)) || 3),
         };
       });
       const payload = {
@@ -407,14 +409,21 @@ export default function CustomAdsManager() {
 
   return (
     <div className="max-w-2xl mx-auto px-3 py-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-bold text-slate-900 dark:text-white">Собствени реклами</h1>
-        {!formOpen && (
+      {formOpen ? (
+        <PageSaveBar
+          title={editing ? "Редакция на реклама" : "Ново заглавие"}
+          onSave={save}
+          saving={saving}
+          extra={<Button variant="outline" size="sm" onClick={resetForm} className="h-10">Отказ</Button>}
+        />
+      ) : (
+        <div className="flex items-center justify-between">
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white">Собствени реклами</h1>
           <Button size="sm" onClick={startNew}>
             <Plus className="w-4 h-4 mr-1" /> Ново заглавие
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
       {formOpen && (
         <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 space-y-3">
@@ -513,6 +522,19 @@ export default function CustomAdsManager() {
                       <Zap className="w-3.5 h-3.5" /> {m.forced ? "Принудително" : "Автоматично"}
                     </button>
                     {!m.forced && (
+                      <label className="flex items-center gap-1 text-xs text-slate-500" title="Колко дни банерът се показва след всяка нова регистрация през QR кода на търговеца">
+                        Бонус дни
+                        <Input
+                          type="number"
+                          min="1"
+                          max="365"
+                          value={m.bonus_days}
+                          onChange={(e) => patchMerchant(idx, { bonus_days: e.target.value })}
+                          className="h-8 w-16 text-xs"
+                        />
+                      </label>
+                    )}
+                    {!m.forced && (
                       <span className="text-xs text-slate-500">
                         {rem ? (rem.eligible ? `остава ${formatRemaining(rem.remainingHours)}` : "неактивен") : ""}
                       </span>
@@ -539,12 +561,6 @@ export default function CustomAdsManager() {
             </Select>
           </div>
 
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={resetForm}>Отказ</Button>
-            <Button size="sm" onClick={save} disabled={saving}>
-              {saving && <Loader2 className="w-4 h-4 mr-1 animate-spin" />} Запази
-            </Button>
-          </div>
         </div>
       )}
 

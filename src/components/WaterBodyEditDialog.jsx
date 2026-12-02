@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+  Dialog, DialogContent, DialogFooter,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -17,6 +17,7 @@ import { LOGO_BG_COLORS, LOGO_SCALES } from "@/lib/brochure";
 import { useAuth } from "@/lib/AuthContext";
 import { hasRole } from "@/lib/roles";
 import MerchantBannerEditor from "@/components/MerchantBannerEditor";
+import DialogSaveBar from "@/components/DialogSaveBar";
 import { syncMerchantIntoAds } from "@/lib/merchantBanner";
 
 // v3.55 — same logo-size options TraderVenues.jsx already offers for a
@@ -186,10 +187,8 @@ export default function WaterBodyEditDialog({ wb, open, onOpenChange, onSaved })
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{t("wbd.editTitle")}</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={save} className="space-y-3">
+        <DialogSaveBar title={t("wbd.editTitle")} formId="water-body-edit-form" saving={saving} saveLabel={t("wbd.save")} />
+        <form id="water-body-edit-form" onSubmit={save} className="space-y-3">
           <div className="space-y-1.5">
             <Label>{t("wbd.name")} *</Label>
             <Input value={form.name} onChange={(e) => set("name", e.target.value)} required className="min-h-[44px]" />
@@ -344,9 +343,6 @@ export default function WaterBodyEditDialog({ wb, open, onOpenChange, onSaved })
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="min-h-[44px]">{t("wbd.cancel")}</Button>
-            <Button type="submit" disabled={saving} className="bg-cyan-600 hover:bg-cyan-700 min-h-[44px]">
-              {saving ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null} {t("wbd.save")}
-            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

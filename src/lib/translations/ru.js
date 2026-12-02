@@ -340,6 +340,8 @@ export const ru = {
   "mbe.preview": "Предпросмотр баннера",
   "mbe.bg": "Фон баннера",
   "mbe.bgAuto": "Автоматически по логотипу",
+  "mbe.search": "Поиск по названию…",
+  "mbe.noResults": "Продавцы не найдены.",
   "profile.title": "Настройки Профиля",
   "profile.subtitle": "Управляйте аккаунтом и настройками",
   "profile.displayName": "Имя",

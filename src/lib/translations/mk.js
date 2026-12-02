@@ -340,6 +340,8 @@ export const mk = {
   "mbe.preview": "Преглед на банерот",
   "mbe.bg": "Позадина на банерот",
   "mbe.bgAuto": "Автоматски од логото",
+  "mbe.search": "Барај по име…",
+  "mbe.noResults": "Нема пронајдени трговци.",
   "profile.title": "Поставки на Профил",
   "profile.subtitle": "Управувајте со сметка и преференции",
   "profile.displayName": "Име",

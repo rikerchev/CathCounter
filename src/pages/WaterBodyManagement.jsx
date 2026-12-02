@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/i18n";
 import { hasRole, effectiveRoles, highestRole } from "@/lib/roles";
-import { Waves, PlusCircle, Users, Medal, Settings2, CalendarCheck, Pencil, Landmark, ArrowRightLeft, Download, Loader2, ClipboardList, FileDown, Phone, Mail, Shuffle, Trash2, X, RotateCcw, Copy, Trophy, Scale, GripVertical, Upload, Image as ImageIcon, Send, Clock, Calendar as CalendarIcon, List as ListIcon } from "lucide-react";
+import { Waves, PlusCircle, Users, Medal, Settings2, CalendarCheck, ArrowLeft, Pencil, Landmark, ArrowRightLeft, Download, Loader2, ClipboardList, FileDown, Phone, Mail, Shuffle, Trash2, X, RotateCcw, Copy, Trophy, Scale, GripVertical, Upload, Image as ImageIcon, Send, Clock, Calendar as CalendarIcon, List as ListIcon } from "lucide-react";
 import { maskEmail } from "@/lib/emailMask";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import { getMerchantBrochureLink } from "@/lib/referral";
@@ -23,6 +24,9 @@ import {
 } from "@/lib/competitionExcel";
 import { downloadStandingsImage, downloadParticipantsImage, downloadDrawResultsImage } from "@/lib/standingsImage";
 import WaterBodyEditDialog from "@/components/WaterBodyEditDialog";
+import MerchantBanner from "@/components/MerchantBanner";
+import PendingMerchantApprovals from "@/components/PendingMerchantApprovals";
+import { MerchantSearchInput, MerchantRow, matchesSearch } from "@/components/MerchantList";
 import MerchantRegistrationsDialog from "@/components/MerchantRegistrationsDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -524,6 +528,9 @@ export default function WaterBodyManagement() {
   // approval/rejection, bonus ad-time and reassigning the owner, but a plain
   // admin account is never blocked from this page anymore either.
   const isAdmin = hasRole(user, "admin");
+  const [searchParams] = useSearchParams();
+  const [wbSearch, setWbSearch] = useState("");
+  const [selectedWbId, setSelectedWbId] = useState(searchParams.get("open") || "");
   const load = useCallback(async () => {
     if (!user) return;
     try {
@@ -1776,6 +1783,8 @@ export default function WaterBodyManagement() {
 
   const approvedWb = waterBodies.filter((w) => w.status === "approved");
   const pendingWb = waterBodies.filter((w) => w.status === "pending");
+  const selectedWb = approvedWb.find((w) => w.id === selectedWbId) || null;
+  const filteredWb = approvedWb.filter((w) => matchesSearch(w, wbSearch, ["location"]));
 
   const wbMap = {};
   waterBodies.forEach((w) => { wbMap[w.id] = w; });
@@ -1849,7 +1858,9 @@ export default function WaterBodyManagement() {
         </div>
       )}
 
-      {pendingWb.length > 0 && (
+      {isAdmin && <PendingMerchantApprovals type="water_body" onChanged={load} />}
+
+      {!isAdmin && pendingWb.length > 0 && (
         <div className="rounded-2xl bg-amber-50 border border-amber-200 dark:bg-amber-900/20 dark:border-amber-800 p-4 space-y-2">
           <p className="text-sm font-semibold text-amber-800 dark:text-amber-400">{t("wb.pendingApproval")}</p>
           {pendingWb.map((w) => (
@@ -1865,11 +1876,42 @@ export default function WaterBodyManagement() {
           <Waves className="w-12 h-12 text-slate-200 mb-3" />
           <p className="text-slate-400 text-sm">{t("wb.noWaterBodies")}</p>
         </div>
+      ) : !selectedWb ? (
+        <div className="space-y-3">
+          <MerchantSearchInput value={wbSearch} onChange={setWbSearch} />
+          {filteredWb.length === 0 ? (
+            <p className="text-sm text-slate-400 text-center py-6">{t("mbe.noResults")}</p>
+          ) : (
+            filteredWb.map((w) => (
+              <MerchantRow
+                key={w.id}
+                name={w.name}
+                logoUrl={w.logo_url}
+                subtitle={w.location}
+                onClick={() => setSelectedWbId(w.id)}
+              />
+            ))
+          )}
+        </div>
       ) : (
-        approvedWb.map((wb) => {
+        [selectedWb].map((wb) => {
           const wbComps = competitions.filter((c) => c.water_body_id === wb.id);
           return (
             <div key={wb.id} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-4 shadow-sm space-y-3">
+              <button
+                type="button"
+                onClick={() => setSelectedWbId("")}
+                className="inline-flex items-center gap-1 text-sm text-cyan-600 hover:underline"
+              >
+                <ArrowLeft className="w-4 h-4" /> {t("common.back")}
+              </button>
+              <MerchantBanner
+                name={wb.name}
+                description={wb.ad_description}
+                logoUrl={wb.logo_url}
+                logoSize={wb.logo_size || "auto"}
+                bg={wb.banner_bg}
+              />
               {/* v2.86 — name/location on its own full-width row, action
                   buttons in a SEPARATE row right below it (not beside the
                   name). Previously this was one "justify-between" row with

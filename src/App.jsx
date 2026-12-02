@@ -42,7 +42,6 @@ import Competitions from './pages/Competitions';
 import WaterBodyManagement from './pages/WaterBodyManagement';
 import TraderVenues from './pages/TraderVenues';
 import CommercialVenues from './pages/CommercialVenues';
-import AdminTraders from './pages/AdminTraders';
 import AdminRoleRequests from './pages/AdminRoleRequests';
 import AdManagement from './pages/AdManagement';
 import AdminAdRequests from './pages/AdminAdRequests';
@@ -147,7 +146,7 @@ const AuthenticatedApp = () => {
           <Route path="/competitions" element={<Competitions />} />
           <Route path="/water-body-management" element={<WaterBodyManagement />} />
           <Route path="/trader-venues" element={<TraderVenues />} />
-          <Route path="/admin-traders" element={<AdminTraders />} />
+          <Route path="/admin-traders" element={<Navigate to="/water-body-management" replace />} />
           <Route path="/admin-role-requests" element={<AdminRoleRequests />} />
           <Route path="/admin-ad-slots" element={<AdManagement />} />
           <Route path="/admin-ad-requests" element={<AdminAdRequests />} />

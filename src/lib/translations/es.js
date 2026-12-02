@@ -340,6 +340,8 @@ export const es = {
   "mbe.preview": "Vista previa del banner",
   "mbe.bg": "Fondo del banner",
   "mbe.bgAuto": "Automático desde el logo",
+  "mbe.search": "Buscar por nombre…",
+  "mbe.noResults": "No se encontraron comerciantes.",
   "profile.title": "Ajustes de Perfil",
   "profile.subtitle": "Gestiona tu cuenta y preferencias",
   "profile.displayName": "Nombre",

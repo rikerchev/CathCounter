@@ -49,7 +49,7 @@ export const DEFAULT_MENU_ORDER = {
     "group:inventory",
     "/log-catch", "/catch-history", "/sessions", "/statistics", "/locations", "/personal-best",
     "/commercial-venues", "/water-bodies", "/competitions", "/sector-reservations",
-    "/admin-users", "/admin-setup", "/admin-traders", "/admin-role-requests", "/admin-data-export", "/admin-translations",
+    "/admin-users", "/admin-setup", "/admin-role-requests", "/admin-data-export", "/admin-translations",
     "group:traders",
     "group:ads",
     "/contact-us",

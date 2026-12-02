@@ -340,6 +340,8 @@ export const ro = {
   "mbe.preview": "Previzualizare banner",
   "mbe.bg": "Fundal banner",
   "mbe.bgAuto": "Automat din logo",
+  "mbe.search": "Caută după nume…",
+  "mbe.noResults": "Niciun comerciant găsit.",
   "profile.title": "Setări Profil",
   "profile.subtitle": "Gestionează contul și preferințele",
   "profile.displayName": "Nume",

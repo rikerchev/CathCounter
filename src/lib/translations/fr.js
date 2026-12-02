@@ -340,6 +340,8 @@ export const fr = {
   "mbe.preview": "Aperçu de la bannière",
   "mbe.bg": "Fond de la bannière",
   "mbe.bgAuto": "Automatique d'après le logo",
+  "mbe.search": "Rechercher par nom…",
+  "mbe.noResults": "Aucun commerçant trouvé.",
   "profile.title": "Paramètres du Profil",
   "profile.subtitle": "Gérez votre compte et préférences",
   "profile.displayName": "Nom",

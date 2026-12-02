@@ -3,12 +3,13 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
-import { Waves, Store, Send, MapPin } from "lucide-react";
+import { Waves, Store, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import MerchantBannerEditor from "@/components/MerchantBannerEditor";
+import PageSaveBar from "@/components/PageSaveBar";
 import { getCurrentLocation } from "@/lib/geolocation";
 import { useLanguage } from "@/lib/i18n";
 // v3.61 — same country list WaterBodyEditDialog.jsx already uses for water
@@ -121,10 +122,13 @@ export default function MerchantRequest() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-      <div className="flex items-center gap-2">
-        <Waves className="w-6 h-6 text-cyan-600" />
-        <h1 className="text-xl font-bold text-slate-800 dark:text-foreground">{t("mr.title")}</h1>
-      </div>
+      <PageSaveBar
+        icon={Waves}
+        title={t("mr.title")}
+        formId={type === "water_body" ? "merchant-request-wb" : "merchant-request-venue"}
+        saving={submitting}
+        saveLabel={t("wbr.submit")}
+      />
       <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("mr.description")}</p>
 
       <div className="flex gap-2">
@@ -149,7 +153,7 @@ export default function MerchantRequest() {
       </div>
 
       {type === "water_body" ? (
-        <form onSubmit={handleSubmit} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-5 shadow-sm space-y-4">
+        <form id="merchant-request-wb" onSubmit={handleSubmit} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-5 shadow-sm space-y-4">
           <div className="space-y-1.5">
             <Label>{t("wbr.name")} *</Label>
             <Input value={wbForm.name} onChange={setWb("name")} required className="min-h-[44px]" />
@@ -246,12 +250,9 @@ export default function MerchantRequest() {
             isAdmin={false}
           />
 
-          <Button type="submit" disabled={submitting} className="w-full bg-cyan-600 hover:bg-cyan-700 min-h-[48px]">
-            <Send className="w-4 h-4 mr-1" /> {submitting ? t("wbr.sending") : t("wbr.submit")}
-          </Button>
         </form>
       ) : (
-        <form onSubmit={handleSubmit} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-5 shadow-sm space-y-4">
+        <form id="merchant-request-venue" onSubmit={handleSubmit} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-5 shadow-sm space-y-4">
           <div className="space-y-1.5">
             <Label>{t("tv.name")} *</Label>
             <Input value={venueForm.name} onChange={setVenue("name")} required className="min-h-[44px]" />
@@ -295,9 +296,6 @@ export default function MerchantRequest() {
             isAdmin={false}
           />
 
-          <Button type="submit" disabled={submitting} className="w-full bg-cyan-600 hover:bg-cyan-700 min-h-[48px]">
-            <Send className="w-4 h-4 mr-1" /> {submitting ? t("wbr.sending") : t("wbr.submit")}
-          </Button>
         </form>
       )}
     </div>

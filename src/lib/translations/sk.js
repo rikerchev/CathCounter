@@ -340,6 +340,8 @@ export const sk = {
   "mbe.preview": "Náhľad bannera",
   "mbe.bg": "Pozadie bannera",
   "mbe.bgAuto": "Automaticky z loga",
+  "mbe.search": "Hľadať podľa názvu…",
+  "mbe.noResults": "Nenašli sa žiadni obchodníci.",
   "profile.title": "Nastavenia Profilu",
   "profile.subtitle": "Spravujte účet a preferencie",
   "profile.displayName": "Meno",

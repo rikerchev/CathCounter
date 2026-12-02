@@ -50,6 +50,15 @@ function addDaysToDateString(dateStr: string | null, days: number): string {
 // would leak the (deliberately private) referral count to any visitor.
 const ELIGIBILITY_WINDOW_DAYS = 3;
 
+// v4.026 — the window is now chosen PER merchant, per banner title, by the
+// admin in "Собствени реклами" ("бонус дни след регистрация"). A missing or
+// invalid value keeps the old 3 days.
+function windowDaysFor(value: unknown): number {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n) || n < 1) return ELIGIBILITY_WINDOW_DAYS;
+  return Math.min(n, 365);
+}
+
 /**
  * POST /api/merchant-referrals/redeem { code }   (authenticated)
  *   code = "water_body:<id>" | "venue:<id>" — the printed brochure's QR
@@ -258,21 +267,26 @@ export async function handleMerchantReferralsRoute(
     // banner carousel (see the doc comment on ELIGIBILITY_WINDOW_DAYS
     // above) before it needs a fresh QR referral to keep showing.
     const body = await req.json().catch(() => ({}));
-    const itemsIn: Array<{ type?: string; id?: string }> = Array.isArray(body?.items) ? body.items : [];
+    const itemsIn: Array<{ type?: string; id?: string; bonus_days?: number }> = Array.isArray(body?.items) ? body.items : [];
+    const daysByKey = new Map<string, number>();
 
     const keys = new Set<string>();
     for (const it of itemsIn) {
-      if (it?.type && it?.id && MERCHANT_TABLES[it.type]) keys.add(`${it.type}:${it.id}`);
+      if (it?.type && it?.id && MERCHANT_TABLES[it.type]) {
+        keys.add(`${it.type}:${it.id}`);
+        daysByKey.set(`${it.type}:${it.id}`, windowDaysFor(it.bonus_days));
+      }
     }
 
     const admin = isAdmin(user);
-    const windowMs = ELIGIBILITY_WINDOW_DAYS * 24 * 60 * 60 * 1000;
     const result: Record<string, { eligible: boolean; remainingHours: number }> = {};
     for (const key of keys) {
       const i = key.indexOf(":");
       const type = key.slice(0, i);
       const id = key.slice(i + 1);
       const table = MERCHANT_TABLES[type];
+      const windowDays = daysByKey.get(key) ?? ELIGIBILITY_WINDOW_DAYS;
+      const windowMs = windowDays * 24 * 60 * 60 * 1000;
 
       if (!admin) {
         const owned = await sql`SELECT id FROM ${sql(table)} WHERE id = ${id} AND created_by_id = ${user.id}`;
@@ -285,7 +299,7 @@ export async function handleMerchantReferralsRoute(
       const rows = await sql<{ last_at: string | null }[]>`
         SELECT MAX(created_at) AS last_at FROM merchant_referrals
         WHERE merchant_type = ${type} AND merchant_id = ${id}
-          AND created_at >= NOW() - (${ELIGIBILITY_WINDOW_DAYS}::text || ' days')::interval
+          AND created_at >= NOW() - (${windowDays}::text || ' days')::interval
       `;
       const lastAt = rows[0]?.last_at ? new Date(rows[0].last_at).getTime() : null;
       if (lastAt === null) {
@@ -303,7 +317,7 @@ export async function handleMerchantReferralsRoute(
 
   if (action === "active-merchants" && req.method === "POST") {
     const body = await req.json().catch(() => ({}));
-    const adsIn: Array<{ id?: string; merchants?: Array<{ type?: string; id?: string }> }> =
+    const adsIn: Array<{ id?: string; merchants?: Array<{ type?: string; id?: string; bonus_days?: number }> }> =
       Array.isArray(body?.ads) ? body.ads : [];
 
     // Every distinct (type,id) merchant referenced across all requested
@@ -312,18 +326,19 @@ export async function handleMerchantReferralsRoute(
     const merchantKeys = new Set<string>();
     for (const ad of adsIn) {
       for (const m of Array.isArray(ad?.merchants) ? ad.merchants : []) {
-        if (m?.type && m?.id) merchantKeys.add(`${m.type}:${m.id}`);
+        if (m?.type && m?.id) merchantKeys.add(`${m.type}:${m.id}:${windowDaysFor(m.bonus_days)}`);
       }
     }
     const eligible: Record<string, boolean> = {};
     for (const key of merchantKeys) {
-      const i = key.indexOf(":");
-      const type = key.slice(0, i);
-      const id = key.slice(i + 1);
+      const parts = key.split(":");
+      const type = parts[0];
+      const days = Number(parts[parts.length - 1]);
+      const id = parts.slice(1, -1).join(":");
       const rows = await sql<{ n: number }[]>`
         SELECT COUNT(*)::int AS n FROM merchant_referrals
         WHERE merchant_type = ${type} AND merchant_id = ${id}
-          AND created_at >= NOW() - (${ELIGIBILITY_WINDOW_DAYS}::text || ' days')::interval
+          AND created_at >= NOW() - (${days}::text || ' days')::interval
       `;
       eligible[key] = (rows[0]?.n ?? 0) > 0;
     }
@@ -333,7 +348,7 @@ export async function handleMerchantReferralsRoute(
       const list = (Array.isArray(ad?.merchants) ? ad.merchants : []).filter((m) => m?.type && m?.id);
       if (!ad?.id || list.length === 0) continue;
       result[ad.id] = list
-        .filter((m) => eligible[`${m.type}:${m.id}`])
+        .filter((m) => eligible[`${m.type}:${m.id}:${windowDaysFor(m.bonus_days)}`])
         .map((m) => `${m.type}:${m.id}`);
     }
     return json(result);

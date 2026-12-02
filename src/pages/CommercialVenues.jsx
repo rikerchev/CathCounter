@@ -1,9 +1,13 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { Link } from "react-router-dom";
-import { Store, MapPin, Phone, Mail, Globe, Image as ImageIcon, PlusCircle, Clock } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Store, MapPin, Phone, Mail, Globe, PlusCircle, Clock, ArrowLeft, Pencil } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
+import { useAuth } from "@/lib/AuthContext";
+import { hasRole } from "@/lib/roles";
+import MerchantBanner from "@/components/MerchantBanner";
+import { MerchantSearchInput, MerchantRow, matchesSearch } from "@/components/MerchantList";
 // v3.61 — Country filter dropdown for this public browse list, grouped by
 // the same 17 supported-language groups WaterBodyEditDialog.jsx's country
 // picker already uses (src/lib/countries.js). See venues.country's own
@@ -23,6 +27,10 @@ import { COUNTRY_GROUPS, COUNTRY_NAME_BY_CODE } from "@/lib/countries";
 export default function CommercialVenues() {
   const { toast } = useToast();
   const { t } = useLanguage();
+  const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState(searchParams.get("open") || "");
   const [venues, setVenues] = useState([]);
   const [loading, setLoading] = useState(true);
   // v3.61 — "" = all countries (no filtering). Client-side only, same as
@@ -51,9 +59,11 @@ export default function CommercialVenues() {
   }, [load]);
 
   const filteredVenues = useMemo(
-    () => (countryFilter ? venues.filter((v) => v.country === countryFilter) : venues),
-    [venues, countryFilter]
+    () => (countryFilter ? venues.filter((v) => v.country === countryFilter) : venues).filter((v) => matchesSearch(v, search, ["address"])),
+    [venues, countryFilter, search]
   );
+  const selected = venues.find((v) => v.id === selectedId) || null;
+  const canEdit = (v) => !!user && (hasRole(user, "admin") || v.created_by_id === user.id);
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
@@ -70,7 +80,9 @@ export default function CommercialVenues() {
         </Link>
       </div>
 
-      {!loading && venues.length > 0 && (
+      {!loading && venues.length > 0 && !selected && <MerchantSearchInput value={search} onChange={setSearch} />}
+
+      {!loading && venues.length > 0 && !selected && (
         <div className="space-y-1.5">
           <label className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-muted-foreground">
             <Globe className="w-3.5 h-3.5" /> {t("wbd.country")}
@@ -99,11 +111,42 @@ export default function CommercialVenues() {
       ) : filteredVenues.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center">
           <Store className="w-12 h-12 text-slate-200 mb-3" />
-          <p className="text-slate-400 text-sm">{t("cv.noVenues")}</p>
+          <p className="text-slate-400 text-sm">{search ? t("mbe.noResults") : t("cv.noVenues")}</p>
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredVenues.map((v) => (
+          {!selected && filteredVenues.map((v) => (
+            <MerchantRow
+              key={v.id}
+              name={v.name}
+              logoUrl={v.logo_url}
+              subtitle={[v.address, v.country ? COUNTRY_NAME_BY_CODE[v.country] : null].filter(Boolean).join(", ")}
+              onClick={() => setSelectedId(v.id)}
+            />
+          ))}
+          {selected && (
+            <>
+              <button type="button" onClick={() => setSelectedId("")} className="inline-flex items-center gap-1 text-sm text-cyan-600 hover:underline">
+                <ArrowLeft className="w-4 h-4" /> {t("common.back")}
+              </button>
+              <MerchantBanner
+                name={selected.name}
+                description={selected.ad_description}
+                logoUrl={selected.logo_url}
+                logoSize={selected.logo_size || "auto"}
+                bg={selected.banner_bg}
+              />
+              {canEdit(selected) && (
+                <Link
+                  to={`/trader-venues?open=${selected.id}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-input text-sm font-medium hover:bg-slate-50 min-h-[40px]"
+                >
+                  <Pencil className="w-4 h-4" /> {t("common.edit")}
+                </Link>
+              )}
+            </>
+          )}
+          {(selected ? [selected] : []).map((v) => (
             <div
               key={v.id}
               className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-4 shadow-sm"

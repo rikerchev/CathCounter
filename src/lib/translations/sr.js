@@ -340,6 +340,8 @@ export const sr = {
   "mbe.preview": "Преглед банера",
   "mbe.bg": "Позадина банера",
   "mbe.bgAuto": "Аутоматски из логоа",
+  "mbe.search": "Тражи по имену…",
+  "mbe.noResults": "Нису пронађени трговци.",
   "profile.title": "Podešavanja Profila",
   "profile.subtitle": "Upravljajte nalogom i preferencijama",
   "profile.displayName": "Ime",

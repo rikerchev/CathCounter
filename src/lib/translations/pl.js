@@ -340,6 +340,8 @@ export const pl = {
   "mbe.preview": "Podgląd banera",
   "mbe.bg": "Tło banera",
   "mbe.bgAuto": "Automatycznie z logo",
+  "mbe.search": "Szukaj po nazwie…",
+  "mbe.noResults": "Nie znaleziono sprzedawców.",
   "profile.title": "Ustawienia Profilu",
   "profile.subtitle": "Zarządzaj kontem i preferencjami",
   "profile.displayName": "Nazwa",

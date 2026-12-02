@@ -300,7 +300,7 @@ export function useEligibleAds() {
             }
             return {
               id: ad.id,
-              merchants: list.map((m) => ({ type: m.type, id: m.id })),
+              merchants: list.map((m) => ({ type: m.type, id: m.id, bonus_days: m.bonus_days })),
             };
           });
           base44.merchantReferrals
@@ -359,7 +359,7 @@ export function useEligibleAds() {
         } catch {
           list = [];
         }
-        return { id: ad.id, merchants: list.map((m) => ({ type: m.type, id: m.id })) };
+        return { id: ad.id, merchants: list.map((m) => ({ type: m.type, id: m.id, bonus_days: m.bonus_days })) };
       });
       setLastEligibilitySyncAt(Date.now());
       base44.merchantReferrals

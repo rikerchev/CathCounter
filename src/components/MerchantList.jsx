@@ -1,0 +1,55 @@
+import { Search, Image as ImageIcon } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
+
+// v4.026 — shared search + list for every merchant menu (Търговски обекти,
+// Водоеми, and the two management menus under "Одобрени търговци"): a search
+// box (by name) and rows with the logo and the name; a tap opens the details.
+
+export function matchesSearch(item, query, extraFields = []) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return true;
+  return [item.name, ...extraFields.map((f) => item[f])]
+    .filter(Boolean)
+    .some((v) => String(v).toLowerCase().includes(q));
+}
+
+export function MerchantSearchInput({ value, onChange }) {
+  const { t } = useLanguage();
+  return (
+    <div className="relative">
+      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={t("mbe.search")}
+        className="flex h-11 w-full rounded-md border border-input bg-transparent pl-9 pr-3 py-2 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:text-sm dark:bg-card dark:text-foreground"
+      />
+    </div>
+  );
+}
+
+export function MerchantRow({ name, logoUrl, subtitle, badges, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full flex items-center gap-3 rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border px-3 py-2.5 shadow-sm text-left hover:bg-slate-50 dark:hover:bg-accent transition-colors"
+    >
+      {logoUrl ? (
+        <div className="w-11 h-11 rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border flex items-center justify-center overflow-hidden shrink-0">
+          <img src={logoUrl} alt={name} className="w-full h-full object-contain p-1" />
+        </div>
+      ) : (
+        <div className="w-11 h-11 rounded-xl bg-slate-50 dark:bg-accent flex items-center justify-center shrink-0">
+          <ImageIcon className="w-5 h-5 text-slate-300" />
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold text-sm text-slate-800 dark:text-foreground truncate">{name}</p>
+        {subtitle ? <p className="text-xs text-slate-400 truncate">{subtitle}</p> : null}
+      </div>
+      {badges}
+    </button>
+  );
+}

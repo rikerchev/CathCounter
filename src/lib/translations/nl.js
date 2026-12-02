@@ -340,6 +340,8 @@ export const nl = {
   "mbe.preview": "Bannervoorbeeld",
   "mbe.bg": "Bannerachtergrond",
   "mbe.bgAuto": "Automatisch vanuit logo",
+  "mbe.search": "Zoek op naam…",
+  "mbe.noResults": "Geen handelaars gevonden.",
   "profile.title": "Profielinstellingen",
   "profile.subtitle": "Beheer uw account en voorkeuren",
   "profile.displayName": "Naam",

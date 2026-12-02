@@ -27,7 +27,6 @@ export const ALL_MENU_ITEMS = [
   { path: "/admin-users", labelKey: "nav.adminUsers" },
   { path: "/admin-traffic", labelKey: "nav.adminTraffic" },
   { path: "/admin-setup", labelKey: "nav.adminSetup" },
-  { path: "/admin-traders", labelKey: "nav.adminTraders" },
   { path: "/admin-role-requests", labelKey: "nav.roleRequests" },
   { path: "/admin-data-export", labelKey: "nav.dataExport" },
   { path: "/admin-translations", labelKey: "nav.translations" },

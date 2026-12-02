@@ -358,6 +358,8 @@ export const en = {
     "mbe.preview": "Banner preview",
     "mbe.bg": "Banner background",
     "mbe.bgAuto": "Automatic from logo",
+    "mbe.search": "Search by name…",
+    "mbe.noResults": "No merchants found.",
 
     "profile.title": "Profile Settings",
     "profile.subtitle": "Manage your account and preferences",

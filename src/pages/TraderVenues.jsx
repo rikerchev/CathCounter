@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Store, Download, Loader2, Power, Pencil, Trash2, Image as ImageIcon, Users } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Store, Download, Loader2, Power, Pencil, Trash2, Users, ArrowLeft, ArrowLeftRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/use-toast";
@@ -20,6 +21,11 @@ import { hasRole } from "@/lib/roles";
 import BrochureContactDialog from "@/components/BrochureContactDialog";
 import MerchantRegistrationsDialog from "@/components/MerchantRegistrationsDialog";
 import MerchantBannerEditor from "@/components/MerchantBannerEditor";
+import DialogSaveBar from "@/components/DialogSaveBar";
+import MerchantBanner from "@/components/MerchantBanner";
+import PendingMerchantApprovals from "@/components/PendingMerchantApprovals";
+import { MerchantSearchInput, MerchantRow, matchesSearch } from "@/components/MerchantList";
+import { reassignMerchantOwner } from "@/lib/merchantAdmin";
 import { syncMerchantIntoAds } from "@/lib/merchantBanner";
 
 // v3.26 — same logo-size options CustomAds.jsx offers for an advertiser's
@@ -84,7 +90,12 @@ export default function TraderVenues() {
   const LOGO_BG_OPTIONS = LOGO_BG_COLORS.map((o) => ({ ...o, label: t(LOGO_BG_COLOR_LABEL_KEYS[o.key]) }));
   const LOGO_SCALE_OPTIONS = LOGO_SCALES.map((o) => ({ ...o, label: t(LOGO_SCALE_LABEL_KEYS[o.key]) }));
 
+  const [searchParams] = useSearchParams();
   const [venues, setVenues] = useState([]);
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState(searchParams.get("open") || "");
+  const [reassignEmail, setReassignEmail] = useState("");
+  const [reassigning, setReassigning] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   // v3.44 — ad_description/ad_link: only ever shown if/when an admin
@@ -286,6 +297,27 @@ export default function TraderVenues() {
     }
   }
 
+  const selectedVenue = venues.find((v) => v.id === selectedId) || null;
+  const filteredVenues = venues.filter((v) => matchesSearch(v, search, ["address"]));
+
+  async function reassignOwner(v) {
+    setReassigning(true);
+    try {
+      const ok = await reassignMerchantOwner("venue", v.id, reassignEmail);
+      if (!ok) {
+        toast({ title: t("at.userNotFound"), variant: "destructive" });
+        return;
+      }
+      toast({ title: t("at.ownerChanged") });
+      setReassignEmail("");
+      await load();
+    } catch (e) {
+      toast({ title: t("awb.error"), description: e.message, variant: "destructive" });
+    } finally {
+      setReassigning(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex justify-center py-12">
@@ -300,54 +332,53 @@ export default function TraderVenues() {
         <Store className="w-6 h-6 text-cyan-600" />
         <h1 className="text-xl font-bold text-slate-800 dark:text-foreground">{t("nav.traderVenues")}</h1>
       </div>
-      <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("tv.subtitle")}</p>
+      {isAdmin && <PendingMerchantApprovals type="venue" onChanged={load} />}
 
-      {venues.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          <Store className="w-12 h-12 text-slate-200 mb-3" />
-          <p className="text-slate-400 text-sm">{t("tv.noVenues")}</p>
-        </div>
-      ) : (
+      {selectedVenue ? (
         <div className="space-y-3">
-          {venues.map((v) => (
-            <div key={v.id} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-4 shadow-sm space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-3 min-w-0">
-                  {/* v3.24 — same logo thumbnail CommercialVenues.jsx shows publicly,
-                      so the merchant sees it right on their own card list too,
-                      not only inside the edit dialog while changing it. */}
-                  {v.logo_url ? (
-                    <div className="w-12 h-12 rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border flex items-center justify-center overflow-hidden flex-shrink-0">
-                      <img src={v.logo_url} alt={v.name} className="w-full h-full object-contain p-1" />
-                    </div>
-                  ) : (
-                    <div className="w-12 h-12 rounded-xl bg-slate-50 dark:bg-accent flex items-center justify-center flex-shrink-0">
-                      <ImageIcon className="w-5 h-5 text-slate-300" />
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <h2 className="font-bold text-slate-800 dark:text-foreground truncate">{v.name}</h2>
-                    {v.address && <p className="text-xs text-slate-400 truncate">{v.address}</p>}
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {v.status === "pending" && (
-                        <span className="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
-                          {t("awb.pending")}
-                        </span>
-                      )}
-                      {v.status === "rejected" && (
-                        <span className="inline-block text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400">
-                          {t("awb.statusRejected")}
-                        </span>
-                      )}
-                      {!v.is_active && (
-                        <span className="inline-block text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 dark:bg-accent dark:text-muted-foreground">
-                          {t("tv.inactive")}
-                        </span>
-                      )}
-                    </div>
+          <button
+            type="button"
+            onClick={() => setSelectedId("")}
+            className="inline-flex items-center gap-1 text-sm text-cyan-600 hover:underline"
+          >
+            <ArrowLeft className="w-4 h-4" /> {t("common.back")}
+          </button>
+          {(() => {
+            const v = selectedVenue;
+            return (
+              <div className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-4 shadow-sm space-y-3">
+                <MerchantBanner
+                  name={v.name}
+                  description={v.ad_description}
+                  logoUrl={v.logo_url}
+                  logoSize={v.logo_size || "auto"}
+                  bg={v.banner_bg}
+                />
+                <div>
+                  <h2 className="font-bold text-slate-800 dark:text-foreground">{v.name}</h2>
+                  {v.address && <p className="text-xs text-slate-400">{v.address}</p>}
+                  <div className="flex flex-wrap gap-1 mt-1">
+                    {v.status === "pending" && (
+                      <span className="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">{t("awb.pending")}</span>
+                    )}
+                    {v.status === "rejected" && (
+                      <span className="inline-block text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400">{t("awb.statusRejected")}</span>
+                    )}
+                    {!v.is_active && (
+                      <span className="inline-block text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 dark:bg-accent dark:text-muted-foreground">{t("tv.inactive")}</span>
+                    )}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-muted-foreground mt-2 space-y-0.5">
+                    {v.contact_phone && <p>{t("awb.phone")}: {v.contact_phone}</p>}
+                    {v.contact_email && <p>{t("awb.email")}: {v.contact_email}</p>}
+                    {v.website && <p>{v.website}</p>}
+                    {v.working_hours && <p>{v.working_hours}</p>}
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2 flex-shrink-0">
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" onClick={() => openEditForm(v)} className="min-h-[40px] bg-cyan-600 hover:bg-cyan-700">
+                    <Pencil className="w-4 h-4 mr-1" /> {t("common.edit")}
+                  </Button>
                   <Button
                     size="sm"
                     variant="outline"
@@ -365,9 +396,6 @@ export default function TraderVenues() {
                       <span className="ml-1 text-slate-400">({registrationCounts[v.id]})</span>
                     )}
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => openEditForm(v)} className="min-h-[40px]">
-                    <Pencil className="w-4 h-4" />
-                  </Button>
                   <Button size="sm" variant="outline" onClick={() => toggleActive(v)} className="min-h-[40px]">
                     <Power className="w-4 h-4" />
                   </Button>
@@ -381,19 +409,65 @@ export default function TraderVenues() {
                     {deletingVenueId === v.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                   </Button>
                 </div>
+                {isAdmin && (
+                  <div className="rounded-xl bg-slate-50 dark:bg-accent p-3 space-y-2">
+                    <p className="text-xs font-medium text-slate-600 dark:text-muted-foreground flex items-center gap-1.5">
+                      <ArrowLeftRight className="w-3.5 h-3.5" /> {t("at.reassignOwner")}
+                    </p>
+                    <div className="flex gap-2">
+                      <Input
+                        type="email"
+                        placeholder={t("at.ownerEmailPlaceholder")}
+                        value={reassignEmail}
+                        onChange={(e) => setReassignEmail(e.target.value)}
+                        className="min-h-[40px] text-sm"
+                      />
+                      <Button size="sm" variant="outline" disabled={reassigning || !reassignEmail} onClick={() => reassignOwner(v)} className="min-h-[40px] shrink-0">
+                        {reassigning ? <Loader2 className="w-4 h-4 animate-spin" /> : t("at.change")}
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })()}
+        </div>
+      ) : venues.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-16 text-center">
+          <Store className="w-12 h-12 text-slate-200 mb-3" />
+          <p className="text-slate-400 text-sm">{t("tv.noVenues")}</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <MerchantSearchInput value={search} onChange={setSearch} />
+          {filteredVenues.length === 0 ? (
+            <p className="text-sm text-slate-400 text-center py-6">{t("mbe.noResults")}</p>
+          ) : (
+            filteredVenues.map((v) => (
+              <MerchantRow
+                key={v.id}
+                name={v.name}
+                logoUrl={v.logo_url}
+                subtitle={v.address}
+                onClick={() => setSelectedId(v.id)}
+                badges={
+                  v.status === "pending" ? (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">{t("awb.pending")}</span>
+                  ) : !v.is_active ? (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-600">{t("tv.inactive")}</span>
+                  ) : null
+                }
+              />
+            ))
+          )}
         </div>
       )}
 
       <Dialog open={showForm} onOpenChange={(open) => { setShowForm(open); if (!open) setEditingVenue(null); }}>
         {/* v3.193 — the form is taller than a phone screen: the dialog itself must scroll */}
         <DialogContent className="max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{t("tv.editVenue")}</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={saveVenue} className="space-y-3">
+          <DialogSaveBar title={t("tv.editVenue")} formId="venue-edit-form" saving={saving} />
+          <form id="venue-edit-form" onSubmit={saveVenue} className="space-y-3">
             <div className="space-y-1.5">
               <Label>{t("tv.name")} *</Label>
               <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required autoFocus className="min-h-[44px]" />
@@ -508,10 +582,6 @@ export default function TraderVenues() {
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowForm(false)} className="min-h-[44px]">{t("wb.cancel")}</Button>
-              <Button type="submit" disabled={saving} className="bg-cyan-600 hover:bg-cyan-700 min-h-[44px]">
-                {saving && <Loader2 className="w-4 h-4 mr-1 animate-spin" />}
-                {t("common.save")}
-              </Button>
             </DialogFooter>
           </form>
         </DialogContent>

@@ -340,6 +340,8 @@ export const hu = {
   "mbe.preview": "Banner előnézete",
   "mbe.bg": "Banner háttere",
   "mbe.bgAuto": "Automatikus a logóból",
+  "mbe.search": "Keresés név szerint…",
+  "mbe.noResults": "Nincs találat.",
   "profile.title": "Profilbeállítások",
   "profile.subtitle": "Fiók és preferenciák kezelése",
   "profile.displayName": "Név",

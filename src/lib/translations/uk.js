@@ -340,6 +340,8 @@ export const uk = {
   "mbe.preview": "Попередній перегляд банера",
   "mbe.bg": "Тло банера",
   "mbe.bgAuto": "Автоматично з логотипу",
+  "mbe.search": "Пошук за назвою…",
+  "mbe.noResults": "Продавців не знайдено.",
   "profile.title": "Налаштування Профілю",
   "profile.subtitle": "Керуйте обліковим записом і налаштуваннями",
   "profile.displayName": "Ім'я",

@@ -340,6 +340,8 @@ export const tr = {
   "mbe.preview": "Banner önizlemesi",
   "mbe.bg": "Banner arka planı",
   "mbe.bgAuto": "Logodan otomatik",
+  "mbe.search": "Ada göre ara…",
+  "mbe.noResults": "Satıcı bulunamadı.",
   "profile.title": "Profil Ayarları",
   "profile.subtitle": "Hesap ve tercihleri yönetin",
   "profile.displayName": "İsim",
