@@ -14,6 +14,7 @@ import { Camera, Loader2, Thermometer, Wind, Gauge, Compass, Fish, Navigation, M
 import { COMPASS, nearestOctant } from "@/lib/fishActivity";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
+import PageSaveBar from "@/components/PageSaveBar";
 import { getCurrentLocation } from "@/lib/geolocation";
 import { listBait } from "@/lib/baitRepository";
 import { saveCatch } from "@/lib/catchRepository";
@@ -183,12 +184,16 @@ export default function LogCatch() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-800">{t("logCatch.title")}</h1>
-        <p className="text-sm text-slate-400">{t("logCatch.subtitle")}</p>
-      </div>
+      <PageSaveBar
+        title={t("logCatch.title")}
+        formId="log-catch-form"
+        saving={saving}
+        saveLabel={t("logCatch.save")}
+        onCancel={() => navigate(-1)}
+      />
+      <p className="text-sm text-slate-400 -mt-3">{t("logCatch.subtitle")}</p>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form id="log-catch-form" onSubmit={handleSubmit} className="space-y-4">
         <div className="rounded-2xl bg-white border border-slate-100 p-4 shadow-sm space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -354,10 +359,6 @@ export default function LogCatch() {
             onChange={handlePhoto}
           />
         </div>
-
-        <Button type="submit" disabled={saving} className="w-full bg-cyan-600 hover:bg-cyan-700 h-11">
-          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : t("logCatch.save")}
-        </Button>
       </form>
     </div>
   );

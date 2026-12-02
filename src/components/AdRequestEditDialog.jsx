@@ -5,7 +5,7 @@ import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Loader2 } from "lucide-react";
+import SaveCancelButtons from "@/components/SaveCancelButtons";
 import { COUNTRY_NAME_BY_CODE } from "@/lib/countries";
 import { calculateTotalPrice } from "@/lib/pricing";
 
@@ -80,7 +80,7 @@ export default function AdRequestEditDialog({ request, onClose, onSave }) {
       <div className="bg-white dark:bg-card w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[90vh] overflow-y-auto">
         <div className="sticky top-0 bg-white dark:bg-card border-b border-slate-100 dark:border-border p-4 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-800 dark:text-foreground">Редактиране на реклама</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-xl leading-none">×</button>
+          <SaveCancelButtons onSave={handleSave} onCancel={onClose} saving={saving} saveLabel="Запази" cancelLabel="Отказ" />
         </div>
 
         <div className="p-4 space-y-4">
@@ -145,12 +145,6 @@ export default function AdRequestEditDialog({ request, onClose, onSave }) {
           )}
         </div>
 
-        <div className="sticky bottom-0 bg-white dark:bg-card border-t border-slate-100 dark:border-border p-4 flex gap-2">
-          <Button variant="outline" onClick={onClose} className="min-h-[44px] flex-1">Отказ</Button>
-          <Button onClick={handleSave} disabled={saving} className="min-h-[44px] flex-1 bg-cyan-600 hover:bg-cyan-700">
-            {saving ? <><Loader2 className="w-4 h-4 animate-spin" /> Запазване...</> : "Запази"}
-          </Button>
-        </div>
       </div>
     </div>
   );

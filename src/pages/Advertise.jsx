@@ -15,6 +15,7 @@ import { useLanguage } from "@/lib/i18n";
 import { COUNTRY_GROUPS, COUNTRY_NAME_BY_CODE, ALL_COUNTRIES } from "@/lib/countries";
 import { calculateCountryPrice, calculateTotalPrice } from "@/lib/pricing";
 import PaymentInfoCard from "@/components/PaymentInfoCard";
+import SaveCancelButtons from "@/components/SaveCancelButtons";
 
 const ALL_COUNTRY_CODES = ALL_COUNTRIES.map((c) => c.code);
 
@@ -255,9 +256,21 @@ export default function Advertise() {
 
       {/* Form */}
       <div className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-5 shadow-sm space-y-4">
-        <div className="flex items-center gap-2">
-          <Megaphone className="w-4 h-4 text-cyan-600" />
-          <h2 className="text-sm font-semibold text-slate-500 dark:text-muted-foreground uppercase tracking-wide">{t("adv.bannerRequest")}</h2>
+        <div
+          className="sticky z-20 -mx-5 -mt-5 px-5 py-2 bg-white/95 dark:bg-card/95 backdrop-blur border-b border-slate-100 dark:border-border rounded-t-2xl flex items-center justify-between gap-2"
+          style={{ top: "var(--top-stack-h, 0px)" }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Megaphone className="w-4 h-4 text-cyan-600 shrink-0" />
+            <h2 className="text-sm font-semibold text-slate-500 dark:text-muted-foreground uppercase tracking-wide truncate">{t("adv.bannerRequest")}</h2>
+          </div>
+          <SaveCancelButtons
+            onSave={submitRequest}
+            onCancel={() => window.history.back()}
+            saving={submitting}
+            disabled={!form.ad_slot_id}
+            saveLabel={t("adv.submit")}
+          />
         </div>
 
         {/* Slot selector */}
@@ -494,11 +507,6 @@ export default function Advertise() {
           </div>
         )}
 
-        {/* Submit */}
-        <Button onClick={submitRequest} disabled={submitting || !form.ad_slot_id} className="w-full bg-cyan-600 hover:bg-cyan-700 min-h-[48px]">
-          {submitting ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-1" />}
-           {t("adv.submit")}
-        </Button>
       </div>
 
       <PaymentInfoCard />

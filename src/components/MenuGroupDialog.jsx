@@ -4,8 +4,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose,
+  Dialog, DialogContent,
 } from "@/components/ui/dialog";
+import DialogSaveBar from "@/components/DialogSaveBar";
 import { useLanguage } from "@/lib/i18n";
 import { ALL_MENU_ITEMS, parseMenuItems } from "@/lib/menuItems";
 
@@ -61,9 +62,13 @@ export default function MenuGroupDialog({ open, onClose, onSave, group }) {
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{group ? t("menuGroup.edit") : t("menuGroup.create")}</DialogTitle>
-        </DialogHeader>
+        <DialogSaveBar
+          title={group ? t("menuGroup.edit") : t("menuGroup.create")}
+          onSave={handleSave}
+          onCancel={onClose}
+          saving={saving}
+          disabled={!name.trim()}
+        />
         <div className="space-y-4">
           <div className="space-y-1">
             <Label>{t("menuGroup.name")}</Label>
@@ -106,14 +111,6 @@ export default function MenuGroupDialog({ open, onClose, onSave, group }) {
             <p className="text-xs text-slate-400">{selectedPaths.length} / {ALL_MENU_ITEMS.length}</p>
           </div>
         </div>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">{t("ca.cancel")}</Button>
-          </DialogClose>
-          <Button onClick={handleSave} disabled={saving || !name.trim()} className="bg-cyan-600 hover:bg-cyan-700">
-            {saving ? "..." : t("common.save")}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

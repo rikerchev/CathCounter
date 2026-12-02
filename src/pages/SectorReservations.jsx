@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { boxLabelsFor, labeledSectorGroupsFor } from "@/lib/sectorLabels";
 import ZoomableImage from "@/components/ZoomableImage";
+import DialogSaveBar from "@/components/DialogSaveBar";
 
 function formatDate(d, lang) {
   if (!d) return "—";
@@ -411,9 +412,14 @@ export default function SectorReservations() {
 
       <Dialog open={!!reserveFor} onOpenChange={(o) => !o && setReserveFor(null)}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("sr.reservation")} — {reserveFor?.wb.name}</DialogTitle>
-          </DialogHeader>
+          <DialogSaveBar
+            title={<>{t("sr.reservation")} — {reserveFor?.wb.name}</>}
+            onSave={confirmReservation}
+            onCancel={() => setReserveFor(null)}
+            saving={submitting}
+            saveLabel={t("sr.confirm")}
+            cancelLabel={t("sr.cancel")}
+          />
           {reserveFor && (
             <div className="space-y-3">
               <div className="rounded-xl bg-slate-50 dark:bg-accent p-3 text-sm">
@@ -531,12 +537,6 @@ export default function SectorReservations() {
               </div>
             </div>
           )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setReserveFor(null)} className="min-h-[44px]">{t("sr.cancel")}</Button>
-            <Button type="button" onClick={confirmReservation} disabled={submitting} className="bg-cyan-600 hover:bg-cyan-700 min-h-[44px]">
-              {submitting ? t("sr.saving") : t("sr.confirm")}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

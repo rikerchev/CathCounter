@@ -26,6 +26,7 @@ import { downloadStandingsImage, downloadParticipantsImage, downloadDrawResultsI
 import WaterBodyEditDialog from "@/components/WaterBodyEditDialog";
 import MerchantBanner from "@/components/MerchantBanner";
 import PendingMerchantApprovals from "@/components/PendingMerchantApprovals";
+import DialogSaveBar from "@/components/DialogSaveBar";
 import { CountryFilterSelect, MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
 import { useBannerPreview } from "@/lib/bannerPreview";
 import MerchantRegistrationsDialog from "@/components/MerchantRegistrationsDialog";
@@ -2285,12 +2286,13 @@ export default function WaterBodyManagement() {
 
       <Dialog open={showCompForm} onOpenChange={(o) => { setShowCompForm(o); if (!o) setCompEditing(null); }}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {compEditing ? t("wb.editCompetition") : t("wb.newCompetition")} — {compEditing?.water_body_name || compFor?.name}
-            </DialogTitle>
-          </DialogHeader>
-          <form onSubmit={saveCompetition} className="space-y-3">
+          <DialogSaveBar
+            title={<>{compEditing ? t("wb.editCompetition") : t("wb.newCompetition")} — {compEditing?.water_body_name || compFor?.name}</>}
+            formId="competition-form"
+            saveLabel={compEditing ? t("common.save") : t("wb.create")}
+            onCancel={() => { setShowCompForm(false); setCompEditing(null); }}
+          />
+          <form id="competition-form" onSubmit={saveCompetition} className="space-y-3">
             <div className="space-y-1.5">
               <Label>{t("wb.titleLabel")} *</Label>
               <Input value={compForm.title} onChange={(e) => setCompForm((f) => ({ ...f, title: e.target.value }))} required className="min-h-[44px]" />
@@ -2432,22 +2434,19 @@ export default function WaterBodyManagement() {
               </div>
             </div>
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => { setShowCompForm(false); setCompEditing(null); }} className="min-h-[44px]">{t("wb.cancel")}</Button>
-              <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 min-h-[44px]">
-                {compEditing ? t("common.save") : t("wb.create")}
-              </Button>
-            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
       <Dialog open={showSectorForm} onOpenChange={setShowSectorForm}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{editingAvail ? `${t("wb.editPeriod")} — ` : `${t("wb.sectorsForReservation")} — `}{sectorFor?.name}</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={editingAvail ? saveSectorAvailability : createSectorAvailability} className="space-y-3">
+          <DialogSaveBar
+            title={<>{editingAvail ? `${t("wb.editPeriod")} — ` : `${t("wb.sectorsForReservation")} — `}{sectorFor?.name}</>}
+            formId="sector-availability-form"
+            saveLabel={editingAvail ? t("wb.saveChanges") : t("wb.openBtn")}
+            onCancel={() => setShowSectorForm(false)}
+          />
+          <form id="sector-availability-form" onSubmit={editingAvail ? saveSectorAvailability : createSectorAvailability} className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>{t("wb.startDate")} *</Label>
@@ -2588,10 +2587,6 @@ export default function WaterBodyManagement() {
               </div>
             </div>
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setShowSectorForm(false)} className="min-h-[44px]">{t("wb.cancel")}</Button>
-              <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 min-h-[44px]">{editingAvail ? t("wb.saveChanges") : t("wb.openBtn")}</Button>
-            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
@@ -2599,9 +2594,13 @@ export default function WaterBodyManagement() {
       {/* v3.142 — the water body owner edits a made reservation. */}
       <Dialog open={!!editRes} onOpenChange={(o) => { if (!o) setEditRes(null); }}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{t("wb.editReservation")}</DialogTitle>
-          </DialogHeader>
+          <DialogSaveBar
+            title={t("wb.editReservation")}
+            formId="reservation-edit-form"
+            saving={savingRes}
+            saveLabel={t("wb.saveChanges")}
+            onCancel={() => setEditRes(null)}
+          />
           {editRes && (() => {
             const a = editRes.a;
             const labels = boxLabelsFor(a);
@@ -2611,7 +2610,7 @@ export default function WaterBodyManagement() {
                 .map((x) => String(x.sector_number))
             );
             return (
-              <form onSubmit={saveReservation} className="space-y-3">
+              <form id="reservation-edit-form" onSubmit={saveReservation} className="space-y-3">
                 <div className="space-y-1.5">
                   <Label>{t("wb.resName")} *</Label>
                   <Input value={editResForm.name} onChange={(e) => setEditResForm((f) => ({ ...f, name: e.target.value }))} required className="min-h-[44px]" />
@@ -2651,12 +2650,6 @@ export default function WaterBodyManagement() {
                     </Select>
                   </div>
                 </div>
-                <DialogFooter>
-                  <Button type="button" variant="outline" onClick={() => setEditRes(null)} className="min-h-[44px]">{t("wb.cancel")}</Button>
-                  <Button type="submit" disabled={savingRes} className="bg-cyan-600 hover:bg-cyan-700 min-h-[44px]">
-                    {savingRes ? <Loader2 className="w-4 h-4 animate-spin" /> : t("wb.saveChanges")}
-                  </Button>
-                </DialogFooter>
               </form>
             );
           })()}
@@ -2685,11 +2678,12 @@ export default function WaterBodyManagement() {
           onInteractionOutside={(e) => e.preventDefault()}
           onEscapeKeyDown={(e) => e.preventDefault()}
         >
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ClipboardList className="w-5 h-5 text-cyan-600 shrink-0" /> <span className="break-words">{t("wb.participants")} — {participantsFor?.title}</span>
-            </DialogTitle>
-          </DialogHeader>
+          <DialogSaveBar
+            title={<span className="inline-flex items-center gap-2"><ClipboardList className="w-5 h-5 text-cyan-600 shrink-0" /> <span className="truncate">{t("wb.participants")} — {participantsFor?.title}</span></span>}
+            onSave={saveParticipantsResults}
+            onCancel={() => closeParticipants()}
+            saving={savingResults}
+          />
           {participantsFor && (() => {
             const regs = regsFor(participantsFor.id);
             // v2.90 — display order: whoever hasn't been manually reordered
@@ -2876,7 +2870,6 @@ export default function WaterBodyManagement() {
                 "Отказ" discards resultsDraft outright (closeParticipants
                 clears it); "Запази" is last in DOM order/rightmost, the
                 dialog's primary action. */}
-            <Button variant="outline" onClick={() => closeParticipants()} className="min-h-[44px]">{t("wb.cancel")}</Button>
             {/* v3.03 — one email per registering account, listing every
                 participant they registered — see sendParticipantsMessage. */}
             <Button
@@ -2963,14 +2956,6 @@ export default function WaterBodyManagement() {
                 resultsDraft/saveParticipantsResults) and closes the dialog.
                 Last/rightmost — this dialog's actual primary action now that
                 it can't be dismissed any other way. */}
-            <Button
-              onClick={saveParticipantsResults}
-              disabled={savingResults}
-              className="bg-cyan-600 hover:bg-cyan-700 min-h-[44px]"
-            >
-              {savingResults && <Loader2 className="w-4 h-4 mr-1 animate-spin" />}
-              {t("common.save")}
-            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -3092,9 +3077,7 @@ export default function WaterBodyManagement() {
           ParticipantRow above. */}
       <Dialog open={!!editingReg} onOpenChange={(o) => !o && setEditingReg(null)}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("wb.editParticipant")}</DialogTitle>
-          </DialogHeader>
+          <DialogSaveBar title={t("wb.editParticipant")} onSave={saveRegEdit} onCancel={() => setEditingReg(null)} />
           <div className="space-y-3">
             <div className="space-y-1.5">
               <Label>{t("comp.fullName")} *</Label>
@@ -3248,8 +3231,6 @@ export default function WaterBodyManagement() {
             >
               <X className="w-4 h-4 mr-1" /> {t("wb.cancelRegistration")}
             </Button>
-            <Button type="button" variant="outline" onClick={() => setEditingReg(null)} className="min-h-[44px]">{t("wb.cancel")}</Button>
-            <Button type="button" onClick={saveRegEdit} className="bg-cyan-600 hover:bg-cyan-700 min-h-[44px]">{t("common.save")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

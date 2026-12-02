@@ -24,6 +24,7 @@ import { calculateCountryPrice, getCountryMultiplier } from "@/lib/pricing";
 import { computeAdExpiry, daysUntil } from "@/lib/adBilling";
 import { bucketAdsByPosition, resolveZone } from "@/lib/adCache";
 import PaymentInfoCard from "@/components/PaymentInfoCard";
+import SaveCancelButtons from "@/components/SaveCancelButtons";
 
 // v2.65 — AdManagement.jsx replaces the two previously-separate screens
 // "Рекламни слотове" (AdminAdSlots.jsx) and "Управление на реклами"
@@ -856,13 +857,19 @@ Description: ${adForm.description}`;
       {/* Slot form */}
       {(slotCreating || slotEditingId) && (
         <div className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-5 shadow-sm space-y-3">
-          <div className="flex items-center justify-between">
+          <div
+            className="sticky z-20 -mx-5 -mt-5 px-5 py-2 bg-white/95 dark:bg-card/95 backdrop-blur border-b border-slate-100 dark:border-border rounded-t-2xl flex items-center justify-between gap-2"
+            style={{ top: "var(--top-stack-h, 0px)" }}
+          >
             <h2 className="text-sm font-semibold text-slate-700 dark:text-foreground">
               {slotEditingId ? t("aas.editing") : t("aas.newSlot")}
             </h2>
-            <button onClick={resetSlotForm} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-accent">
-              <X className="w-4 h-4 text-slate-500" />
-            </button>
+            <SaveCancelButtons
+              onSave={slotEditingId ? saveSlot : createSlot}
+              onCancel={resetSlotForm}
+              saving={savingSlot}
+              saveLabel={slotEditingId ? t("aas.save") : t("aas.create")}
+            />
           </div>
           <div className="space-y-2">
             <div>
@@ -1029,26 +1036,24 @@ Description: ${adForm.description}`;
               </div>
             )}
           </div>
-          <Button
-            onClick={slotEditingId ? saveSlot : createSlot}
-            disabled={savingSlot}
-            className="bg-cyan-600 hover:bg-cyan-700 min-h-[44px] w-full"
-          >
-            {slotEditingId ? t("aas.save") : t("aas.create")}
-          </Button>
         </div>
       )}
 
       {/* Ad form */}
       {(adCreating || adEditing) && (
         <div className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
+          <div
+            className="sticky z-20 -mx-5 -mt-5 px-5 py-2 bg-white/95 dark:bg-card/95 backdrop-blur border-b border-slate-100 dark:border-border rounded-t-2xl flex items-center justify-between gap-2"
+            style={{ top: "var(--top-stack-h, 0px)" }}
+          >
             <h2 className="text-sm font-semibold text-slate-700 dark:text-foreground">
               {adEditing ? t("ca.editing") : t("ca.newAd")}
             </h2>
-            <button onClick={resetAdForm} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-accent">
-              <X className="w-4 h-4 text-slate-500" />
-            </button>
+            <SaveCancelButtons
+              onSave={saveAd}
+              onCancel={resetAdForm}
+              saveLabel={adEditing ? t("ca.save") : t("ca.create")}
+            />
           </div>
 
           <div className="space-y-3">
@@ -1456,12 +1461,6 @@ Description: ${adForm.description}`;
             </div>
           </div>
 
-          <div className="flex gap-2">
-            <Button onClick={saveAd} className="flex-1 bg-cyan-600 hover:bg-cyan-700 min-h-[44px]">
-              {adEditing ? t("ca.save") : t("ca.create")}
-            </Button>
-            <Button onClick={resetAdForm} variant="outline" className="min-h-[44px]">{t("ca.cancel")}</Button>
-          </div>
         </div>
       )}
 

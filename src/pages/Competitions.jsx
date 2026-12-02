@@ -20,6 +20,7 @@ import {
   parseCatchResults, totalCatchWeight, hasAnyResult, rankByPenaltyAndWeight, combinedResults,
 } from "@/lib/competitionResults";
 import { downloadStandingsImage, downloadParticipantsImage } from "@/lib/standingsImage";
+import DialogSaveBar from "@/components/DialogSaveBar";
 
 // v2.83 — fishing_type used to be a fixed enum; competition creation now
 // takes free text instead (see WaterBodyManagement.jsx). Old competitions
@@ -629,9 +630,13 @@ export default function Competitions() {
 
       <Dialog open={!!registerFor} onOpenChange={(o) => !o && setRegisterFor(null)}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("comp.registerFor")} „{registerFor?.title}“</DialogTitle>
-          </DialogHeader>
+          <DialogSaveBar
+            title={<>{t("comp.registerFor")} „{registerFor?.title}“</>}
+            onSave={handleRegister}
+            onCancel={() => setRegisterFor(null)}
+            saving={submitting}
+            saveLabel={t("comp.register")}
+          />
           <div className="space-y-3">
             {/* v3.04 — the water body's scheme/layout image is now tied to the
                 water body itself (not to box reservation specifically), so it
@@ -665,12 +670,6 @@ export default function Competitions() {
               </div>
             )}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRegisterFor(null)} className="min-h-[44px]">{t("wb.cancel")}</Button>
-            <Button onClick={handleRegister} disabled={submitting} className="bg-cyan-600 hover:bg-cyan-700 min-h-[44px]">
-              {submitting ? t("comp.register") + "..." : t("common.save")}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 

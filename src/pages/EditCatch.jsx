@@ -16,6 +16,7 @@ import { Camera, Loader2, Thermometer, Wind, Gauge, Compass, Fish, Navigation, C
 import { COMPASS, nearestOctant } from "@/lib/fishActivity";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
+import PageSaveBar from "@/components/PageSaveBar";
 import { getCurrentLocation } from "@/lib/geolocation";
 import { listBait, saveBait } from "@/lib/baitRepository";
 import { getCatch, saveCatch } from "@/lib/catchRepository";
@@ -263,12 +264,16 @@ export default function EditCatch() {
         <ChevronLeft className="w-4 h-4" /> {t("common.back")}
       </Link>
 
-      <div>
-        <h1 className="text-xl font-bold text-slate-800">{t("editCatch.title")}</h1>
-        <p className="text-sm text-slate-400">{t("editCatch.subtitle")}</p>
-      </div>
+      <PageSaveBar
+        title={t("editCatch.title")}
+        formId="edit-catch-form"
+        saving={saving}
+        saveLabel={t("editCatch.save")}
+        onCancel={() => navigate(`/catch-details?id=${id}`)}
+      />
+      <p className="text-sm text-slate-400 -mt-3">{t("editCatch.subtitle")}</p>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form id="edit-catch-form" onSubmit={handleSubmit} className="space-y-4">
         <div className="rounded-2xl bg-white border border-slate-100 p-4 shadow-sm space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -426,10 +431,6 @@ export default function EditCatch() {
             onChange={handlePhoto}
           />
         </div>
-
-        <Button type="submit" disabled={saving} className="w-full bg-cyan-600 hover:bg-cyan-700 h-11">
-          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : t("editCatch.save")}
-        </Button>
       </form>
     </div>
   );
