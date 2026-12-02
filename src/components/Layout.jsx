@@ -103,6 +103,10 @@ function ThemeToggle() {
   );
 }
 
+// v4.033 — "Заяви банер" / "Мои заявки" are open to every Търговец (water_owner)
+// too, not only to the explicit "Рекламодател" role: a merchant advertises its
+// own venue / water body without asking for a second role. (The server already
+// lets any signed-in user create an ad request.)
 const adNavItems = [
   { to: "/advertise", labelKey: "nav.advertise", icon: Megaphone, advertiserOnly: true },
   { to: "/my-ad-requests", labelKey: "nav.myAdRequests", icon: FileText, advertiserOnly: true },
@@ -161,7 +165,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
 
   const visibleAdItems = adNavItems.filter((item) => {
     if (item.adminOnly && !hasRole(user, "admin")) return false;
-    if (item.advertiserOnly && !hasAnyRole(user, ["advertiser", "admin"])) return false;
+    if (item.advertiserOnly && !hasAnyRole(user, ["advertiser", "water_owner", "admin"])) return false;
     if (!isMenuItemAllowed(item.to, allowedPaths, isAdmin)) return false;
     return true;
   });
@@ -180,7 +184,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
     const { to, labelKey, label, icon: Icon, end, adminOnly, waterOwnerOnly, advertiserOnly } = item;
     if (adminOnly && !hasRole(user, "admin")) return null;
     if (waterOwnerOnly && !hasRole(user, "water_owner") && !hasRole(user, "admin")) return null;
-    if (advertiserOnly && !hasAnyRole(user, ["advertiser", "admin"])) return false;
+    if (advertiserOnly && !hasAnyRole(user, ["advertiser", "water_owner", "admin"])) return false;
     return (
       <NavLink
         key={to}
