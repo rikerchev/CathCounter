@@ -221,16 +221,45 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
     </NavLink>
   );
 
+  const groupHeaderClass =
+    "flex items-center gap-3 px-4 py-3 w-full rounded-xl text-sm font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-muted-foreground dark:hover:bg-accent dark:hover:text-foreground transition-colors min-h-[48px]";
   const renderGroupBlock = (key, group) => (
     <div className="mt-1" key={key}>
-      <button
-        onClick={() => group.setOpen(!group.open)}
-        className="flex items-center gap-3 px-4 py-3 w-full rounded-xl text-sm font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-muted-foreground dark:hover:bg-accent dark:hover:text-foreground transition-colors min-h-[48px]"
-      >
-        <group.icon className="w-4 h-4" />
-        {group.label}
-        <ChevronDown className={`w-4 h-4 ml-auto transition-transform ${group.open ? "rotate-180" : ""}`} />
-      </button>
+      {group.to ? (
+        // v4.029 — the group header itself opens its own page (e.g. "Одобрени
+        // търговци" → all merchants) and expands the submenu; the chevron only
+        // folds / unfolds the submenu.
+        <div className="flex items-center">
+          <NavLink
+            to={group.to}
+            onClick={() => { group.setOpen(true); if (onNavigate) onNavigate(); }}
+            className={({ isActive }) =>
+              `flex items-center gap-3 px-4 py-3 flex-1 min-w-0 rounded-xl text-sm font-medium transition-colors min-h-[48px] ${
+                isActive
+                  ? "bg-cyan-50 text-cyan-700 dark:bg-accent dark:text-cyan-400"
+                  : "text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-muted-foreground dark:hover:bg-accent dark:hover:text-foreground"
+              }`
+            }
+          >
+            <group.icon className="w-4 h-4 shrink-0" />
+            <span className="truncate">{group.label}</span>
+          </NavLink>
+          <button
+            type="button"
+            onClick={() => group.setOpen(!group.open)}
+            aria-label={group.label}
+            className="p-3 rounded-xl text-slate-500 hover:bg-slate-50 dark:text-muted-foreground dark:hover:bg-accent min-h-[48px]"
+          >
+            <ChevronDown className={`w-4 h-4 transition-transform ${group.open ? "rotate-180" : ""}`} />
+          </button>
+        </div>
+      ) : (
+        <button onClick={() => group.setOpen(!group.open)} className={groupHeaderClass}>
+          <group.icon className="w-4 h-4" />
+          {group.label}
+          <ChevronDown className={`w-4 h-4 ml-auto transition-transform ${group.open ? "rotate-180" : ""}`} />
+        </button>
+      )}
       {group.open && (
         <div className="ml-4 mt-1 border-l border-slate-100 dark:border-border pl-3 space-y-1">
           {group.items.map((item) => group.itemRenderer(item))}
@@ -256,7 +285,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
       open: invMenuOpen, setOpen: setInvMenuOpen, itemRenderer: renderNavLink,
     },
     "group:traders": {
-      items: orderedTraderItems, label: t("nav.approvedTraders"), icon: Store,
+      items: orderedTraderItems, label: t("nav.approvedTraders"), icon: Store, to: "/approved-merchants",
       open: traderMenuOpen, setOpen: setTraderMenuOpen, itemRenderer: renderNavLink,
     },
     "group:ads": {

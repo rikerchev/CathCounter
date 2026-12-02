@@ -360,6 +360,10 @@ export const en = {
     "mbe.bgAuto": "Automatic from logo",
     "mbe.search": "Search by name…",
     "mbe.noResults": "No merchants found.",
+    "am.confirmDelete": "Delete \"{name}\"? This cannot be undone.",
+    "am.confirmDeleteAll": "Delete all rejected requests ({n})? This cannot be undone.",
+    "am.deleted": "Deleted.",
+    "am.deleteAllRejected": "Delete all rejected",
 
     "profile.title": "Profile Settings",
     "profile.subtitle": "Manage your account and preferences",

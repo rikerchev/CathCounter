@@ -314,6 +314,10 @@ export const bg = {
     "mbe.bgAuto": "Автоматично от логото",
     "mbe.search": "Търси по име…",
     "mbe.noResults": "Няма намерени търговци.",
+    "am.confirmDelete": "Изтриване на „{name}“? Това не може да се върне.",
+    "am.confirmDeleteAll": "Изтриване на всички отказани заявки ({n})? Това не може да се върне.",
+    "am.deleted": "Изтрито.",
+    "am.deleteAllRejected": "Изтрий всички отказани",
 
     "profile.title": "Настройки на профила",
     "profile.subtitle": "Управлявайте акаунта и предпочитанията",
