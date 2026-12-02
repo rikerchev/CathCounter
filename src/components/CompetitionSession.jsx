@@ -71,13 +71,20 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
   const prefs = sessionStore.getCountdownPrefs();
   const [manualOpen, setManualOpen] = useState(false);
   const [manualVal, setManualVal] = useState("");
-  // v4.021 — the quick times can be changed with a pencil; editSlot: 0 / 1 / "manual"
+  // v4.021 — the two quick times can be changed with a pencil; editSlot: 0 / 1
+  // v4.022 — no "manual" button any more: only these two times
   const quick = prefs.presets || PRESETS_SEC;
-  const [editSlot, setEditSlot] = useState("manual");
+  const [editSlot, setEditSlot] = useState(0);
   const isPreset = quick.includes(cd.preset);
+  // an old manual time (set before 4.022) is replaced by the nearest quick one when idle
+  useEffect(() => {
+    if (running || isPreset) return;
+    const nearest = quick.reduce((a, q) => (Math.abs(q - cd.preset) < Math.abs(a - cd.preset) ? q : a), quick[0]);
+    sessionStore.setCountdownPreset(nearest);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, isPreset, cd.preset, quick[0], quick[1]]);
   const openEdit = (slot) => {
-    const cur = slot === "manual" ? (isPreset ? prefs.manual || cd.preset : cd.preset) : quick[slot];
-    setManualVal(formatPreset(cur));
+    setManualVal(formatPreset(quick[slot]));
     setEditSlot(slot);
     setManualOpen(true);
   };
@@ -85,8 +92,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
   const applyManual = () => {
     const sec = parseMinutesInput(manualVal);
     if (sec == null) return;
-    if (editSlot === 0 || editSlot === 1) sessionStore.setQuickPreset(editSlot, sec);
-    else sessionStore.setCountdownPreset(sec, true);
+    sessionStore.setQuickPreset(editSlot, sec);
     setManualOpen(false);
   };
 
@@ -366,7 +372,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
           <p className="text-[11px] text-white/70 mt-1.5">{over ? t("spot.overtime") : t("spot.countdown")}</p>
         </div>
 
-        {/* popular times: two quick ones (editable), manual — each with a pencil (v4.021) */}
+        {/* the two quick times, each with a pencil to change it (v4.021, v4.022: no manual button) */}
         <div className="px-3 pb-1.5 flex items-center gap-1.5">
           {quick.map((sec, idx) => (
             <div key={idx} className="relative flex-1 min-w-0">
@@ -393,26 +399,6 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
               </button>
             </div>
           ))}
-          <div className="relative flex-1 min-w-0">
-            <button
-              type="button"
-              onClick={() => openEdit("manual")}
-              className={`w-full h-7 rounded-lg text-xs font-semibold transition-colors pl-1 pr-6 truncate ${
-                !isPreset ? "bg-cyan-600 text-white" : "bg-white/10 text-white/80 hover:bg-white/20"
-              }`}
-            >
-              {!isPreset ? `${formatPreset(cd.preset)} ${t("spot.min")}` : prefs.manual ? `${t("spot.manual")} · ${formatPreset(prefs.manual)}` : t("spot.manual")}
-            </button>
-            <button
-              type="button"
-              onClick={() => openEdit("manual")}
-              aria-label={t("spot.manualMinutes")}
-              title={t("spot.manualMinutes")}
-              className="absolute right-0.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-white/70 hover:bg-white/20"
-            >
-              <Pencil className="w-3 h-3" />
-            </button>
-          </div>
         </div>
         {manualOpen && (
           <div className="px-3 pb-2 flex items-center gap-1.5">
