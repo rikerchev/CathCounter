@@ -75,11 +75,41 @@ function ensureCatchWeatherColumns(): Promise<void> {
   return catchWeatherColumnsEnsured;
 }
 
+// v4.028 — the merchant banner columns (added by the v4.025 migration) are created
+// on first use too. Without the column the value is stripped below, so a banner
+// background (or description / link) chosen for a merchant was silently NOT saved
+// until the admin applied the migration. Only plain nullable TEXT columns are
+// added here — the migration's other steps (custom_ads, deactivating old ads) stay
+// in the migration.
+const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
+  water_bodies: ["ad_description", "ad_link", "banner_bg"],
+  venues: ["banner_bg"],
+};
+const merchantBannerEnsured = new Map<string, Promise<void>>();
+function ensureMerchantBannerColumns(table: string): Promise<void> {
+  let p = merchantBannerEnsured.get(table);
+  if (!p) {
+    p = (async () => {
+      // names come from the constant above, never from a request
+      for (const col of MERCHANT_BANNER_COLUMNS[table]) {
+        await sql.unsafe(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} TEXT`);
+      }
+      dbColumnsCache.delete(table);
+    })().catch((e) => {
+      merchantBannerEnsured.delete(table);
+      console.warn(`[entities] could not add the ${table} banner columns:`, e);
+    });
+    merchantBannerEnsured.set(table, p);
+  }
+  return p;
+}
+
 async function stripMissingColumns(
   table: string,
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   if (table === "catches" && CATCH_WEATHER_COLUMNS.some((col) => col in payload)) await ensureCatchWeatherColumns();
+  if (MERCHANT_BANNER_COLUMNS[table]?.some((col) => col in payload)) await ensureMerchantBannerColumns(table);
   try {
     let entry = dbColumnsCache.get(table);
     if (!entry || Date.now() - entry.at > 60_000) {

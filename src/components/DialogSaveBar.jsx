@@ -15,8 +15,10 @@ export default function DialogSaveBar({ title, formId, onSave, onCancel, saving 
   const { t } = useLanguage();
   const saveText = saveLabel || t("common.save");
   const cancelText = cancelLabel || t("common.cancel");
+  // v4.028 — -top-6: the dialog has p-6 and a sticky bar stops at the content edge,
+  // which left a 24px strip of the form visible ABOVE the bar while scrolling.
   return (
-    <div className="sticky top-0 z-10 -mx-6 -mt-6 px-6 pr-12 pt-5 pb-3 bg-background border-b flex items-center gap-2">
+    <div className="sticky -top-6 z-10 -mx-6 -mt-6 px-6 pr-12 pt-5 pb-3 bg-background border-b flex items-center gap-2">
       <DialogHeader className="flex-1 min-w-0">
         <DialogTitle className="truncate">{title}</DialogTitle>
       </DialogHeader>
