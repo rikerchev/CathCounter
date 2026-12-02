@@ -25,18 +25,21 @@ export const PLACES = {
 };
 
 // The 19 catch pictures (public/demo/photos/catch-01.jpg ... catch-19.jpg), all
-// carp ("Шаран") and crucian ("Каракуда"). They are spread over the demo
-// sessions below; their weights are made up.
-const PHOTO_CATCHES = [
-  ["Шаран", 2.1], ["Шаран", 1.6], ["Шаран", 1.2], ["Шаран", 2.4], ["Каракуда", 0.5],
-  ["Шаран", 3.2], ["Каракуда", 0.6], ["Каракуда", 0.7], ["Шаран", 1.4], ["Шаран", 2.8],
-  ["Шаран", 1.1], ["Шаран", 1.9], ["Шаран", 3.6], ["Шаран", 2.0], ["Шаран", 1.7],
-  ["Шаран", 2.6], ["Шаран", 3.0], ["Шаран", 2.3], ["Шаран", 1.8],
-].map(([species, w], i) => ({ species, w, photo: `/demo/photos/catch-${String(i + 1).padStart(2, "0")}.jpg` }));
+// carp ("Шаран") and crucian ("Каракуда"). Every picture also exists as three
+// lower-quality variants (-b mirrored, -c zoomed, -d mirrored crop), so EVERY
+// demo catch can have its own picture: 76 files, 64 of carp and 12 of crucian.
+const PHOTO_SPECIES = [
+  "Шаран", "Шаран", "Шаран", "Шаран", "Каракуда", "Шаран", "Каракуда", "Каракуда", "Шаран", "Шаран",
+  "Шаран", "Шаран", "Шаран", "Шаран", "Шаран", "Шаран", "Шаран", "Шаран", "Шаран",
+];
+const PHOTO_FILES = { "Шаран": [], "Каракуда": [] };
+PHOTO_SPECIES.forEach((sp, i) => {
+  const nn = String(i + 1).padStart(2, "0");
+  for (const suffix of ["", "-b", "-c", "-d"]) PHOTO_FILES[sp].push(`/demo/photos/catch-${nn}${suffix}.jpg`);
+});
 
-// Fish per session vary by 3-5 around a base of about 8; photos per session.
+// Fish per session vary by 3-5 around a base of about 8.
 const FISH_PER_SESSION = [7, 11, 5, 10, 12, 8, 6, 9];
-const PHOTOS_PER_SESSION = [2, 3, 2, 3, 2, 3, 2, 2];
 const PLACE_CYCLE = ["pisanets", "nikolovo", "kostandenets"];
 
 // The owner's real tackle lists (Bait entity, "Инвентар"): groundbait, bait,
@@ -123,21 +126,29 @@ function sessionDays() {
 function buildCatches() {
   const r = rng(42);
   const out = [];
-  const photoQueue = [...PHOTO_CATCHES];
+  // each picture is used once before any is used again (shuffled per species)
+  const pools = {};
+  const nextPhoto = (species) => {
+    if (!pools[species] || pools[species].length === 0) {
+      const list = [...PHOTO_FILES[species]];
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(r() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+      pools[species] = list;
+    }
+    return pools[species].pop();
+  };
   sessionDays().forEach(({ date, weekend }, si) => {
     const place = PLACES[PLACE_CYCLE[si % PLACE_CYCLE.length]];
     const total = FISH_PER_SESSION[si % FISH_PER_SESSION.length];
-    const photoCount = Math.min(PHOTOS_PER_SESSION[si % PHOTOS_PER_SESSION.length], photoQueue.length, total);
-    // spread the pictures evenly over the session's catches
-    const photoSlots = new Set(Array.from({ length: photoCount }, (_, k) => Math.floor(((k + 0.5) * total) / photoCount)));
     // weekends start in the morning, weekdays after work
     let t = new Date(date.getFullYear(), date.getMonth(), date.getDate(), weekend ? randInt(r, 6, 8) : randInt(r, 14, 15), randInt(r, 0, 50)).getTime();
     t += randInt(r, 20, 35) * 60000;
     for (let k = 0; k < total; k++) {
-      const photo = photoSlots.has(k) ? photoQueue.shift() : null;
-      const carp = photo ? photo.species === "Шаран" : r() > 0.35;
-      const species = photo ? photo.species : carp ? "Шаран" : "Каракуда";
-      const weight = photo ? photo.w : carp ? Math.round((1 + r() * 3.2) * 10) / 10 : Math.round((0.3 + r() * 0.6) * 10) / 10;
+      const carp = r() > 0.2;
+      const species = carp ? "Шаран" : "Каракуда";
+      const weight = carp ? Math.round((1 + r() * 3.2) * 10) / 10 : Math.round((0.3 + r() * 0.6) * 10) / 10;
       const rod = RODS[randInt(r, 0, 2)];
       const when = new Date(t).toISOString();
       out.push({
@@ -156,7 +167,7 @@ function buildCatches() {
         duration: randInt(r, 180, 420), // waiting time 3-7 min (seconds)
         weight,
         species,
-        photo_url: photo ? photo.photo : undefined,
+        photo_url: nextPhoto(species),
         ...weatherFor(new Date(when), r),
         notes: "",
         date: when,
