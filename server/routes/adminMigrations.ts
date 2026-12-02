@@ -588,6 +588,23 @@ const MIGRATIONS: Record<string, { label: string; run: () => Promise<void> }> = 
       await sql.unsafe(`ALTER TABLE catches ADD COLUMN IF NOT EXISTS pressure_trend DOUBLE PRECISION`);
     },
   },
+  "v4.025-own-ads-redesign": {
+    label: "v4.025 — Собствени реклами: много менюта, банер на търговеца (деактивира старите реклами)",
+    run: async () => {
+      await sql.unsafe(`ALTER TABLE custom_ads ADD COLUMN IF NOT EXISTS placements TEXT`);
+      await sql.unsafe(`ALTER TABLE custom_ads ADD COLUMN IF NOT EXISTS ad_version INTEGER`);
+      await sql.unsafe(`ALTER TABLE water_bodies ADD COLUMN IF NOT EXISTS ad_description TEXT`);
+      await sql.unsafe(`ALTER TABLE water_bodies ADD COLUMN IF NOT EXISTS ad_link TEXT`);
+      await sql.unsafe(`ALTER TABLE water_bodies ADD COLUMN IF NOT EXISTS banner_bg TEXT`);
+      await sql.unsafe(`ALTER TABLE venues ADD COLUMN IF NOT EXISTS banner_bg TEXT`);
+      // Старите реклами (ad_version IS NULL) се деактивират, за да се въведат
+      // наново по новите правила. Безопасно при повторно изпълнение: новите
+      // реклами имат ad_version = 2 и не се пипат.
+      await sql.unsafe(
+        `UPDATE custom_ads SET is_active = false, updated_at = now() WHERE ad_version IS NULL AND is_active = true`
+      );
+    },
+  },
   "v3.173-catch-air-pressure": {
     label: "v3.173 — Атмосферно налягане на улова (catches.air_pressure)",
     run: async () => {
@@ -940,6 +957,16 @@ export async function handleAdminMigrationsRoute(
             AND column_name IN ('water_temperature', 'wind_direction', 'pressure_trend')
         `;
         applied = (rows[0]?.n ?? 0) >= 3;
+      }
+      if (id === "v4.025-own-ads-redesign") {
+        const rows = await sql<{ n: number }[]>`
+          SELECT COUNT(*)::int AS n FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND ((table_name = 'custom_ads' AND column_name IN ('placements', 'ad_version'))
+              OR (table_name = 'water_bodies' AND column_name IN ('ad_description', 'ad_link', 'banner_bg'))
+              OR (table_name = 'venues' AND column_name = 'banner_bg'))
+        `;
+        applied = (rows[0]?.n ?? 0) >= 6;
       }
       if (id === "v3.173-catch-air-pressure") {
         const rows = await sql<{ n: number }[]>`

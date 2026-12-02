@@ -450,6 +450,12 @@ export const ENTITIES: Record<string, EntityDef> = {
       // any real advance warning. Same idempotency/reset rules as the other
       // two flags. See server/routes/adRenewals.ts.
       { name: "final_notice_sent", type: "boolean", required: false },
+      // v4.025 -- comma list of placements (menus) this title shows in; see
+      // src/lib/adCache.js bucketAdsByPosition(). `placement` above keeps the
+      // first one (legacy single-value enum) so older code keeps working.
+      { name: "placements", type: "string", required: false },
+      // v4.025 -- 2 = created by the redesigned "Собствени реклами" page.
+      { name: "ad_version", type: "integer", required: false },
     ],
     rules: {
       read: { kind: "public" },
@@ -755,6 +761,11 @@ export const ENTITIES: Record<string, EntityDef> = {
       // availability is opened — see WaterBodyManagement.jsx's
       // openSectorForm/createSectorAvailability.
       { name: "default_sectors_config", type: "string", required: false },
+      // v4.025 -- same banner fields the Venue entity has (description, link,
+      // banner background) so a water body can be a merchant in an ad banner.
+      { name: "ad_description", type: "string", required: false },
+      { name: "ad_link", type: "string", required: false },
+      { name: "banner_bg", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },
@@ -827,6 +838,10 @@ export const ENTITIES: Record<string, EntityDef> = {
       // outbound link instead of just logo + name. See AdBannerItem.jsx.
       { name: "ad_description", type: "string", required: false },
       { name: "ad_link", type: "string", required: false },
+      // v4.025 -- banner background (CSS color) shown behind the logo in the
+      // merchant's own banner; detected automatically from the logo, the
+      // admin may override it. NULL = default.
+      { name: "banner_bg", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

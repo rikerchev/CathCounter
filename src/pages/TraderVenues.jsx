@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Store, Download, Loader2, Power, Pencil, Trash2, Upload, X, Image as ImageIcon, Users } from "lucide-react";
+import { Store, Download, Loader2, Power, Pencil, Trash2, Image as ImageIcon, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -20,6 +19,8 @@ import { downloadInviteBrochure, downloadInvitePoster, LOGO_BG_COLORS, LOGO_SCAL
 import { hasRole } from "@/lib/roles";
 import BrochureContactDialog from "@/components/BrochureContactDialog";
 import MerchantRegistrationsDialog from "@/components/MerchantRegistrationsDialog";
+import MerchantBannerEditor from "@/components/MerchantBannerEditor";
+import { syncMerchantIntoAds } from "@/lib/merchantBanner";
 
 // v3.26 — same logo-size options CustomAds.jsx offers for an advertiser's
 // own logo (16×16 / 32×16 / 48×16 / auto). Meaningful here because a
@@ -80,7 +81,6 @@ export default function TraderVenues() {
   const { user } = useAuth();
   const { toast } = useToast();
   const isAdmin = hasRole(user, "admin");
-  const LOGO_SIZES = LOGO_SIZE_KEYS.map((o) => ({ ...o, label: o.labelKey ? t(o.labelKey) : o.label }));
   const LOGO_BG_OPTIONS = LOGO_BG_COLORS.map((o) => ({ ...o, label: t(LOGO_BG_COLOR_LABEL_KEYS[o.key]) }));
   const LOGO_SCALE_OPTIONS = LOGO_SCALES.map((o) => ({ ...o, label: t(LOGO_SCALE_LABEL_KEYS[o.key]) }));
 
@@ -94,7 +94,7 @@ export default function TraderVenues() {
   const emptyForm = {
     name: "", address: "", contact_phone: "", contact_email: "", website: "", logo_url: "", logo_size: "auto",
     logo_bg_color: "#ffffff", brochure_logo_size: "normal",
-    country: "", working_hours: "", ad_description: "", ad_link: "",
+    country: "", working_hours: "", ad_description: "", ad_link: "", banner_bg: "",
   };
   const [form, setForm] = useState(emptyForm);
   const [editingVenue, setEditingVenue] = useState(null);
@@ -104,7 +104,6 @@ export default function TraderVenues() {
   // CustomAds.jsx (base44.integrations.Core.UploadFile) — see the logo
   // field below. `logo_url` keeps storing a URL either way, just one the
   // merchant no longer has to type/host themselves.
-  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [downloadingId, setDownloadingId] = useState("");
   // v3.54 — "Изтрий" (permanent delete), separate from the existing
   // toggleActive (Power icon) below, which only ever flips is_active —
@@ -177,6 +176,7 @@ export default function TraderVenues() {
       working_hours: v.working_hours || "",
       ad_description: v.ad_description || "",
       ad_link: v.ad_link || "",
+      banner_bg: v.banner_bg || "",
     });
     setShowForm(true);
   }
@@ -201,9 +201,11 @@ export default function TraderVenues() {
       working_hours: form.working_hours,
       ad_description: form.ad_description,
       ad_link: form.ad_link,
+      banner_bg: form.banner_bg || null,
     };
     try {
       await base44.entities.Venue.update(editingVenue.id, payload);
+      if (isAdmin) await syncMerchantIntoAds("venue", { ...editingVenue, ...payload });
       toast({ title: t("tv.updated") });
       setShowForm(false);
       setEditingVenue(null);
@@ -432,85 +434,11 @@ export default function TraderVenues() {
               <Label>{t("tv.website")}</Label>
               <Input value={form.website} onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))} placeholder="https://" className="min-h-[44px]" />
             </div>
-            {/* v3.44 — used only when an admin later attaches this venue
-                to a partner-merchant ad banner (CustomAds.jsx) — the
-                banner's title comes from `name` above; these two fill in
-                the rest of what a manually-entered ad would otherwise need. */}
-            <div className="space-y-1.5">
-              <Label>{t("mr.adDescription")}</Label>
-              <Textarea value={form.ad_description} onChange={(e) => setForm((f) => ({ ...f, ad_description: e.target.value }))} rows={2} placeholder={t("mr.adDescriptionPlaceholder")} />
-              <p className="text-xs text-slate-400">{t("mr.adDescriptionHint")}</p>
-            </div>
-            <div className="space-y-1.5">
-              <Label>{t("mr.adLink")}</Label>
-              <Input value={form.ad_link} onChange={(e) => setForm((f) => ({ ...f, ad_link: e.target.value }))} placeholder={t("ca.linkPlaceholder")} className="min-h-[44px]" />
-              <p className="text-xs text-slate-400">{t("mr.adLinkHint")}</p>
-            </div>
-            <div className="space-y-1.5">
-              <Label>{t("tv.logo")}</Label>
-              <div className="flex items-center gap-3">
-                <div className="w-16 h-16 rounded-lg bg-white border border-slate-200 dark:bg-card dark:border-border flex items-center justify-center overflow-hidden shrink-0">
-                  {form.logo_url ? (
-                    <img src={form.logo_url} alt={t("ca.logoAlt")} className="w-full h-full object-contain p-1" />
-                  ) : (
-                    <Upload className="w-5 h-5 text-slate-300" />
-                  )}
-                </div>
-                <label className="flex-1 cursor-pointer">
-                  <span className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full rounded-md border border-input bg-transparent text-sm font-medium hover:bg-accent hover:text-accent-foreground transition-colors">
-                    {uploadingLogo ? (
-                      <><Loader2 className="w-4 h-4 animate-spin" /> {t("adv.uploading")}</>
-                    ) : (
-                      <><Upload className="w-4 h-4" /> {form.logo_url ? t("ca.changeLogo") : t("adv.uploadLogo")}</>
-                    )}
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    disabled={uploadingLogo}
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      setUploadingLogo(true);
-                      try {
-                        const { file_url } = await base44.integrations.Core.UploadFile({ file });
-                        setForm((prev) => ({ ...prev, logo_url: file_url }));
-                        toast({ title: t("adv.logoUploaded") });
-                      } catch (err) {
-                        toast({ title: t("adv.uploadError"), description: err.message });
-                      } finally {
-                        setUploadingLogo(false);
-                        e.target.value = "";
-                      }
-                    }}
-                  />
-                </label>
-                {form.logo_url && (
-                  <button
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, logo_url: "" }))}
-                    className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-accent"
-                    title={t("ca.removeLogo")}
-                  >
-                    <X className="w-4 h-4 text-slate-500" />
-                  </button>
-                )}
-              </div>
-            </div>
-            {/* v3.26 — same logo-size picker CustomAds.jsx offers for an
-                advertiser's own logo; see the LOGO_SIZE_KEYS comment above. */}
-            <div className="space-y-1.5">
-              <Label>{t("adv.logoSize")}</Label>
-              <Select value={form.logo_size} onValueChange={(v) => setForm((f) => ({ ...f, logo_size: v }))}>
-                <SelectTrigger className="min-h-[44px]"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {LOGO_SIZES.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <MerchantBannerEditor
+              value={form}
+              onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+              isAdmin={isAdmin}
+            />
             {/* v3.92 — the brochure/poster logo card's own SIZE, a separate
                 axis from its color below — see LOGO_SCALE_LABEL_KEYS comment
                 above. Requested together with the color picker: the default

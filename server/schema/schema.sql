@@ -1086,3 +1086,15 @@ ALTER TABLE catches ADD COLUMN IF NOT EXISTS air_pressure DOUBLE PRECISION;
 ALTER TABLE catches ADD COLUMN IF NOT EXISTS water_temperature DOUBLE PRECISION;
 ALTER TABLE catches ADD COLUMN IF NOT EXISTS wind_direction DOUBLE PRECISION;
 ALTER TABLE catches ADD COLUMN IF NOT EXISTS pressure_trend DOUBLE PRECISION;
+
+-- v4.025 -- "Собствени реклами" redesign: one title can show in SEVERAL menus
+-- (placements = comma list, e.g. "session,statistics"; `placement` keeps the
+-- first one for the legacy CHECK enum), ad_version = 2 marks ads created by the
+-- new compact page (older ads are deactivated by the migration), and merchant
+-- banner background / description / link live on the merchant itself.
+ALTER TABLE custom_ads ADD COLUMN IF NOT EXISTS placements TEXT;
+ALTER TABLE custom_ads ADD COLUMN IF NOT EXISTS ad_version INTEGER;
+ALTER TABLE water_bodies ADD COLUMN IF NOT EXISTS ad_description TEXT;
+ALTER TABLE water_bodies ADD COLUMN IF NOT EXISTS ad_link TEXT;
+ALTER TABLE water_bodies ADD COLUMN IF NOT EXISTS banner_bg TEXT;
+ALTER TABLE venues ADD COLUMN IF NOT EXISTS banner_bg TEXT;

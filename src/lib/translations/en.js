@@ -355,6 +355,9 @@ export const en = {
     "spot.anNoData": "Not enough finished casts for an analysis yet (at least 6).",
     "spot.rename": "Spot name",
     "spot.renameReset": "Reset to default name",
+    "mbe.preview": "Banner preview",
+    "mbe.bg": "Banner background",
+    "mbe.bgAuto": "Automatic from logo",
 
     "profile.title": "Profile Settings",
     "profile.subtitle": "Manage your account and preferences",

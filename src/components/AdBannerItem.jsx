@@ -3,6 +3,7 @@ import { useLanguage } from "@/lib/i18n";
 import { Link } from "react-router-dom";
 import { MERCHANT_TURN_SECONDS } from "@/lib/adCache";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { textColorForBg } from "@/lib/bannerColor";
 
 const LOGO_SIZE_CLASSES = {
   "16x16": "w-16 h-16",
@@ -139,6 +140,9 @@ function buildCarouselItems(ad, eligibleMerchantKeys) {
         description: m.description || "",
         logoUrl: m.logo_url || "",
         logoSize: m.logo_size || "auto",
+        // v4.025 — the merchant's own banner background (hex), see
+        // lib/bannerColor.js. Missing = the ad's own bg_class as before.
+        bg: m.bg || null,
         // v3.45 — the merchant's OWN link (venues.ad_link, falling back to
         // venues.website — see CustomAds.jsx's snapshotMerchant()) always
         // wins. If truly neither is set, this must NOT fall back to
@@ -262,6 +266,8 @@ export default function AdBannerItem({ ad, userCountry, eligibleMerchantKeys }) 
   if (!ad) return null;
 
   const size = SIZE_CLASSES[ad.banner_size] || SIZE_CLASSES.normal;
+  const activeBg = items.length > 0 ? (items[activeIndex] || items[0])?.bg || null : null;
+  const activeTextColor = activeBg ? textColorForBg(activeBg) : null;
 
   let displayTitle;
   let displayDescription;
@@ -367,11 +373,11 @@ export default function AdBannerItem({ ad, userCountry, eligibleMerchantKeys }) 
             instead (line-clamp-2 — only a name long enough to still overflow
             THAT gets an ellipsis) — the banner row simply grows a little
             taller for those names, since nothing here fixes its height. */}
-        <p className={`${size.title} font-bold ${ad.text_class || "text-white"} line-clamp-2 break-words`}>
+        <p className={`${size.title} font-bold ${activeBg ? "" : ad.text_class || "text-white"} line-clamp-2 break-words`}>
           {displayTitle}
         </p>
         {displayDescription && (
-          <p className={`${size.desc} ${ad.text_class || "text-white"} opacity-90 truncate`}>
+          <p className={`${size.desc} ${activeBg ? "" : ad.text_class || "text-white"} opacity-90 truncate`}>
             {displayDescription}
           </p>
         )}
@@ -383,7 +389,8 @@ export default function AdBannerItem({ ad, userCountry, eligibleMerchantKeys }) 
     <div
       data-ad-region="fishing"
       data-ad-keywords="fishing tackle bait rods"
-      className={`relative ${ad.bg_class || "bg-gradient-to-r from-cyan-600 to-blue-600"} rounded-md ${size.wrap} mx-2 my-0.5`}
+      className={`relative ${activeBg ? "" : ad.bg_class || "bg-gradient-to-r from-cyan-600 to-blue-600"} rounded-md ${size.wrap} mx-2 my-0.5`}
+      style={activeBg ? { background: activeBg, color: activeTextColor } : undefined}
     >
       {displayLink && isOnline ? (
         <Link to={displayLink} className="flex items-center gap-3 w-full">

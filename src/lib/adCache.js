@@ -323,8 +323,12 @@ export function bucketAdsByPosition(ads, placement) {
   const exactTop = [], exactBottom = [], genericTop = [], genericBottom = [];
   for (const a of ads || []) {
     const pos = a.banner_position || "top";
-    const isExact = a.placement === placement;
-    const isGeneric = a.placement === "all" || !a.placement;
+    // v4.025 -- an ad made by the new "Собствени реклами" page carries a LIST
+    // of menus in `placements` (comma separated; "all" = every page). Older
+    // ads only have the single `placement` and behave exactly as before.
+    const list = a.placements ? String(a.placements).split(",").map((x) => x.trim()).filter(Boolean) : null;
+    const isExact = list ? list.includes(placement) : a.placement === placement;
+    const isGeneric = list ? list.includes("all") && !isExact : a.placement === "all" || !a.placement;
     if (isExact) (pos === "bottom" ? exactBottom : exactTop).push(a);
     else if (isGeneric) (pos === "bottom" ? genericBottom : genericTop).push(a);
   }

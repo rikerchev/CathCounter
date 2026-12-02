@@ -14,6 +14,10 @@ import { useLanguage } from "@/lib/i18n";
 import { useToast } from "@/components/ui/use-toast";
 import { base44 } from "@/api/base44Client";
 import { LOGO_BG_COLORS, LOGO_SCALES } from "@/lib/brochure";
+import { useAuth } from "@/lib/AuthContext";
+import { hasRole } from "@/lib/roles";
+import MerchantBannerEditor from "@/components/MerchantBannerEditor";
+import { syncMerchantIntoAds } from "@/lib/merchantBanner";
 
 // v3.55 — same logo-size options TraderVenues.jsx already offers for a
 // commercial venue's own logo (see its own LOGO_SIZE_KEYS comment for the
@@ -61,12 +65,14 @@ const EMPTY = {
   location: "", country: "", latitude: "", longitude: "", usage_conditions: "",
   fish_population: "", max_depth: "", capacity: "", fee_per_person: "", logo_url: "", logo_size: "auto",
   logo_bg_color: "#ffffff", brochure_logo_size: "normal", region: "",
-  working_hours: "",
+  working_hours: "", ad_description: "", ad_link: "", banner_bg: "",
 };
 
 export default function WaterBodyEditDialog({ wb, open, onOpenChange, onSaved }) {
   const { t, lang } = useLanguage();
   const { toast } = useToast();
+  const { user } = useAuth();
+  const isAdmin = hasRole(user, "admin");
   const LOGO_SIZES = LOGO_SIZE_KEYS.map((o) => ({ ...o, label: o.labelKey ? t(o.labelKey) : o.label }));
   const LOGO_BG_OPTIONS = LOGO_BG_COLORS.map((o) => ({ ...o, label: t(LOGO_BG_COLOR_LABEL_KEYS[o.key]) }));
   const LOGO_SCALE_OPTIONS = LOGO_SCALES.map((o) => ({ ...o, label: t(LOGO_SCALE_LABEL_KEYS[o.key]) }));
@@ -103,6 +109,9 @@ export default function WaterBodyEditDialog({ wb, open, onOpenChange, onSaved })
         logo_bg_color: wb.logo_bg_color || "#ffffff",
         brochure_logo_size: wb.brochure_logo_size || "normal",
         working_hours: wb.working_hours || "",
+        ad_description: wb.ad_description || "",
+        ad_link: wb.ad_link || "",
+        banner_bg: wb.banner_bg || "",
       });
     }
   }, [wb]);
@@ -142,7 +151,7 @@ export default function WaterBodyEditDialog({ wb, open, onOpenChange, onSaved })
     if (!form.region.trim()) { alert(t("wbd.enterRegion")); return; }
     setSaving(true);
     try {
-      await onSaved({
+      const payload = {
         name: form.name,
         owner_name: form.owner_name,
         contact_phone: form.contact_phone,
@@ -163,7 +172,12 @@ export default function WaterBodyEditDialog({ wb, open, onOpenChange, onSaved })
         logo_bg_color: form.logo_bg_color || "#ffffff",
         brochure_logo_size: form.brochure_logo_size || "normal",
         working_hours: form.working_hours || null,
-      });
+        ad_description: form.ad_description || null,
+        ad_link: form.ad_link || null,
+        banner_bg: form.banner_bg || null,
+      };
+      await onSaved(payload);
+      if (isAdmin && wb) await syncMerchantIntoAds("water_body", { ...wb, ...payload });
     } finally {
       setSaving(false);
     }
@@ -264,71 +278,11 @@ export default function WaterBodyEditDialog({ wb, open, onOpenChange, onSaved })
               <Input type="number" step="any" value={form.fee_per_person} onChange={(e) => set("fee_per_person", e.target.value)} className="min-h-[44px]" />
             </div>
           </div>
-          <div className="space-y-1.5">
-            <Label>{t("wbd.logoUrl")}</Label>
-            <div className="flex items-center gap-3">
-              <div className="w-16 h-16 rounded-lg bg-white border border-slate-200 dark:bg-card dark:border-border flex items-center justify-center overflow-hidden shrink-0">
-                {form.logo_url ? (
-                  <img src={form.logo_url} alt={t("ca.logoAlt")} className="w-full h-full object-contain p-1" />
-                ) : (
-                  <ImageIcon className="w-5 h-5 text-slate-300" />
-                )}
-              </div>
-              <label className="flex-1 cursor-pointer">
-                <span className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full rounded-md border border-input bg-transparent text-sm font-medium hover:bg-accent hover:text-accent-foreground transition-colors">
-                  {uploadingLogo ? (
-                    <><Loader2 className="w-4 h-4 animate-spin" /> {t("adv.uploading")}</>
-                  ) : (
-                    <><Upload className="w-4 h-4" /> {form.logo_url ? t("ca.changeLogo") : t("adv.uploadLogo")}</>
-                  )}
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  disabled={uploadingLogo}
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    setUploadingLogo(true);
-                    try {
-                      const { file_url } = await base44.integrations.Core.UploadFile({ file });
-                      set("logo_url", file_url);
-                      toast({ title: t("adv.logoUploaded") });
-                    } catch (err) {
-                      toast({ title: t("adv.uploadError"), description: err.message });
-                    } finally {
-                      setUploadingLogo(false);
-                      e.target.value = "";
-                    }
-                  }}
-                />
-              </label>
-              {form.logo_url && (
-                <button
-                  type="button"
-                  onClick={() => set("logo_url", "")}
-                  className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-accent"
-                  title={t("ca.removeLogo")}
-                >
-                  <X className="w-4 h-4 text-slate-500" />
-                </button>
-              )}
-            </div>
-          </div>
-          {/* v3.55 — same logo-size picker TraderVenues.jsx offers for a
-              commercial venue's own logo; see the LOGO_SIZE_KEYS comment above. */}
-          <div className="space-y-1.5">
-            <Label>{t("adv.logoSize")}</Label>
-            <Select value={form.logo_size} onValueChange={(v) => set("logo_size", v)}>
-              <SelectTrigger className="min-h-[44px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {LOGO_SIZES.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <MerchantBannerEditor
+            value={form}
+            onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+            isAdmin={isAdmin}
+          />
           {/* v3.92 — the brochure/poster logo card's own SIZE, a separate
               axis from its color below — see LOGO_SCALE_LABEL_KEYS comment
               above. */}
