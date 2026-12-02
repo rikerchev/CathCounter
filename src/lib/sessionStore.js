@@ -911,12 +911,33 @@ function readCdPref() {
 
 // The last used countdown and the last manual one are remembered on the device
 // (the popular 5 / 10 min are fixed buttons; "manual" keeps the angler's own time).
+// v4.021 — the two quick times are editable too (a pencil next to each): `presets`.
+export const DEFAULT_QUICK_PRESETS = [300, 600];
+function quickPresets(p) {
+  const a = Array.isArray(p && p.presets) ? p.presets : [];
+  return DEFAULT_QUICK_PRESETS.map((d, i) => (a[i] ? clampPresetSec(a[i]) : d));
+}
 export function getCountdownPrefs() {
   const p = readCdPref();
   return {
     preset: clampPresetSec(p.preset || DEFAULT_PRESET_SEC),
     manual: p.manual ? clampPresetSec(p.manual) : null,
+    presets: quickPresets(p),
   };
+}
+
+// Changes one of the quick times (index 0 or 1) and starts using it.
+export function setQuickPreset(index, sec) {
+  const s = clampPresetSec(sec);
+  try {
+    const cur = readCdPref();
+    const presets = quickPresets(cur);
+    if (index === 0 || index === 1) presets[index] = s;
+    localStorage.setItem(CD_PREF_KEY, JSON.stringify({ ...cur, presets }));
+  } catch {
+    // ignore
+  }
+  setCountdownPreset(s);
 }
 
 function rememberCdPref(preset, manual) {

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Square, Ban, RotateCcw, Lightbulb, X, Check, Fish } from "lucide-react";
+import { Square, Ban, RotateCcw, Lightbulb, X, Check, Fish, Pencil } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import * as sessionStore from "@/lib/sessionStore";
 import { logRodCast } from "@/lib/rodCastRepository";
@@ -71,12 +71,22 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
   const prefs = sessionStore.getCountdownPrefs();
   const [manualOpen, setManualOpen] = useState(false);
   const [manualVal, setManualVal] = useState("");
-  const isPreset = PRESETS_SEC.includes(cd.preset);
+  // v4.021 — the quick times can be changed with a pencil; editSlot: 0 / 1 / "manual"
+  const quick = prefs.presets || PRESETS_SEC;
+  const [editSlot, setEditSlot] = useState("manual");
+  const isPreset = quick.includes(cd.preset);
+  const openEdit = (slot) => {
+    const cur = slot === "manual" ? (isPreset ? prefs.manual || cd.preset : cd.preset) : quick[slot];
+    setManualVal(formatPreset(cur));
+    setEditSlot(slot);
+    setManualOpen(true);
+  };
 
   const applyManual = () => {
     const sec = parseMinutesInput(manualVal);
     if (sec == null) return;
-    sessionStore.setCountdownPreset(sec, true);
+    if (editSlot === 0 || editSlot === 1) sessionStore.setQuickPreset(editSlot, sec);
+    else sessionStore.setCountdownPreset(sec, true);
     setManualOpen(false);
   };
 
@@ -356,35 +366,53 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
           <p className="text-[11px] text-white/70 mt-1.5">{over ? t("spot.overtime") : t("spot.countdown")}</p>
         </div>
 
-        {/* popular times: 5 min, 10 min, manual */}
+        {/* popular times: two quick ones (editable), manual — each with a pencil (v4.021) */}
         <div className="px-3 pb-1.5 flex items-center gap-1.5">
-          {PRESETS_SEC.map((sec) => (
+          {quick.map((sec, idx) => (
+            <div key={idx} className="relative flex-1 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setManualOpen(false);
+                  sessionStore.setCountdownPreset(sec);
+                }}
+                className={`w-full h-7 rounded-lg text-xs font-semibold transition-colors pl-1 pr-6 truncate ${
+                  cd.preset === sec ? "bg-cyan-600 text-white" : "bg-white/10 text-white/80 hover:bg-white/20"
+                }`}
+              >
+                {formatPreset(sec)} {t("spot.min")}
+              </button>
+              <button
+                type="button"
+                onClick={() => openEdit(idx)}
+                aria-label={t("spot.manualMinutes")}
+                title={t("spot.manualMinutes")}
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-white/70 hover:bg-white/20"
+              >
+                <Pencil className="w-3 h-3" />
+              </button>
+            </div>
+          ))}
+          <div className="relative flex-1 min-w-0">
             <button
-              key={sec}
               type="button"
-              onClick={() => {
-                setManualOpen(false);
-                sessionStore.setCountdownPreset(sec);
-              }}
-              className={`flex-1 h-7 rounded-lg text-xs font-semibold transition-colors ${
-                cd.preset === sec ? "bg-cyan-600 text-white" : "bg-white/10 text-white/80 hover:bg-white/20"
+              onClick={() => openEdit("manual")}
+              className={`w-full h-7 rounded-lg text-xs font-semibold transition-colors pl-1 pr-6 truncate ${
+                !isPreset ? "bg-cyan-600 text-white" : "bg-white/10 text-white/80 hover:bg-white/20"
               }`}
             >
-              {sec / 60} {t("spot.min")}
+              {!isPreset ? `${formatPreset(cd.preset)} ${t("spot.min")}` : prefs.manual ? `${t("spot.manual")} · ${formatPreset(prefs.manual)}` : t("spot.manual")}
             </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => {
-              setManualVal(formatPreset(isPreset ? prefs.manual || cd.preset : cd.preset));
-              setManualOpen((v) => !v);
-            }}
-            className={`flex-1 h-7 rounded-lg text-xs font-semibold transition-colors ${
-              !isPreset ? "bg-cyan-600 text-white" : "bg-white/10 text-white/80 hover:bg-white/20"
-            }`}
-          >
-            {!isPreset ? `${formatPreset(cd.preset)} ${t("spot.min")}` : prefs.manual ? `${t("spot.manual")} · ${formatPreset(prefs.manual)}` : t("spot.manual")}
-          </button>
+            <button
+              type="button"
+              onClick={() => openEdit("manual")}
+              aria-label={t("spot.manualMinutes")}
+              title={t("spot.manualMinutes")}
+              className="absolute right-0.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-white/70 hover:bg-white/20"
+            >
+              <Pencil className="w-3 h-3" />
+            </button>
+          </div>
         </div>
         {manualOpen && (
           <div className="px-3 pb-2 flex items-center gap-1.5">
