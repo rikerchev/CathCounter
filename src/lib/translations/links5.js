@@ -1,0 +1,20 @@
+// v5.002 — the link from the menu to the public website
+export const links5Translations = {
+  bg: { "nav.publicSite": "Публичен сайт" },
+  cs: { "nav.publicSite": "Veřejný web" },
+  de: { "nav.publicSite": "Öffentliche Website" },
+  en: { "nav.publicSite": "Public website" },
+  es: { "nav.publicSite": "Sitio público" },
+  fr: { "nav.publicSite": "Site public" },
+  hu: { "nav.publicSite": "Nyilvános weboldal" },
+  it: { "nav.publicSite": "Sito pubblico" },
+  mk: { "nav.publicSite": "Јавна страница" },
+  nl: { "nav.publicSite": "Openbare website" },
+  pl: { "nav.publicSite": "Strona publiczna" },
+  ro: { "nav.publicSite": "Site public" },
+  ru: { "nav.publicSite": "Публичный сайт" },
+  sk: { "nav.publicSite": "Verejný web" },
+  sr: { "nav.publicSite": "Javni sajt" },
+  tr: { "nav.publicSite": "Genel web sitesi" },
+  uk: { "nav.publicSite": "Публічний сайт" },
+};

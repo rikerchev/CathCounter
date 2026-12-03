@@ -6,6 +6,27 @@
 // per tab and not touched here.)
 import { isDemoMode } from "./demoMode";
 
+// v5.002 — the "Демо" tab of the public pages opens  /?demo=1&lang=xx  in a NEW browser tab:
+// the demo starts straight away (no sign-in screen), in the language of that page. The flag
+// lives in sessionStorage, i.e. in that tab only; the address is cleaned afterwards.
+const DEMO_LANG_KEY = "catchcount_demo_lang";
+const DEMO_LANGS = ["bg", "cs", "de", "en", "es", "fr", "hu", "it", "mk", "nl", "pl", "ro", "ru", "sk", "sr", "tr", "uk"];
+(function enterDemoFromLink() {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("demo") !== "1") return;
+    sessionStorage.setItem("catchcount_demo_mode", "1");
+    const lang = String(q.get("lang") || "").toLowerCase();
+    if (DEMO_LANGS.includes(lang)) sessionStorage.setItem(DEMO_LANG_KEY, lang);
+    q.delete("demo");
+    q.delete("lang");
+    const rest = q.toString();
+    window.history.replaceState(null, "", window.location.pathname + (rest ? "?" + rest : "") + window.location.hash);
+  } catch {
+    // ignore: the demo can still be opened from the sign-in screen
+  }
+})();
+
 function installMemoryLocalStorage() {
   let real = null;
   try {
@@ -14,6 +35,16 @@ function installMemoryLocalStorage() {
     return; // storage blocked: the app already copes with that
   }
   const mem = new Map([["token", "demo-token"]]);
+  // v5.002 — opened from a public page: that page's language (see enterDemoFromLink below)
+  try {
+    const l = sessionStorage.getItem(DEMO_LANG_KEY);
+    if (l) {
+      mem.set("appLang", l);
+      mem.set("appLangExplicit", "1");
+    }
+  } catch {
+    // ignore
+  }
   // v4.039 — the demo opens in the language the person already picked (or the
   // one detected from the country) on the sign-in screen, not always Bulgarian.
   for (const k of ["appLang", "appLangExplicit"]) {

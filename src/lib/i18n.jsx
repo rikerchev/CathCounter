@@ -21,6 +21,7 @@ import { en } from "./translations/en";
 import { bg } from "./translations/bg";
 import { authTranslations } from "./translations/authTranslations";
 import { spots5Translations } from "./translations/spots5";
+import { links5Translations } from "./translations/links5";
 
 const baseTranslations = {
   en,
@@ -31,7 +32,7 @@ const baseTranslations = {
 // v4.039 — the sign-up / password-recovery / demo strings ("auth.*", see
 // translations/authTranslations.js) are merged into every language here.
 export const translations = Object.fromEntries(
-  Object.entries(baseTranslations).map(([code, dict]) => [code, { ...dict, ...(authTranslations[code] || {}), ...(spots5Translations[code] || {}) }])
+  Object.entries(baseTranslations).map(([code, dict]) => [code, { ...dict, ...(authTranslations[code] || {}), ...(spots5Translations[code] || {}), ...(links5Translations[code] || {}) }])
 );
 
 const LanguageContext = createContext();

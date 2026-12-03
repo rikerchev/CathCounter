@@ -45,6 +45,7 @@ import InstallAppBanner from "@/components/InstallAppBanner";
 import SyncStatus from "@/components/SyncStatus";
 import NotificationsBell from "@/components/NotificationsBell";
 import { APP_VERSION } from "@/lib/version";
+import { publicSiteUrl } from "@/lib/publicSite";
 import { hasRole, hasAnyRole } from "@/lib/roles";
 import { useRodTimerMonitor } from "@/hooks/useRodTimerMonitor";
 import { useCompetitionAlerts } from "@/hooks/useCompetitionAlerts";
@@ -331,7 +332,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
 }
 
 export default function Layout() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
   // v3.121 — set by the hierarchical back button (src/lib/backNavigation.js)
   // when leaving a page that belongs to a submenu: the menu opens with that
@@ -421,6 +422,10 @@ export default function Layout() {
               <Link to="/terms" className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline">
                 {t("nav.terms")}
               </Link>
+              {/* v5.002 — the public website (what Google sees), in the language of the app, in a new tab */}
+              <a href={publicSiteUrl(lang)} target="_blank" rel="noopener" className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline">
+                {t("nav.publicSite")}
+              </a>
               <span className="text-[10px] text-slate-400 dark:text-muted-foreground">v{APP_VERSION}</span>
             </div>
          </div>
@@ -496,6 +501,9 @@ export default function Layout() {
                 <Link to="/terms" onClick={() => setMobileOpen(false)} className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline">
                   {t("nav.terms")}
                 </Link>
+                <a href={publicSiteUrl(lang)} target="_blank" rel="noopener" onClick={() => setMobileOpen(false)} className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline">
+                  {t("nav.publicSite")}
+                </a>
                 <span className="text-[10px] text-slate-400 dark:text-muted-foreground">v{APP_VERSION}</span>
               </div>
             </div>
