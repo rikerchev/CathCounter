@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/select";
 import { Plus, Trash2, Pencil, Check, X, Boxes, Loader2, ExternalLink, Download, Upload } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
+import SortSelect from "@/components/SortSelect";
+import { getSort, setSort, sortItems } from "@/lib/tacklePrefs";
 import { exportToExcel, parseExcelFile } from "@/lib/excelUtils";
 
 const CATEGORY_LABELS = {
@@ -32,6 +34,8 @@ export default function UserInventoryPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
+  // v5.007 — the order of the list: latest added / alphabetical / by brand (remembered)
+  const [sort, setSortState] = useState(() => getSort("mine", "recent"));
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [newForm, setNewForm] = useState({
@@ -165,7 +169,7 @@ export default function UserInventoryPage() {
     }
   };
 
-  const filtered = filter === "all" ? items : items.filter((it) => (it.category || "bait") === filter);
+  const filtered = sortItems(filter === "all" ? items : items.filter((it) => (it.category || "bait") === filter), sort);
   const categories = Object.keys(CATEGORY_LABELS);
 
   return (
@@ -291,6 +295,9 @@ export default function UserInventoryPage() {
             {CATEGORY_LABELS[cat]}
           </button>
         ))}
+        <div className="ml-auto">
+          <SortSelect value={sort} onChange={(m) => { setSort("mine", m); setSortState(m); }} />
+        </div>
       </div>
 
       {/* List */}

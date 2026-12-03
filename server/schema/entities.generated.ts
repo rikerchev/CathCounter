@@ -127,6 +127,7 @@ export const ENTITIES: Record<string, EntityDef> = {
     columns: [
       { name: "name", type: "string", required: true },
       { name: "category", type: "enum", required: false, enumValues: ["rod", "groundbait", "bait", "hook", "line", "feeder", "other"] },
+      { name: "brand", type: "string", required: false },
     ],
     rules: {
       read: { kind: "owner", field: "created_by_id" },

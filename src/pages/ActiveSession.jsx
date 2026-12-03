@@ -15,6 +15,7 @@ import { refreshWeatherCache, fetchWeather, getLastKnownWeather, getAdviceBaseli
 import { buildAdvice } from "@/lib/fishActivity";
 import FishAdvice from "@/components/FishAdvice";
 import { listBait } from "@/lib/baitRepository";
+import { applyTacklePrefs } from "@/lib/tacklePrefs";
 import { saveCatch, updateCatchLocation } from "@/lib/catchRepository";
 import { resolveTimes, spotStats, MAX_SPOTS, MAX_COMPETITION_RODS } from "@/lib/competition";
 import { useAuth } from "@/lib/AuthContext";
@@ -325,9 +326,11 @@ export default function ActiveSession() {
     return () => window.removeEventListener("catchcount:cast", onCast);
   }, [runAdvice]);
 
+  // v5.007 — the inventory as the person arranged it in "Инвентар": the unticked items are
+  // left out and every group is in the chosen order (applyTacklePrefs)
   const loadTackle = useCallback(async () => {
     try {
-      setTackle(await listBait());
+      setTackle(applyTacklePrefs(await listBait()));
     } catch {
       // non-blocking
     }
@@ -335,6 +338,8 @@ export default function ActiveSession() {
 
   useEffect(() => {
     loadTackle();
+    window.addEventListener("catchcount:tackle-prefs", loadTackle);
+    return () => window.removeEventListener("catchcount:tackle-prefs", loadTackle);
   }, [loadTackle]);
 
   // v4.006 — a frozen countdown ("Изваждане") with NO save dialog open is a leftover

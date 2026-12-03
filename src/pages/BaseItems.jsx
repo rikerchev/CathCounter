@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/select";
 import { Plus, Trash2, Pencil, Check, X, Package, Loader2, ExternalLink, Download, Upload } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
+import SortSelect from "@/components/SortSelect";
+import { getSort, setSort, sortItems } from "@/lib/tacklePrefs";
 import { useLanguage } from "@/lib/i18n";
 import { exportToExcel, parseExcelFile } from "@/lib/excelUtils";
 
@@ -28,6 +30,8 @@ export default function BaseItems() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
+  // v5.007 — the order of the list: latest added / alphabetical / by brand (remembered)
+  const [sort, setSortState] = useState(() => getSort("base", "default"));
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [newForm, setNewForm] = useState({
@@ -155,7 +159,7 @@ export default function BaseItems() {
     }
   };
 
-  const filtered = filter === "all" ? items : items.filter((it) => it.category === filter);
+  const filtered = sortItems(filter === "all" ? items : items.filter((it) => it.category === filter), sort);
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
@@ -254,6 +258,9 @@ export default function BaseItems() {
             {t(labelKey)}
           </button>
         ))}
+        <div className="ml-auto">
+          <SortSelect withDefault value={sort} onChange={(m) => { setSort("base", m); setSortState(m); }} />
+        </div>
       </div>
 
       {/* List */}
