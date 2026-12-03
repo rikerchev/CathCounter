@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { base44 } from "@/api/base44Client";
-import RodTimer from "@/components/RodTimer";
 import CompetitionPanel from "@/components/CompetitionPanel";
 import CompetitionSession from "@/components/CompetitionSession";
+import SpotSession from "@/components/SpotSession";
 import SpotSetup from "@/components/SpotSetup";
 import { ROD_COLORS, spotColorIndex, spotShape } from "@/lib/rodColors";
 import SaveCatchDialog from "@/components/SaveCatchDialog";
@@ -15,9 +15,8 @@ import { refreshWeatherCache, fetchWeather, getLastKnownWeather, getAdviceBaseli
 import { buildAdvice } from "@/lib/fishActivity";
 import FishAdvice from "@/components/FishAdvice";
 import { listBait } from "@/lib/baitRepository";
-import { saveCatch, updateCatchLocation, listCatchesByUser } from "@/lib/catchRepository";
-import { parseCatchDate } from "@/lib/dateUtils";
-import { resolveTimes, spotStats } from "@/lib/competition";
+import { saveCatch, updateCatchLocation } from "@/lib/catchRepository";
+import { resolveTimes, spotStats, MAX_SPOTS, MAX_COMPETITION_RODS } from "@/lib/competition";
 import { useAuth } from "@/lib/AuthContext";
 import { getAllCatches, getAllPendingPhotos } from "@/lib/localDb";
 import { uploadAllPendingPhotos } from "@/lib/pendingPhotos";
@@ -62,37 +61,12 @@ export default function ActiveSession() {
   const [mixedGroundbaits, setMixedGroundbaits] = useState(sessionStore.getMixedGroundbaits());
   // v3.158 — "Състезание" mode (see CompetitionPanel / lib/competition.js).
   const [competition, setCompetition] = useState(sessionStore.getCompetition());
-  // v3.145 — per-rod fish count / total weight of the live session, shown on
-  // the rod banner: { [rodNumber]: { count, weight } }.
-  const [rodStats, setRodStats] = useState({});
-  const refreshRodStats = useCallback(async () => {
-    // v3.158 — in competition mode only catches since the race start count.
-    const comp = sessionStore.getCompetition();
-    const compStart = comp.enabled ? resolveTimes(comp).start : null;
-    const start = compStart || sessionStore.getState().sessionStartTime;
-    if (!start) {
-      setRodStats({});
-      return;
-    }
-    try {
-      const all = await listCatchesByUser(user?.id);
-      const out = {};
-      for (const c of all) {
-        if (c.rod == null) continue;
-        // 60 s tolerance: a catch time can be stored without seconds.
-        if (parseCatchDate(c).getTime() < start - 60000) continue;
-        const r = out[c.rod] || (out[c.rod] = { count: 0, weight: 0 });
-        r.count += 1;
-        r.weight += Number(c.weight) || 0;
-      }
-      setRodStats(out);
-    } catch {
-      // non-blocking
-    }
-  }, [user?.id]);
+  // v5.001 — the spots of the normal session: ONE countdown each (see SpotSession / lib/sessionStore.js)
+  const [spotLog, setSpotLogState] = useState(sessionStore.getSpotLog());
   const autoLocationRef = useRef(false);
-  // v4.001 — in competition mode a landed fish belongs to a cast of the shared
-  // countdown; the cast stays "being landed" until the catch is really saved.
+  // v4.001 — a landed fish belongs to a cast (competition: of the shared countdown; v5.001:
+  // of a spot's own countdown); the cast stays "being landed" until the catch is really
+  // saved. false = a plain catch; { spot: null } = the competition; { spot: n } = spot n.
   const landingRef = useRef(false);
   const sessionLocation = rods.map((r) => r.config?.location).filter(Boolean)[0] || null;
   const appLock = useAppLockPrompt();
@@ -125,6 +99,7 @@ export default function ActiveSession() {
         setSessionActive(sessionStore.isSessionActive());
         setMixedGroundbaits(sessionStore.getMixedGroundbaits());
         setCompetition(sessionStore.getCompetition());
+        setSpotLogState(sessionStore.getSpotLog());
         toast({ title: t("session.cloudSessionFound") });
       } else {
         sessionStore.syncNow();
@@ -161,14 +136,9 @@ export default function ActiveSession() {
       setSessionActive(sessionStore.isSessionActive());
       setMixedGroundbaits(sessionStore.getMixedGroundbaits());
       setCompetition(sessionStore.getCompetition());
-      refreshRodStats();
+      setSpotLogState(sessionStore.getSpotLog());
     });
-  }, [refreshRodStats]);
-
-  // v3.145 — initial load, and again whenever the session starts/ends.
-  useEffect(() => {
-    refreshRodStats();
-  }, [refreshRodStats, sessionActive]);
+  }, []);
 
   // Auto-set water body name from coordinates when session becomes active
   useEffect(() => {
@@ -302,7 +272,9 @@ export default function ActiveSession() {
   // button closes it too: CompetitionSession reports whether it is visible
   const [analysisVisible, setAnalysisVisible] = useState(false);
   const [adviceCloseTick, setAdviceCloseTick] = useState(0);
-  const adviceShown = adviceList.length > 0 || (competition.enabled && (analysisOpen || analysisVisible));
+  // v5.001 — the analysis of the spots is there in the competition and in a normal session with 2+ spots
+  const analysisAvailable = competition.enabled || rods.length >= 2;
+  const adviceShown = adviceList.length > 0 || (analysisAvailable && (analysisOpen || analysisVisible));
   const handleAdviceButton = async () => {
     if (adviceBusy) return;
     if (adviceShown) {
@@ -311,15 +283,15 @@ export default function ActiveSession() {
       setAdviceCloseTick((n) => n + 1);
       return;
     }
-    if (competition.enabled) setAnalysisOpen(true);
+    if (analysisAvailable) setAnalysisOpen(true);
     if (weatherLat == null || weatherLng == null) {
-      if (!competition.enabled) toast({ title: t("fa.noLocation"), variant: "destructive" });
+      if (!analysisAvailable) toast({ title: t("fa.noLocation"), variant: "destructive" });
       return;
     }
     setAdviceBusy(true);
     try {
       const shown = await runAdvice("manual");
-      if (!shown && !competition.enabled) toast({ title: t("fa.noWeather"), variant: "destructive" });
+      if (!shown && !analysisAvailable) toast({ title: t("fa.noWeather"), variant: "destructive" });
     } finally {
       setAdviceBusy(false);
     }
@@ -382,9 +354,23 @@ export default function ActiveSession() {
     return () => clearTimeout(id);
   }, [landingAt, dialogOpen]);
 
-  const handleLandFish = (data, castId) => {
-    // castId is given by the competition screen only (the rod timers have none)
-    landingRef.current = castId != null;
+  // v5.001 — the same for the spots of the normal session: a frozen spot countdown with no
+  // save dialog open is released after a moment
+  const spotLandings = Object.values(spotLog.timers || {}).filter((x) => x && x.landingAt).length;
+  useEffect(() => {
+    if (!spotLandings || dialogOpen) return undefined;
+    const id = setTimeout(() => {
+      if (!dialogOpenRef.current) {
+        landingRef.current = false;
+        sessionStore.cancelAllSpotLandings();
+      }
+    }, 1500);
+    return () => clearTimeout(id);
+  }, [spotLandings, dialogOpen]);
+
+  const handleLandFish = (data, castId, spotId) => {
+    // castId is given by the competition screen (spotId = null) and by the spot cards (spotId = the spot)
+    landingRef.current = castId != null ? { spot: spotId != null ? spotId : null } : false;
     setPendingCatch(data);
     setDialogOpen(true);
   };
@@ -394,18 +380,15 @@ export default function ActiveSession() {
   const handleDialogOpenChange = (v) => {
     setDialogOpen(v);
     if (!v && landingRef.current) {
+      const l = landingRef.current;
       landingRef.current = false;
-      sessionStore.cancelCompetitionLanding();
+      if (l.spot != null) sessionStore.cancelSpotLanding(l.spot);
+      else sessionStore.cancelCompetitionLanding();
     }
   };
 
   const addRod = () => {
     sessionStore.addRod();
-    setRods(sessionStore.getRods());
-  };
-
-  const removeRod = (id) => {
-    sessionStore.removeRod(id);
     setRods(sessionStore.getRods());
   };
 
@@ -530,11 +513,14 @@ export default function ActiveSession() {
       const created = await saveCatch(data);
       if (landingRef.current) {
         // v4.001 — the cast of the competition ends as a fish (weight and species go to the strip and the table)
+        // v5.001 — or the cast of a spot of the normal session
+        const l = landingRef.current;
         landingRef.current = false;
-        sessionStore.commitCompetitionFish({ weight: data.weight, species: data.species, duration: data.duration });
+        const fish = { weight: data.weight, species: data.species, duration: data.duration };
+        if (l.spot != null) sessionStore.commitSpotFish(l.spot, fish);
+        else sessionStore.commitCompetitionFish(fish);
       }
       sessionStore.recordCatchTime();
-      refreshRodStats();
       toast({ title: `${t("saveCatch.catchLogged")} — ${formatDuration(data.duration || 0)}` });
       // v3.174 — a fish was landed: the "casts without a catch" count starts over and,
       // online, the weather is compared with the one the last advice was based on.
@@ -584,8 +570,8 @@ export default function ActiveSession() {
   const sessionControls = (
     <div className="grid grid-cols-2 gap-1.5">
       {!competition.enabled && (
-        <Button variant="outline" onClick={addRod} className="text-xs min-h-[34px] h-auto py-1 px-2">
-          <Plus className="w-3.5 h-3.5 mr-1" /> {t("session.addRod")}
+        <Button variant="outline" onClick={addRod} disabled={rods.length >= MAX_SPOTS} className="text-xs min-h-[34px] h-auto py-1 px-2">
+          <Plus className="w-3.5 h-3.5 mr-1" /> {t("spot.addSpot")}
         </Button>
       )}
       <Button variant="outline" onClick={() => setMixerOpen(true)} className="text-xs min-h-[34px] h-auto py-1 px-2">
@@ -640,6 +626,8 @@ export default function ActiveSession() {
           checked={competition.enabled}
           onChange={(e) => {
             if (!e.target.checked && competition.enabled && !window.confirm(t("sesscomp.disableConfirm"))) return;
+            // v5.001 — the competition has 3 spots at most: the surplus spots of the normal session are dropped
+            if (e.target.checked && sessionStore.getRods().length > MAX_COMPETITION_RODS && !window.confirm(t("spot.trimConfirm"))) return;
             sessionStore.setCompetitionEnabled(e.target.checked);
             setRods(sessionStore.getRods());
             setCompetition(sessionStore.getCompetition());
@@ -679,7 +667,7 @@ export default function ActiveSession() {
       showDismiss={!analysisOn}
       lat={weatherLat}
       lng={weatherLng}
-      compact={competition.enabled}
+      compact
     />
   );
 
@@ -700,7 +688,7 @@ export default function ActiveSession() {
 
   // the spot of the catch being saved (competition): its shape goes into the dialog
   const savingSpot =
-    competition.enabled && pendingCatch && pendingCatch.rod != null
+    pendingCatch && pendingCatch.rod != null
       ? { id: pendingCatch.rod, shape: spotShape(pendingCatch.rod), hex: ROD_COLORS[spotColorIndex({ id: pendingCatch.rod })].hex, label: "" }
       : null;
   if (savingSpot) {
@@ -710,15 +698,16 @@ export default function ActiveSession() {
       savingSpot.label = (r.config && r.config.spotName) || "";
     }
     // v4.004 — the weight of this spot so far (shown in the title of the dialog)
-    const st = spotStats(competition.casts, rods.map((x) => x.id), resolveTimes(competition).start || null);
+    // v5.001 — in a normal session the casts are those of the spots
+    const st = competition.enabled
+      ? spotStats(competition.casts, rods.map((x) => x.id), resolveTimes(competition).start || null)
+      : spotStats(spotLog.casts, rods.map((x) => x.id), null);
     savingSpot.weight = (st.by[savingSpot.id] && st.by[savingSpot.id].weight) || 0;
   }
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-3 space-y-2.5">
-      {/* v4.004 — in the competition the title + session time sit next to "Close session" (below) */}
-      {!competition.enabled && headerRow}
-
+      {/* v4.004 — the title + session time sit next to "Close session" (below) */}
       {/* v3.158 — competition mode switch; v3.185 — it and the advice button share one row;
           v4.004 — in the competition the time left of the running period is on the same row */}
       <div className="flex items-stretch gap-2">
@@ -729,8 +718,6 @@ export default function ActiveSession() {
 
       {/* v3.174 — fish-activity advice, right under the button (v3.186); v4.007 — in the
           competition it comes AFTER the analysis of the spots (see CompetitionSession) and is folded */}
-      {!competition.enabled && renderFishAdvice(false)}
-
       {competition.enabled ? (
         <>
           {/* v4.001 — competition: the shared countdown, the spots and the statistics
@@ -754,30 +741,34 @@ export default function ActiveSession() {
         </>
       ) : (
         <>
-          {sessionControls}
+          {/* v5.001 — the normal session: 1 to 5 spots, each with its own countdown, the strip of
+              the casts and the table of the catch (folded) — the same screen as the competition */}
+          <SpotSession spotLog={spotLog} rods={rods} onLandFish={handleLandFish} showAnalysis={analysisOpen} onCloseAnalysis={() => setAnalysisOpen(false)} onCloseAll={closeAllAdvice} afterAnalysis={renderFishAdvice} closeTick={adviceCloseTick} onShownChange={setAnalysisVisible} />
+          {/* the preparation (spots, groundbait, bait) is lower, out of the way of the quick work */}
+          <SpotSetup
+            competition={competition}
+            rods={rods}
+            tackle={tackle}
+            mixedGroundbaits={mixedGroundbaits}
+            minSpots={1}
+            maxSpots={MAX_SPOTS}
+            onSetCount={(n) => {
+              sessionStore.setSpotCount(n);
+              const left = sessionStore.getRods().length;
+              setRods(sessionStore.getRods());
+              if (left > n) toast({ title: t("spot.removeBlocked"), variant: "destructive" });
+            }}
+            hasCasts={spotLog.casts.length > 0}
+            activeRodId={null}
+            showLocation
+            onConfigChange={(id, config) => {
+              sessionStore.updateRodConfig(id, config);
+              setRods(sessionStore.getRods());
+            }}
+          />
           {mixedSummary}
-
-          {/* Rods */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {rods.map((rod) => (
-              <RodTimer
-                key={rod.id}
-                rodNumber={rod.id}
-                name={rod.name}
-                config={rod.config}
-                onConfigChange={(config) => {
-                  sessionStore.updateRodConfig(rod.id, config);
-                  setRods(sessionStore.getRods());
-                }}
-                onLandFish={handleLandFish}
-                tackle={tackle}
-                mixedGroundbaits={mixedGroundbaits}
-                onRemoveRod={() => removeRod(rod.id)}
-                canRemove={rods.length > 1}
-                stats={rodStats[rod.id]}
-              />
-            ))}
-          </div>
+          {headerRow}
+          {sessionControls}
         </>
       )}
 
@@ -787,7 +778,7 @@ export default function ActiveSession() {
         catchData={pendingCatch}
         onSave={handleSaveCatch}
         spot={savingSpot}
-        fast={competition.enabled}
+        fast
       />
 
       <GroundbaitMixer

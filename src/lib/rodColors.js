@@ -16,7 +16,8 @@ export function rodColorIndex(rod) {
 }
 
 // v4.001 — the shape of a spot: 1 = circle, 2 = triangle, 3 = square.
-export const SPOT_SHAPES = ["circle", "triangle", "square"];
+// v5.001 — the normal session has up to 5 spots: 4 = diamond, 5 = star.
+export const SPOT_SHAPES = ["circle", "triangle", "square", "diamond", "star"];
 export function spotShape(spotId) {
   return SPOT_SHAPES[(((Number(spotId) || 1) - 1) % SPOT_SHAPES.length + SPOT_SHAPES.length) % SPOT_SHAPES.length];
 }

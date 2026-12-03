@@ -29,6 +29,10 @@ import { useKeepScreenAwakePref } from "@/hooks/useKeepScreenAwakePref";
 // countdown: at its zero, and again every minute until the angler acts (lands a
 // fish, marks an empty cast or casts again). The screen is kept awake while the
 // countdown runs.
+//
+// v5.001 — the same signal serves the countdowns of the spots of the NORMAL session
+// (every spot has its own): at its zero, then every minute until that spot's cast is
+// closed. Only one kind runs at a time (the competition hides the spot countdowns).
 const PLAYING_GRACE_MS = 15000;
 
 const STAGE_TITLE = {
@@ -45,8 +49,9 @@ export function useCompetitionAlerts() {
   const tRef = useRef(t);
   tRef.current = t;
   const [awake, setAwake] = useState(false);
-  // id -> { osc, ts, timer, cast } — cast = id of the countdown's cast (null for a stage change)
+  // id -> { osc, ts, timer, cast, spot, tag } — cast = key of the countdown's cast (null for a stage change)
   const scheduledRef = useRef(new Map());
+  const alertTagsRef = useRef(new Set());
 
   useWakeLock(awake && onActiveSessionPage && keepScreenAwake);
 
@@ -65,7 +70,7 @@ export function useCompetitionAlerts() {
         fireAlert({
           title: tt("spot.notifTitle"),
           body: tt("spot.notifBody").replace("{spot}", `${tt("spot.spot")} ${entry.spot}`),
-          tag: "catchcount-comp-countdown",
+          tag: entry.tag || "catchcount-comp-countdown",
         });
       } else {
         const key = entry.key;
@@ -82,23 +87,38 @@ export function useCompetitionAlerts() {
       const now = Date.now();
       const stageBounds = c.enabled ? getBoundaries(resolveTimes(c)).filter((b) => b.ts > now) : [];
       const cdOn = isCountdownRunning(c);
-      const castId = cdOn ? c.cd.castId : null;
-      setAwake(stageBounds.length > 0 || cdOn);
+      // every countdown running now: the shared one of the competition, or (normal
+      // session) one per spot
+      const cds = [];
+      if (cdOn) cds.push({ key: `c${c.cd.castId}`, spot: c.cd.spot, due: countdownDue(c.cd), tag: "catchcount-comp-countdown" });
+      if (!c.enabled) {
+        const log = sessionStore.getSpotLog();
+        for (const [spot, tm] of Object.entries(log.timers || {})) {
+          if (tm && tm.startTs && !tm.landingAt) {
+            cds.push({ key: `p${spot}:${tm.castId}`, spot: Number(spot), due: countdownDue(tm), tag: `catchcount-spot-${spot}` });
+          }
+        }
+      }
+      const live = new Set(cds.map((x) => x.key));
+      setAwake(stageBounds.length > 0 || cds.length > 0);
 
       const wanted = new Map();
       for (const b of stageBounds) wanted.set(`s:${b.key}:${b.ts}`, { ts: b.ts, key: b.key, cast: null });
-      if (cdOn) {
-        for (const m of signalMoments(countdownDue(c.cd), now, 0)) {
-          wanted.set(`c:${castId}:${m.ts}`, { ts: m.ts, cast: castId, spot: c.cd.spot });
+      for (const cd of cds) {
+        for (const m of signalMoments(cd.due, now, 0)) {
+          wanted.set(`c:${cd.key}:${m.ts}`, { ts: m.ts, cast: cd.key, spot: cd.spot, tag: cd.tag });
         }
-      } else {
-        clearAlert("catchcount-comp-countdown");
       }
+      if (!cdOn) clearAlert("catchcount-comp-countdown");
+      // a spot whose cast is over: its pop-up goes away too
+      const tagsNow = new Set(cds.map((x) => x.tag));
+      for (const tag of alertTagsRef.current) if (!tagsNow.has(tag)) clearAlert(tag);
+      alertTagsRef.current = tagsNow;
 
       for (const [id, entry] of [...scheduled]) {
         if (entry.cast != null) {
           // countdown signal: gone as soon as the cast is over (cut a playing one too)
-          if (entry.cast !== castId) drop(id, entry);
+          if (!live.has(entry.cast)) drop(id, entry);
           else if (entry.ts > now && !wanted.has(id)) drop(id, entry); // the time was changed
           else if (now - entry.ts > PLAYING_GRACE_MS) scheduled.delete(id); // already sounded
           continue;

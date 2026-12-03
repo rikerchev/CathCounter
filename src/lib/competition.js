@@ -25,6 +25,8 @@
 export const COMP_KEYS = ["settle", "heavy", "start", "end"];
 export const MAX_COMPETITION_RODS = 3; // spots
 export const MIN_COMPETITION_SPOTS = 2;
+// v5.001 — the normal session has 1 (default) to 5 spots, each with its own countdown
+export const MAX_SPOTS = 5;
 export const LAST_CASTS = 20;
 export const MAX_CASTS_KEPT = 600;
 export const DEFAULT_PRESET_SEC = 300;
@@ -51,6 +53,25 @@ export function defaultCompetition() {
     cd: defaultCountdown(),
     casts: [],
     nextCast: 1,
+  };
+}
+
+// v5.001 — the log of the NORMAL session: the same casts as `competition.casts`, but every
+// spot has its own countdown.
+//   casts  — same entries as competition.casts
+//   timers — { [spotId]: { preset (s), startTs, castId, landingAt } }
+export function defaultSpotLog() {
+  return { casts: [], nextCast: 1, timers: {} };
+}
+
+export function normalizeSpotLog(l) {
+  if (l && Array.isArray(l.casts) && l.timers && typeof l.timers === "object") return l;
+  return {
+    ...defaultSpotLog(),
+    ...(l || {}),
+    casts: Array.isArray(l && l.casts) ? l.casts : [],
+    timers: l && l.timers && typeof l.timers === "object" ? l.timers : {},
+    nextCast: (l && l.nextCast) || 1,
   };
 }
 

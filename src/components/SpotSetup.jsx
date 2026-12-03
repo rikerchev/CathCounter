@@ -3,8 +3,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Waves, Tag, Anchor, Fish, Ruler, Package, Settings2, ChevronDown, ChevronUp, Copy, Pencil, Check, RotateCcw } from "lucide-react";
+import { Waves, Tag, Anchor, Fish, Ruler, Package, Settings2, ChevronDown, ChevronUp, Copy, Pencil, Check, RotateCcw, MapPin, Navigation, Loader2 } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
+import { useToast } from "@/components/ui/use-toast";
+import { getCurrentLocation } from "@/lib/geolocation";
 import * as sessionStore from "@/lib/sessionStore";
 import TackleSelect from "@/components/TackleSelect";
 import SpotShape from "@/components/SpotShape";
@@ -15,17 +17,34 @@ import { MAX_COMPETITION_RODS, MIN_COMPETITION_SPOTS } from "@/lib/competition";
 // page): how many spots, the name/distance and colour of each, the groundbait,
 // bait and hook. It is open at the start (no cast yet) and folded afterwards, so
 // it cannot get in the way of the quick work with the countdown.
+// v5.001 — the same setup serves the normal session (1..5 spots, location field in the
+// advanced part): the number range, the way the number is changed and whether a cast was
+// already made come from the props; without them it is the competition's (2..3).
 const COPY_KEYS = ["feeder", "feeder2", "bait", "hook_size", "rod_model", "line", "feeder_basket", "rig_details"];
 
-export default function SpotSetup({ competition, rods, tackle, mixedGroundbaits, onConfigChange }) {
-  const { t } = useLanguage();
+export default function SpotSetup({
+  competition,
+  rods,
+  tackle,
+  mixedGroundbaits,
+  onConfigChange,
+  minSpots = MIN_COMPETITION_SPOTS,
+  maxSpots = MAX_COMPETITION_RODS,
+  onSetCount = (n) => sessionStore.setCompetitionRodCount(n),
+  hasCasts = competition ? competition.casts.length > 0 : false,
+  activeRodId = competition ? competition.activeRodId : null,
+  showLocation = false,
+}) {
+  const { t, lang } = useLanguage();
+  const { toast } = useToast();
+  const [locating, setLocating] = useState(false);
   const [openPref, setOpenPref] = useState(null); // null = automatic
   const [selId, setSelId] = useState(null);
   const [advanced, setAdvanced] = useState(false);
   const [renaming, setRenaming] = useState(false); // v4.005 — pencil: the name of the selected spot
 
-  const open = openPref === null ? competition.casts.length === 0 : openPref;
-  const sel = rods.find((r) => r.id === selId) || rods.find((r) => r.id === competition.activeRodId) || rods[0];
+  const open = openPref === null ? !hasCasts : openPref;
+  const sel = rods.find((r) => r.id === selId) || rods.find((r) => r.id === activeRodId) || rods[0];
   const config = (sel && sel.config) || {};
   const change = (patch) => sel && onConfigChange(sel.id, { ...config, ...patch });
 
@@ -37,6 +56,24 @@ export default function SpotSetup({ competition, rods, tackle, mixedGroundbaits,
   const others = (tackle || []).filter((it) => it.category === "other");
   const feederBaskets = (tackle || []).filter((it) => it.category === "feeder");
   const rodModels = (tackle || []).filter((it) => it.category === "rod");
+
+  const getLocation = async () => {
+    setLocating(true);
+    try {
+      const { name, latitude, longitude } = await getCurrentLocation(lang);
+      change({ location: name, lat: latitude, lng: longitude });
+      toast({ title: t("session.locationSet") });
+    } catch (err) {
+      const msg = err?.message === "not_supported"
+        ? t("session.geolocationNotSupported")
+        : err?.code === 1
+          ? t("session.locationPermissionDenied")
+          : t("session.couldNotGetLocation");
+      toast({ title: msg, variant: "destructive" });
+    } finally {
+      setLocating(false);
+    }
+  };
 
   const applyToAll = () => {
     if (!sel) return;
@@ -67,12 +104,12 @@ export default function SpotSetup({ competition, rods, tackle, mixedGroundbaits,
           <div className="flex items-center gap-2">
             <Label className="text-xs text-slate-600 dark:text-muted-foreground flex-shrink-0">{t("spot.count")}</Label>
             <div className="flex gap-1.5">
-              {Array.from({ length: MAX_COMPETITION_RODS - MIN_COMPETITION_SPOTS + 1 }, (_, i) => MIN_COMPETITION_SPOTS + i).map((n) => (
+              {Array.from({ length: maxSpots - minSpots + 1 }, (_, i) => minSpots + i).map((n) => (
                 <button
                   key={n}
                   type="button"
-                  onClick={() => sessionStore.setCompetitionRodCount(n)}
-                  className={`w-12 h-9 rounded-lg text-sm font-semibold ${
+                  onClick={() => onSetCount(n)}
+                  className={`${maxSpots > 3 ? "w-10" : "w-12"} h-9 rounded-lg text-sm font-semibold ${
                     rods.length === n ? "bg-cyan-600 text-white" : "bg-slate-100 dark:bg-accent text-slate-600 dark:text-foreground"
                   }`}
                 >
@@ -266,6 +303,31 @@ export default function SpotSetup({ competition, rods, tackle, mixedGroundbaits,
                   value={config.rig_details}
                   onChange={(v) => change({ rig_details: v })}
                 />
+                {showLocation && (
+                  <div className="space-y-1">
+                    <Label className="text-xs text-white flex items-center gap-1">
+                      <MapPin className="w-3 h-3" /> {t("rod.location")}
+                    </Label>
+                    <div className="flex gap-1">
+                      <Input
+                        value={config.location || ""}
+                        onChange={(e) => change({ location: e.target.value })}
+                        placeholder={t("rod.location")}
+                        className="h-9 text-sm"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-9 w-10 flex-shrink-0"
+                        onClick={getLocation}
+                        disabled={locating}
+                      >
+                        {locating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Navigation className="w-4 h-4" />}
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>

@@ -5,6 +5,9 @@ import {
   defaultCompetition,
   defaultCountdown,
   normalizeCompetition,
+  defaultSpotLog,
+  normalizeSpotLog,
+  MAX_SPOTS,
   pickBaseDay,
   clampPresetSec,
   MAX_COMPETITION_RODS,
@@ -679,6 +682,7 @@ function emptyState() {
     lastCatchLocation: null, // { name, lat, lng } — the last precise GPS fix
     // confirmed for a catch this session (see recordCatchLocation below).
     competition: defaultCompetition(), // v3.158 — "Състезание" mode
+    spotLog: defaultSpotLog(), // v5.001 — casts and the countdown of every spot (normal session)
     updatedAt: Date.now(), // v3.147 — last real change, ms (cross-device compare)
   };
 }
@@ -691,12 +695,67 @@ function emptyState() {
 // frozen value.
 function healLanding(s) {
   try {
+    let changed = false;
     const cd = s && s.competition && s.competition.cd;
     if (cd && cd.landingAt) {
       const frozen = Date.now() - cd.landingAt;
       s.competition = { ...s.competition, cd: { ...cd, startTs: cd.startTs ? cd.startTs + Math.max(0, frozen) : cd.startTs, landingAt: null } };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+      changed = true;
     }
+    // v5.001 — the same for the countdowns of the spots of the normal session
+    const log = s && s.spotLog;
+    if (log && log.timers && typeof log.timers === "object") {
+      const timers = {};
+      let any = false;
+      for (const [id, tm] of Object.entries(log.timers)) {
+        if (tm && tm.landingAt) {
+          const frozen = Date.now() - tm.landingAt;
+          timers[id] = { ...tm, startTs: tm.startTs ? tm.startTs + Math.max(0, frozen) : tm.startTs, landingAt: null };
+          any = true;
+        } else {
+          timers[id] = tm;
+        }
+      }
+      if (any) {
+        s.spotLog = { ...log, timers };
+        changed = true;
+      }
+    }
+    if (changed) localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+  } catch {
+    // ignore
+  }
+  return s;
+}
+
+// v5.001 — a session saved by an older version may have a RUNNING rod timer (the old
+// rod cards are gone): it carries on as the countdown of the same-numbered spot, so it
+// does not keep sounding its reminder with nothing on the screen to stop it.
+function migrateRodTimers(s) {
+  try {
+    const rt = s && s.rodTimers;
+    if (!rt || typeof rt !== "object") return s;
+    const ids = Object.keys(rt).filter((k) => rt[k] && rt[k].isRunning && rt[k].startTime);
+    if (ids.length === 0) return s;
+    const log = normalizeSpotLog(s.spotLog);
+    const casts = log.casts.slice();
+    const timers = { ...log.timers };
+    let next = log.nextCast || 1;
+    for (const k of ids) {
+      const tm = rt[k];
+      const spot = Number(k);
+      casts.push({ i: next, s: spot, t: tm.startTime, r: 0 });
+      timers[spot] = {
+        preset: tm.reminderMinutes ? clampPresetSec(tm.reminderMinutes * 60) : DEFAULT_PRESET_SEC,
+        startTs: tm.startTime,
+        castId: next,
+        landingAt: null,
+      };
+      next += 1;
+    }
+    s.spotLog = { ...log, casts, timers, nextCast: next };
+    s.rodTimers = {};
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
   } catch {
     // ignore
   }
@@ -706,7 +765,7 @@ function healLanding(s) {
 function loadState() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) return healLanding(JSON.parse(saved));
+    if (saved) return migrateRodTimers(healLanding(JSON.parse(saved)));
   } catch {
     // ignore
   }
@@ -768,6 +827,7 @@ export function closeSession(endTime) {
   state.lastCatchTime = null;
   state.lastCatchLocation = null;
   state.competition = defaultCompetition();
+  state.spotLog = defaultSpotLog();
   if (closedStart != null) {
     // v3.181 — remembered here at once; the other devices are told after the upload
     rememberClosed(closedStart, closedAt);
@@ -877,14 +937,22 @@ function insertRod(rods, inheritLocation = false) {
   return [...rods, { id: lowestFreeRodId(rods), config }].sort((a, b) => a.id - b.id);
 }
 
+// v5.001 — "Add spot": up to MAX_SPOTS, the new one takes the place (location) of the others.
 export function addRod() {
-  state.rods = insertRod(state.rods);
+  if (state.rods.length >= MAX_SPOTS) return;
+  state.rods = insertRod(state.rods, true);
   persist();
 }
 
 export function removeRod(rodId) {
   if (state.rods.length <= 1) return;
   delete state.rodTimers[rodId];
+  const log = getSpotLog();
+  if (log.timers[rodId]) {
+    const timers = { ...log.timers };
+    delete timers[rodId];
+    state.spotLog = { ...log, timers };
+  }
   state.rods = state.rods.filter((r) => r.id !== rodId);
   persist();
 }
@@ -926,8 +994,8 @@ export function getCountdownPrefs() {
   };
 }
 
-// Changes one of the quick times (index 0 or 1) and starts using it.
-export function setQuickPreset(index, sec) {
+// Changes one of the quick times (index 0 or 1) on this device; returns the seconds.
+function saveQuickPreset(index, sec) {
   const s = clampPresetSec(sec);
   try {
     const cur = readCdPref();
@@ -937,7 +1005,12 @@ export function setQuickPreset(index, sec) {
   } catch {
     // ignore
   }
-  setCountdownPreset(s);
+  return s;
+}
+
+// Changes one of the quick times (index 0 or 1) and starts using it.
+export function setQuickPreset(index, sec) {
+  setCountdownPreset(saveQuickPreset(index, sec));
 }
 
 function rememberCdPref(preset, manual) {
@@ -966,6 +1039,14 @@ export function setCompetitionEnabled(on) {
     // spots, not rods: at least two
     let rods = state.rods;
     while (rods.length < MIN_COMPETITION_SPOTS) rods = insertRod(rods, true);
+    // v5.001 — the normal session may have up to 5 spots, the competition has 3 at most
+    if (rods.length > MAX_COMPETITION_RODS) {
+      const log = getSpotLog();
+      const timers = { ...log.timers };
+      for (const r of rods.slice(MAX_COMPETITION_RODS)) delete timers[r.id];
+      state.spotLog = { ...log, timers };
+      rods = rods.slice(0, MAX_COMPETITION_RODS);
+    }
     state.rods = rods;
     const base = defaultCompetition();
     state.competition = {
@@ -1122,6 +1203,152 @@ export function undoCompetitionCast() {
     next = clearedCd(cd);
   }
   setComp({ ...cur, casts, cd: next });
+}
+
+// --- Spots of the normal session (v5.001): several spots, ONE COUNTDOWN EACH ---
+// The same ideas as the competition (v4.001): a spot is a rod of the session, a cast is a
+// log entry, a catch is saved with `rod` = the spot number. The difference: no shared
+// countdown — every spot runs its own (spotLog.timers[spot]), so one can fish on several
+// spots at the same time.
+
+export function getSpotLog() {
+  state.spotLog = normalizeSpotLog(state.spotLog);
+  return state.spotLog;
+}
+
+function setSpotLog(next) {
+  state.spotLog = next;
+  persist();
+}
+
+// The countdown of a spot (the saved one, completed with the defaults).
+function spotTimer(log, spotId) {
+  return { preset: getCountdownPrefs().preset, startTs: null, castId: null, landingAt: null, ...(log.timers[spotId] || {}) };
+}
+
+function clearedSpotTimer(tm) {
+  return { ...tm, startTs: null, castId: null, landingAt: null };
+}
+
+function putTimer(log, spotId, tm, extra = {}) {
+  return { ...log, ...extra, timers: { ...log.timers, [spotId]: tm } };
+}
+
+// The preset (seconds) of one spot.
+export function setSpotPreset(spotId, sec) {
+  const preset = clampPresetSec(sec);
+  rememberCdPref(preset, null);
+  const log = getSpotLog();
+  setSpotLog(putTimer(log, spotId, { ...spotTimer(log, spotId), preset }));
+}
+
+// One of the two quick times is changed (device-wide) and this spot uses it.
+export function setSpotQuickPreset(spotId, index, sec) {
+  setSpotPreset(spotId, saveQuickPreset(index, sec));
+}
+
+// A cast on a spot: its own countdown starts. Nothing happens while this spot's cast is
+// going on or being landed. Returns the id of the new cast, or null.
+export function castSpot(spotId) {
+  const log = getSpotLog();
+  if (!state.rods.some((r) => r.id === spotId)) return null;
+  const tm = spotTimer(log, spotId);
+  if (tm.startTs || tm.landingAt) return null;
+  ensureSessionStarted();
+  const now = Date.now();
+  const id = log.nextCast || 1;
+  let casts = [...log.casts, { i: id, s: spotId, t: now, r: 0 }];
+  if (casts.length > MAX_CASTS_KEPT) casts = casts.slice(-MAX_CASTS_KEPT);
+  setSpotLog(putTimer(log, spotId, { ...tm, startTs: now, castId: id, landingAt: null }, { nextCast: id + 1, casts }));
+  return id;
+}
+
+// "Извади": the countdown of the spot stops (frozen) while the catch is saved.
+// Returns { castId, spot, duration } — whole seconds from the cast to this moment.
+export function startSpotLanding(spotId) {
+  const log = getSpotLog();
+  const tm = spotTimer(log, spotId);
+  if (!tm.startTs || tm.landingAt) return null;
+  const now = Date.now();
+  setSpotLog(putTimer(log, spotId, { ...tm, landingAt: now }));
+  return { castId: tm.castId, spot: spotId, duration: Math.max(0, Math.floor((now - tm.startTs) / 1000)) };
+}
+
+// The save dialog was closed without saving: the cast goes on from where it was.
+export function cancelSpotLanding(spotId) {
+  const log = getSpotLog();
+  const tm = spotTimer(log, spotId);
+  if (!tm.landingAt) return;
+  const frozen = Math.max(0, Date.now() - tm.landingAt);
+  setSpotLog(putTimer(log, spotId, { ...tm, startTs: tm.startTs ? tm.startTs + frozen : tm.startTs, landingAt: null }));
+}
+
+// Same for every spot (a frozen countdown nobody is saving any more).
+export function cancelAllSpotLandings() {
+  const log = getSpotLog();
+  const now = Date.now();
+  const timers = {};
+  let any = false;
+  for (const [id, tm] of Object.entries(log.timers)) {
+    if (tm && tm.landingAt) {
+      const frozen = Math.max(0, now - tm.landingAt);
+      timers[id] = { ...tm, startTs: tm.startTs ? tm.startTs + frozen : tm.startTs, landingAt: null };
+      any = true;
+    } else {
+      timers[id] = tm;
+    }
+  }
+  if (any) setSpotLog({ ...log, timers });
+}
+
+// The catch was saved: the cast of the spot is closed as a fish.
+export function commitSpotFish(spotId, { weight, species, duration } = {}) {
+  const log = getSpotLog();
+  const tm = spotTimer(log, spotId);
+  if (!tm.castId) return;
+  const w = Number(weight);
+  const casts = log.casts.map((c) =>
+    c.i === tm.castId ? { ...c, r: 1, w: w > 0 ? w : undefined, f: species || undefined, d: duration != null ? duration : undefined } : c
+  );
+  setSpotLog(putTimer(log, spotId, clearedSpotTimer(tm), { casts }));
+}
+
+// "Празно": the cast of the spot ends without a fish.
+export function markSpotEmpty(spotId) {
+  const log = getSpotLog();
+  const tm = spotTimer(log, spotId);
+  if (!tm.castId) return;
+  const casts = log.casts.map((c) => (c.i === tm.castId && c.r === 0 ? { ...c, r: 2 } : c));
+  setSpotLog(putTimer(log, spotId, clearedSpotTimer(tm), { casts }));
+}
+
+// Takes the cast in progress back (a wrong tap): it disappears from the log.
+export function undoSpotCast(spotId) {
+  const log = getSpotLog();
+  const tm = spotTimer(log, spotId);
+  if (!tm.castId || tm.landingAt) return;
+  const casts = log.casts.filter((c) => !(c.i === tm.castId && c.r === 0));
+  setSpotLog(putTimer(log, spotId, clearedSpotTimer(tm), { casts }));
+}
+
+// Brings the number of spots to n (1..MAX_SPOTS): new ones are added at the end, surplus
+// ones are removed from the end (never a spot whose cast is in progress).
+export function setSpotCount(n) {
+  const count = Math.max(1, Math.min(MAX_SPOTS, Number(n) || 1));
+  const log = getSpotLog();
+  let rods = state.rods;
+  while (rods.length < count) rods = insertRod(rods, true);
+  const timers = { ...log.timers };
+  while (rods.length > count) {
+    const removed = rods[rods.length - 1];
+    const tm = timers[removed.id];
+    if (tm && (tm.startTs || tm.landingAt)) break;
+    delete timers[removed.id];
+    delete state.rodTimers[removed.id];
+    rods = rods.slice(0, -1);
+  }
+  state.rods = rods;
+  setSpotLog({ ...log, timers });
 }
 
 // --- Rod timers ---
