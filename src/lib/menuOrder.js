@@ -48,7 +48,7 @@ export const DEFAULT_MENU_ORDER = {
     "/", "/active-session", "/be-prepared",
     "group:inventory",
     "/log-catch", "/catch-history", "/sessions", "/statistics", "/locations", "/personal-best",
-    "/commercial-venues", "/water-bodies", "/competitions", "/sector-reservations",
+    "/commercial-venues", "/water-bodies", "/advertisers", "/competitions", "/sector-reservations",
     "/admin-users", "/admin-setup", "/admin-role-requests", "/admin-data-export", "/admin-translations",
     "group:traders",
     "group:ads",
@@ -56,7 +56,7 @@ export const DEFAULT_MENU_ORDER = {
   ],
   groups: {
     inventory: ["/inventory/base-items", "/inventory/my-inventory", "/bait-inventory"],
-    traders: ["/water-body-management", "/trader-venues"],
+    traders: ["/water-body-management", "/trader-venues", "/trader-advertisers"],
     ads: ["/advertise", "/my-ad-requests", "/custom-ads", "/admin-ad-slots", "/admin-ad-requests"],
   },
 };

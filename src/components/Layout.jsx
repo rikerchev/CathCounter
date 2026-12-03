@@ -35,6 +35,7 @@ import {
   ClipboardCheck,
   Globe,
   ExternalLink,
+  Briefcase,
 } from "lucide-react";
 import { LanguageSelector, useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
@@ -75,6 +76,8 @@ const navItems = [
   // "Водоеми" item just below has to Търговци → Водоеми.
   { to: "/commercial-venues", labelKey: "nav.venues", icon: Store },
   { to: "/water-bodies", labelKey: "nav.waterBodies", icon: Waves },
+  // v5.004 — the public list of the advertisers (companies/people outside fishing that advertise in the app)
+  { to: "/advertisers", labelKey: "nav.advertisers", icon: Briefcase },
   { to: "/competitions", labelKey: "nav.competitions", icon: Medal },
   { to: "/sector-reservations", labelKey: "nav.reservations", icon: CalendarCheck },
   { to: "/admin-users", labelKey: "nav.adminUsers", icon: ShieldCheck, adminOnly: true },
@@ -130,6 +133,7 @@ const adNavItems = [
 const traderNavItems = [
   { to: "/water-body-management", labelKey: "nav.traderWaterBodies", icon: Settings2, waterOwnerOnly: true },
   { to: "/trader-venues", labelKey: "nav.traderVenues", icon: Store, waterOwnerOnly: true },
+  { to: "/trader-advertisers", labelKey: "nav.traderAdvertisers", icon: Briefcase, waterOwnerOnly: true },
 ];
 
 function NavContent({ onNavigate, menuOrder, openGroup }) {

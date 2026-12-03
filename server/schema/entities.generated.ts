@@ -782,6 +782,10 @@ export const ENTITIES: Record<string, EntityDef> = {
     table: "venues",
     columns: [
       { name: "name", type: "string", required: true },
+      // v5.004 — "advertiser" = a company/person outside fishing that advertises in the app
+      // (empty = an ordinary commercial venue). The column is added on the first write, see
+      // MERCHANT_BANNER_COLUMNS in server/routes/entities.ts.
+      { name: "merchant_kind", type: "string", required: false },
       { name: "address", type: "string", required: false },
       // v3.61 — ISO-3166 country code, same free-text column shape as
       // WaterBody.country above (that one's picked from a required

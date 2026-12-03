@@ -554,7 +554,7 @@ export default function CustomAdsManager() {
                 {available.length === 0 && <div className="px-3 py-2 text-xs text-slate-500">Няма други одобрени търговци</div>}
                 {available.map((m) => (
                   <SelectItem key={`${m._type}:${m.id}`} value={`${m._type}:${m.id}`}>
-                    {m.name} · {m._type === "venue" ? "Обект" : "Водоем"}
+                    {m.name} · {m._type === "venue" ? (m.merchant_kind === "advertiser" ? "Рекламодател" : "Обект") : "Водоем"}
                   </SelectItem>
                 ))}
               </SelectContent>

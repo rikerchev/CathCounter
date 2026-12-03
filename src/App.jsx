@@ -139,14 +139,17 @@ const AuthenticatedApp = () => {
           <Route path="/admin-traffic" element={<AdminTraffic />} />
           <Route path="/admin-setup" element={<AdminSetup />} />
           <Route path="/water-bodies" element={<WaterBodies />} />
-          <Route path="/commercial-venues" element={<CommercialVenues />} />
+          <Route path="/commercial-venues" element={<CommercialVenues key="venues" />} />
+          {/* v5.004 — the advertisers: the public list and the admin page */}
+          <Route path="/advertisers" element={<CommercialVenues key="advertisers" merchantKind="advertiser" />} />
           {/* /water-body-request kept as an alias to the old bookmarked/
               linked URL — both point at the same unified type-picker form. */}
           <Route path="/water-body-request" element={<MerchantRequest />} />
           <Route path="/merchant-request" element={<MerchantRequest />} />
           <Route path="/competitions" element={<Competitions />} />
           <Route path="/water-body-management" element={<WaterBodyManagement />} />
-          <Route path="/trader-venues" element={<TraderVenues />} />
+          <Route path="/trader-venues" element={<TraderVenues key="venues" />} />
+          <Route path="/trader-advertisers" element={<TraderVenues key="advertisers" merchantKind="advertiser" />} />
           <Route path="/approved-merchants" element={<ApprovedMerchants />} />
           <Route path="/admin-traders" element={<Navigate to="/water-body-management" replace />} />
           <Route path="/admin-role-requests" element={<AdminRoleRequests />} />

@@ -6,6 +6,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
 import { setMerchantStatus } from "@/lib/merchantAdmin";
 import MerchantBanner from "@/components/MerchantBanner";
+import { isAdvertiser } from "@/lib/merchantKinds";
 
 // v4.026 — admin-only queue of newly registered merchants, shown at the very
 // top of "Водоеми" / "Търговски обекти" (Одобрени търговци). Replaces the
@@ -20,7 +21,8 @@ export default function PendingMerchantApprovals({ type, onChanged }) {
   const load = useCallback(async () => {
     try {
       const list = type === "water_body" ? await base44.entities.WaterBody.list() : await base44.entities.Venue.list();
-      setItems((list || []).filter((x) => x.status === "pending"));
+      // v5.004 — "venue" = commercial venues only, "advertiser" = the advertisers (also Venue records)
+      setItems((list || []).filter((x) => x.status === "pending" && (type === "water_body" || isAdvertiser(x) === (type === "advertiser"))));
     } catch {
       setItems([]);
     }

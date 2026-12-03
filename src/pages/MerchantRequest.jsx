@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
-import { Waves, Store, MapPin } from "lucide-react";
+import { Waves, Store, MapPin, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,7 +35,9 @@ export default function MerchantRequest() {
   const { user } = useAuth();
   const { t } = useLanguage();
   const [searchParams] = useSearchParams();
-  const [type, setType] = useState(searchParams.get("type") === "venue" ? "venue" : "water_body");
+  // v5.004 — a third kind: "advertiser" (a company/person outside fishing that wants to advertise
+  // in the app); it is stored as a Venue with merchant_kind = "advertiser"
+  const [type, setType] = useState(["venue", "advertiser"].includes(searchParams.get("type")) ? searchParams.get("type") : "water_body");
   // v4.031 — "Регистрация" from the Търговци menu (and its Админ. Водоеми /
   // Админ. Търговски обекти submenus): an ADMINISTRATOR registers a merchant
   // directly, without the approval step — it is stored as approved and opens
@@ -46,7 +48,7 @@ export default function MerchantRequest() {
   // fixed, otherwise the toggle stays.
   const isAdmin = hasRole(user, "admin");
   const auto = searchParams.get("auto") === "1" && isAdmin;
-  const typeLocked = auto && ["venue", "water_body"].includes(searchParams.get("type"));
+  const typeLocked = auto && ["venue", "water_body", "advertiser"].includes(searchParams.get("type"));
   const [submitting, setSubmitting] = useState(false);
   const [locating, setLocating] = useState(false);
 
@@ -121,18 +123,19 @@ export default function MerchantRequest() {
         created = await base44.entities.Venue.create({
           ...venueForm,
           country: venueForm.country || null,
+          ...(type === "advertiser" ? { merchant_kind: "advertiser" } : {}),
           status,
           is_active: true,
         });
       }
       if (auto) {
         toast({ title: t("mr.registered") });
-        const page = type === "water_body" ? "/water-body-management" : "/trader-venues";
+        const page = type === "water_body" ? "/water-body-management" : type === "advertiser" ? "/trader-advertisers" : "/trader-venues";
         navigate(created?.id ? `${page}?open=${created.id}` : page);
         return;
       }
       toast({ title: t("wbr.requestSent"), description: t("wbr.requestSentDesc") });
-      navigate(type === "water_body" ? "/water-bodies" : "/commercial-venues");
+      navigate(type === "water_body" ? "/water-bodies" : type === "advertiser" ? "/advertisers" : "/commercial-venues");
     } catch (err) {
       toast({ title: t("wbr.sendError"), description: err.message, variant: "destructive" });
     } finally {
@@ -172,8 +175,18 @@ export default function MerchantRequest() {
         >
           <Store className="w-4 h-4" /> {t("mr.typeVenue")}
         </button>
+        <button
+          type="button"
+          onClick={() => setType("advertiser")}
+          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-medium min-h-[48px] transition-colors ${
+            type === "advertiser" ? "bg-cyan-600 text-white" : "bg-slate-100 text-slate-500 dark:bg-accent dark:text-muted-foreground"
+          }`}
+        >
+          <Briefcase className="w-4 h-4" /> {t("mr.typeAdvertiser")}
+        </button>
       </div>
       )}
+      {type === "advertiser" && <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("adv.about")}</p>}
 
       {type === "water_body" ? (
         <form id="merchant-request-wb" onSubmit={handleSubmit} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-5 shadow-sm space-y-4">

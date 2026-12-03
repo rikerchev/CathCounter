@@ -90,7 +90,8 @@ const APPROVAL_ENTITIES = new Set(["WaterBody", "Venue"]);
 
 const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   water_bodies: ["ad_description", "ad_link", "banner_bg"],
-  venues: ["banner_bg"],
+  // v5.004 — merchant_kind: "advertiser" marks a Venue that is an advertiser (see src/lib/merchantKinds.js)
+  venues: ["banner_bg", "merchant_kind"],
 };
 const merchantBannerEnsured = new Map<string, Promise<void>>();
 function ensureMerchantBannerColumns(table: string): Promise<void> {

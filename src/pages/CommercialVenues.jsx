@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Store, MapPin, Phone, Mail, Globe, PlusCircle, Clock, ArrowLeft, Pencil } from "lucide-react";
+import { Store, MapPin, Phone, Mail, Globe, PlusCircle, Clock, ArrowLeft, Pencil, Briefcase, Image as ImageIcon } from "lucide-react";
+import { isAdvertiser } from "@/lib/merchantKinds";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
@@ -25,11 +26,15 @@ import { COUNTRY_GROUPS, COUNTRY_NAME_BY_CODE } from "@/lib/countries";
  * config) under Търговци. Same relationship as /water-bodies (public) vs
  * /water-body-management (owner admin).
  */
-export default function CommercialVenues() {
+// v5.004 — merchantKind "advertiser": the same public page for the advertisers ("Рекламодатели");
+// (also: the ImageIcon used below for a venue without a logo was never imported)
+export default function CommercialVenues({ merchantKind = "venue" }) {
   const { toast } = useToast();
   const { t } = useLanguage();
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
+  const adv = merchantKind === "advertiser";
+  const HeaderIcon = adv ? Briefcase : Store;
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState(searchParams.get("open") || "");
   const [venues, setVenues] = useState([]);
@@ -47,13 +52,13 @@ export default function CommercialVenues() {
       // water bodies (status undefined on an old row, from before this
       // column existed, is treated as approved — see the v2.77 migration's
       // DEFAULT 'approved', which backfills exactly that for existing rows).
-      setVenues((all || []).filter((v) => v.is_active !== false && v.status !== "pending" && v.status !== "rejected"));
+      setVenues((all || []).filter((v) => v.is_active !== false && v.status !== "pending" && v.status !== "rejected" && isAdvertiser(v) === adv));
     } catch (e) {
       toast({ title: t("cv.errorLoading"), description: e.message, variant: "destructive" });
     } finally {
       setLoading(false);
     }
-  }, [toast, t]);
+  }, [toast, t, adv]);
 
   useEffect(() => {
     load();
@@ -72,16 +77,18 @@ export default function CommercialVenues() {
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Store className="w-6 h-6 text-cyan-600" />
-          <h1 className="text-xl font-bold text-slate-800 dark:text-foreground">{t("cv.title")}</h1>
+          <HeaderIcon className="w-6 h-6 text-cyan-600" />
+          <h1 className="text-xl font-bold text-slate-800 dark:text-foreground">{adv ? t("nav.advertisers") : t("cv.title")}</h1>
         </div>
         <Link
-          to="/merchant-request?type=venue"
+          to={`/merchant-request?type=${adv ? "advertiser" : "venue"}`}
           className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-600 text-white text-sm font-medium hover:bg-cyan-700 min-h-[44px]"
         >
           <PlusCircle className="w-4 h-4" /> {t("cv.register")}
         </Link>
       </div>
+
+      {adv && !selected && <p className="text-sm text-slate-500 dark:text-muted-foreground">{t("adv.about")}</p>}
 
       {!loading && venues.length > 0 && !selected && <MerchantSearchInput value={search} onChange={setSearch} />}
 
@@ -113,8 +120,8 @@ export default function CommercialVenues() {
         </div>
       ) : filteredVenues.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center">
-          <Store className="w-12 h-12 text-slate-200 mb-3" />
-          <p className="text-slate-400 text-sm">{search ? t("mbe.noResults") : t("cv.noVenues")}</p>
+          <HeaderIcon className="w-12 h-12 text-slate-200 mb-3" />
+          <p className="text-slate-400 text-sm">{search ? t("mbe.noResults") : adv ? t("adv.none") : t("cv.noVenues")}</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -141,7 +148,7 @@ export default function CommercialVenues() {
               />
               {canEdit(selected) && (
                 <Link
-                  to={`/trader-venues?open=${selected.id}`}
+                  to={`/${adv ? "trader-advertisers" : "trader-venues"}?open=${selected.id}`}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-input text-sm font-medium hover:bg-slate-50 min-h-[40px]"
                 >
                   <Pencil className="w-4 h-4" /> {t("common.edit")}

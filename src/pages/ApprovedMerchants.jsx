@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { Store, Waves, Trash2, Loader2, PlusCircle } from "lucide-react";
+import { Store, Waves, Trash2, Loader2, PlusCircle, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { base44 } from "@/api/base44Client";
 import { hasRole } from "@/lib/roles";
+import { venueKind } from "@/lib/merchantKinds";
 import PendingMerchantApprovals from "@/components/PendingMerchantApprovals";
 import { CountryFilterSelect, MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
 
@@ -15,7 +16,7 @@ import { CountryFilterSelect, MerchantSearchInput, MerchantRow, MerchantStatusBa
 // first. A tap opens the merchant in its own submenu page (Водоеми / Търговски
 // обекти) where it is viewed and edited. Rejected requests can be deleted here,
 // one by one or all at once.
-const ENTITY = { water_body: "WaterBody", venue: "Venue" };
+const ENTITY = { water_body: "WaterBody", venue: "Venue", advertiser: "Venue" };
 
 export default function ApprovedMerchants() {
   const { t } = useLanguage();
@@ -39,7 +40,8 @@ export default function ApprovedMerchants() {
       const mine = (list) => (isAdmin ? list || [] : (list || []).filter((x) => x.created_by_id === user.id));
       setItems([
         ...mine(wbs).map((x) => ({ ...x, _type: "water_body" })),
-        ...mine(venues).map((x) => ({ ...x, _type: "venue" })),
+        // v5.004 — advertisers are Venue records with a marker: shown with their own type
+        ...mine(venues).map((x) => ({ ...x, _type: venueKind(x) })),
       ]);
     } catch (e) {
       toast({ title: t("common.couldNotLoad"), description: e.message, variant: "destructive" });
@@ -83,7 +85,8 @@ export default function ApprovedMerchants() {
   }
 
   function open(item) {
-    navigate(`${item._type === "water_body" ? "/water-body-management" : "/trader-venues"}?open=${item.id}`);
+    const page = item._type === "water_body" ? "/water-body-management" : item._type === "advertiser" ? "/trader-advertisers" : "/trader-venues";
+    navigate(`${page}?open=${item.id}`);
   }
 
   if (loading) {
@@ -117,6 +120,7 @@ export default function ApprovedMerchants() {
         <>
           <PendingMerchantApprovals type="water_body" onChanged={load} />
           <PendingMerchantApprovals type="venue" onChanged={load} />
+          <PendingMerchantApprovals type="advertiser" onChanged={load} />
         </>
       )}
 
@@ -154,10 +158,10 @@ export default function ApprovedMerchants() {
                       badges={
                         <span className="flex items-center gap-1.5 shrink-0">
                           <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-accent dark:text-muted-foreground">
-                            {x._type === "water_body" ? <Waves className="w-3 h-3" /> : <Store className="w-3 h-3" />}
-                            {x._type === "water_body" ? t("mr.typeWaterBody") : t("mr.typeVenue")}
+                            {x._type === "water_body" ? <Waves className="w-3 h-3" /> : x._type === "advertiser" ? <Briefcase className="w-3 h-3" /> : <Store className="w-3 h-3" />}
+                            {x._type === "water_body" ? t("mr.typeWaterBody") : x._type === "advertiser" ? t("mr.typeAdvertiser") : t("mr.typeVenue")}
                           </span>
-                          <MerchantStatusBadge status={x.status} isActive={x._type === "venue" ? x.is_active : true} />
+                          <MerchantStatusBadge status={x.status} isActive={x._type === "water_body" ? true : x.is_active} />
                         </span>
                       }
                     />

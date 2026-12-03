@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
-import { Store, Download, Loader2, Power, Pencil, Trash2, Users, ArrowLeft, ArrowLeftRight, PlusCircle } from "lucide-react";
+import { Store, Download, Loader2, Power, Pencil, Trash2, Users, ArrowLeft, ArrowLeftRight, PlusCircle, Briefcase } from "lucide-react";
+import { isAdvertiser } from "@/lib/merchantKinds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -83,11 +84,15 @@ const LOGO_SCALE_LABEL_KEYS = {
  * an admin account also sees and can edit EVERY merchant's venues here, not
  * just their own — same reasoning as WaterBodyManagement.jsx.
  */
-export default function TraderVenues() {
+// v5.004 — merchantKind "advertiser": the same page for the advertisers (Venue records with
+// merchant_kind = "advertiser"); the default "venue" shows the ordinary commercial venues.
+export default function TraderVenues({ merchantKind = "venue" }) {
   const { t } = useLanguage();
   const { user } = useAuth();
   const { toast } = useToast();
   const isAdmin = hasRole(user, "admin");
+  const adv = merchantKind === "advertiser";
+  const HeaderIcon = adv ? Briefcase : Store;
   const LOGO_BG_OPTIONS = LOGO_BG_COLORS.map((o) => ({ ...o, label: t(LOGO_BG_COLOR_LABEL_KEYS[o.key]) }));
   const LOGO_SCALE_OPTIONS = LOGO_SCALES.map((o) => ({ ...o, label: t(LOGO_SCALE_LABEL_KEYS[o.key]) }));
 
@@ -141,13 +146,14 @@ export default function TraderVenues() {
     if (!user) return;
     try {
       const all = await base44.entities.Venue.list("-created_date", 200);
-      setVenues(isAdmin ? (all || []) : (all || []).filter((v) => v.created_by_id === user.id));
+      const mine = isAdmin ? (all || []) : (all || []).filter((v) => v.created_by_id === user.id);
+      setVenues(mine.filter((v) => isAdvertiser(v) === adv));
     } catch (e) {
       toast({ title: t("common.couldNotLoad"), description: e.message, variant: "destructive" });
     } finally {
       setLoading(false);
     }
-  }, [user, toast, t, isAdmin]);
+  }, [user, toast, t, isAdmin, adv]);
 
   useEffect(() => {
     load();
@@ -337,17 +343,17 @@ export default function TraderVenues() {
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <Store className="w-6 h-6 text-cyan-600 shrink-0" />
-          <h1 className="text-xl font-bold text-slate-800 dark:text-foreground truncate">{t("nav.traderVenues")}</h1>
+          <HeaderIcon className="w-6 h-6 text-cyan-600 shrink-0" />
+          <h1 className="text-xl font-bold text-slate-800 dark:text-foreground truncate">{adv ? t("nav.traderAdvertisers") : t("nav.traderVenues")}</h1>
         </div>
         <Link
-          to="/merchant-request?type=venue&auto=1"
+          to={`/merchant-request?type=${adv ? "advertiser" : "venue"}&auto=1`}
           className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-600 text-white text-sm font-medium hover:bg-cyan-700 min-h-[44px] shrink-0"
         >
           <PlusCircle className="w-4 h-4" /> {t("mr.register")}
         </Link>
       </div>
-      {isAdmin && <PendingMerchantApprovals type="venue" onChanged={load} />}
+      {isAdmin && <PendingMerchantApprovals type={adv ? "advertiser" : "venue"} onChanged={load} />}
 
       {selectedVenue ? (
         <div className="space-y-3">
@@ -449,8 +455,8 @@ export default function TraderVenues() {
         </div>
       ) : venues.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center">
-          <Store className="w-12 h-12 text-slate-200 mb-3" />
-          <p className="text-slate-400 text-sm">{t("tv.noVenues")}</p>
+          <HeaderIcon className="w-12 h-12 text-slate-200 mb-3" />
+          <p className="text-slate-400 text-sm">{adv ? t("adv.none") : t("tv.noVenues")}</p>
         </div>
       ) : (
         <div className="space-y-3">
