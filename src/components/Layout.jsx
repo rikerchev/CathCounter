@@ -33,6 +33,8 @@ import {
   Store,
   Mail,
   ClipboardCheck,
+  Globe,
+  ExternalLink,
 } from "lucide-react";
 import { LanguageSelector, useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
@@ -131,7 +133,7 @@ const traderNavItems = [
 ];
 
 function NavContent({ onNavigate, menuOrder, openGroup }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { user } = useAuth();
   // v3.121 — `openGroup` ("inventory" | "traders" | "ads") expands that submenu
   // on arrival: that's where the back button leads from a page of the submenu
@@ -327,12 +329,25 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
           {renderNavLink(profileItem)}
         </div>
       )}
+
+      {/* v5.002 — the public website (what Google sees), in the language of the app, in a new tab */}
+      <a
+        href={publicSiteUrl(lang)}
+        target="_blank"
+        rel="noopener"
+        onClick={onNavigate}
+        className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors min-h-[48px] text-cyan-700 hover:bg-cyan-50 dark:text-cyan-400 dark:hover:bg-accent"
+      >
+        <Globe className="w-4 h-4" />
+        {t("nav.publicSite")}
+        <ExternalLink className="w-3 h-3 ml-auto opacity-60" />
+      </a>
     </nav>
   );
 }
 
 export default function Layout() {
-  const { t, lang } = useLanguage();
+  const { t } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
   // v3.121 — set by the hierarchical back button (src/lib/backNavigation.js)
   // when leaving a page that belongs to a submenu: the menu opens with that
@@ -422,10 +437,6 @@ export default function Layout() {
               <Link to="/terms" className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline">
                 {t("nav.terms")}
               </Link>
-              {/* v5.002 — the public website (what Google sees), in the language of the app, in a new tab */}
-              <a href={publicSiteUrl(lang)} target="_blank" rel="noopener" className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline">
-                {t("nav.publicSite")}
-              </a>
               <span className="text-[10px] text-slate-400 dark:text-muted-foreground">v{APP_VERSION}</span>
             </div>
          </div>
@@ -501,9 +512,6 @@ export default function Layout() {
                 <Link to="/terms" onClick={() => setMobileOpen(false)} className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline">
                   {t("nav.terms")}
                 </Link>
-                <a href={publicSiteUrl(lang)} target="_blank" rel="noopener" onClick={() => setMobileOpen(false)} className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline">
-                  {t("nav.publicSite")}
-                </a>
                 <span className="text-[10px] text-slate-400 dark:text-muted-foreground">v{APP_VERSION}</span>
               </div>
             </div>
