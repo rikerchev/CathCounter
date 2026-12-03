@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import { useLanguage } from "@/lib/i18n";
-import { Link } from "react-router-dom";
 import { MERCHANT_TURN_SECONDS } from "@/lib/adCache";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { textColorForBg } from "@/lib/bannerColor";
@@ -185,6 +184,15 @@ function buildCarouselItems(ad, eligibleMerchantKeys) {
   });
 
   return { items, hasCarouselConfig };
+}
+
+// v5.004 — the address of a banner link: an address inside the app ("/advertise") stays as it is,
+// an outside one without "https://" (a merchant typed "example.com") gets it.
+function bannerHref(link) {
+  const l = String(link || "").trim();
+  if (!l) return "/advertise";
+  if (l.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(l)) return l;
+  return `https://${l}`;
 }
 
 /**
@@ -393,9 +401,10 @@ export default function AdBannerItem({ ad, userCountry, eligibleMerchantKeys }) 
       style={activeBg ? { background: activeBg, color: activeTextColor } : undefined}
     >
       {displayLink && isOnline ? (
-        <Link to={displayLink} className="flex items-center gap-3 w-full">
+        // v5.004 — a banner link always opens in a NEW tab (the app stays where it was)
+        <a href={bannerHref(displayLink)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 w-full">
           {content}
-        </Link>
+        </a>
       ) : (
         <div className="flex items-center gap-3 w-full">{content}</div>
       )}
