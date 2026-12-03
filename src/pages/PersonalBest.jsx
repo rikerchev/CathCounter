@@ -58,17 +58,17 @@ export default function PersonalBest() {
           {biggest && (
             <Link
               to={`/catch-details?id=${biggest.id}`}
-              className="block rounded-2xl overflow-hidden bg-gradient-to-br from-amber-400 to-orange-500 p-5 text-white shadow-xl"
+              className="block rounded-2xl overflow-hidden bg-gradient-to-br from-amber-100 to-amber-50 border border-amber-200 p-5 text-amber-950 shadow-sm dark:from-amber-900/35 dark:to-amber-950/25 dark:border-amber-500/20 dark:text-amber-50"
             >
               <div className="flex items-center gap-2 mb-2">
-                <Trophy className="w-5 h-5" />
-                <span className="font-bold uppercase tracking-wide text-sm">{t("best.biggestCatch")}</span>
+                <Trophy className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                <span className="font-bold uppercase tracking-wide text-sm text-amber-800 dark:text-amber-300">{t("best.biggestCatch")}</span>
               </div>
               <div className="flex items-end gap-2">
                 <span className="text-4xl font-black">{biggest.weight ? biggest.weight : "—"}</span>
                 <span className="text-lg mb-0.5">kg</span>
               </div>
-              <p className="text-amber-50 text-sm mt-1">
+              <p className="text-amber-800/80 dark:text-amber-100/70 text-sm mt-1">
                 {translateSpecies(biggest.species, t) || t("common.unknown")}
                 {biggest.location ? ` · ${biggest.location}` : ""}
               </p>
