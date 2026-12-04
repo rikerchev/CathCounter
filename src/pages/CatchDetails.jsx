@@ -168,6 +168,7 @@ export default function CatchDetails() {
       <div className="rounded-2xl bg-white border border-slate-100 p-4 shadow-sm">
         <InfoRow icon={Clock} label={t("details.fightDuration")} value={formatDuration(catchItem.duration)} />
         <InfoRow icon={Weight} label={t("details.weight")} value={catchItem.weight ? `${catchItem.weight} kg` : "—"} />
+        {catchItem.scale_fish && <InfoRow icon={Weight} label={t("saveCatch.scaleFish")} value={t("bi.yes")} />}
         <InfoRow icon={Fish} label={t("details.rodModel")} value={catchItem.rod_model || "—"} />
         <InfoRow icon={Fish} label={t("details.fishingRod")} value={`${t("rod.rod")} ${catchItem.rod || 1}`} />
         <InfoRow icon={Tag} label={t("details.bait")} value={catchItem.bait || "—"} />

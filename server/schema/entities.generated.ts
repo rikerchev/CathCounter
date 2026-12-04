@@ -193,6 +193,7 @@ export const ENTITIES: Record<string, EntityDef> = {
       { name: "water_temperature", type: "number", required: false },
       { name: "wind_direction", type: "number", required: false },
       { name: "pressure_trend", type: "number", required: false },
+      { name: "scale_fish", type: "boolean", required: false },
       { name: "notes", type: "string", required: false },
       { name: "date", type: "string", required: false },
     ],

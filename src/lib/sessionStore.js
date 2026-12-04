@@ -1211,17 +1211,19 @@ export function cancelCompetitionLanding() {
 }
 
 // The catch was saved: the cast is closed as a fish.
-export function commitCompetitionFish({ weight, species, duration } = {}) {
+// v5.009 — scale: a "кантарна риба" (weighed at once and put back / into a carp sack) is marked
+// on the cast (sf) and is NOT added to the weight of the keepnet
+export function commitCompetitionFish({ weight, species, duration, scale } = {}) {
   const cur = getCompetition();
   const cd = cur.cd;
   if (!cd.castId) return;
   const w = Number(weight);
   const casts = cur.casts.map((c) =>
     c.i === cd.castId
-      ? { ...c, r: 1, w: w > 0 ? w : undefined, f: species || undefined, d: duration != null ? duration : undefined, a: undefined }
+      ? { ...c, r: 1, w: w > 0 ? w : undefined, f: species || undefined, d: duration != null ? duration : undefined, a: undefined, sf: scale ? true : undefined }
       : c
   );
-  if (w > 0) bumpKeepnet(w);
+  if (w > 0 && !scale) bumpKeepnet(w);
   setComp({ ...cur, casts, cd: clearedCd(cd) });
 }
 
@@ -1348,15 +1350,15 @@ export function cancelAllSpotLandings() {
 }
 
 // The catch was saved: the cast of the spot is closed as a fish.
-export function commitSpotFish(spotId, { weight, species, duration } = {}) {
+export function commitSpotFish(spotId, { weight, species, duration, scale } = {}) {
   const log = getSpotLog();
   const tm = spotTimer(log, spotId);
   if (!tm.castId) return;
   const w = Number(weight);
   const casts = log.casts.map((c) =>
-    c.i === tm.castId ? { ...c, r: 1, w: w > 0 ? w : undefined, f: species || undefined, d: duration != null ? duration : undefined } : c
+    c.i === tm.castId ? { ...c, r: 1, w: w > 0 ? w : undefined, f: species || undefined, d: duration != null ? duration : undefined, sf: scale ? true : undefined } : c
   );
-  if (w > 0) bumpKeepnet(w);
+  if (w > 0 && !scale) bumpKeepnet(w);
   setSpotLog(putTimer(log, spotId, clearedSpotTimer(tm), { casts }));
 }
 

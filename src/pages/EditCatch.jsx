@@ -56,6 +56,7 @@ export default function EditCatch() {
   const [waterTemp, setWaterTemp] = useState("");
   const [windDir, setWindDir] = useState("");
   const [notes, setNotes] = useState("");
+  const [scaleFish, setScaleFish] = useState(false); // v5.009 — kantarna riba
   const [photoPreview, setPhotoPreview] = useState(null);
   const [photoUrl, setPhotoUrl] = useState(null);
   const [uploading, setUploading] = useState(false);
@@ -94,6 +95,7 @@ export default function EditCatch() {
         setWaterTemp(c.water_temperature != null ? String(c.water_temperature) : "");
         setWindDir(c.wind_direction != null ? String(nearestOctant(c.wind_direction)) : "");
         setNotes(c.notes || "");
+        setScaleFish(!!c.scale_fish);
         setPhotoUrl(c.photo_url || null);
         setPhotoPreview(c.photo_url || null);
 
@@ -217,6 +219,7 @@ export default function EditCatch() {
         water_temperature: waterTemp ? parseFloat(waterTemp) : undefined,
         wind_direction: windDir !== "" ? parseInt(windDir, 10) : undefined,
         notes: notes || undefined,
+        scale_fish: scaleFish,
         photo_url: photoUrl || undefined,
       });
       // Photo is already linked to the catch by ID at save time — no post-hoc linking needed
@@ -352,6 +355,15 @@ export default function EditCatch() {
               <Input type="number" min="0" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="45" className="h-9 text-sm" />
             </div>
           </div>
+
+          {/* v5.009 — weighed at once and put back / into a carp sack (not part of the keepnet) */}
+          <label className="flex items-start gap-2 rounded-xl border border-slate-200 dark:border-border px-3 py-2 cursor-pointer select-none">
+            <input type="checkbox" checked={scaleFish} onChange={(e) => setScaleFish(e.target.checked)} className="w-5 h-5 mt-0.5 accent-cyan-600 flex-shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-slate-800 dark:text-foreground">{t("saveCatch.scaleFish")}</span>
+              <span className="block text-xs text-slate-500 dark:text-muted-foreground">{t("saveCatch.scaleFishHint")}</span>
+            </span>
+          </label>
 
           {/* Weather */}
           <div className="rounded-xl bg-sky-50/50 border border-sky-100 p-3 space-y-2">

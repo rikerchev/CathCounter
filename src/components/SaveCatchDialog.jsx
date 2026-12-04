@@ -16,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Camera, Fish, Loader2, Thermometer, Wind, Gauge, Compass } from "lucide-react";
+import { Camera, Fish, Loader2, Thermometer, Wind, Gauge, Compass, Scale } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import { getWeatherForCatch, getLastKnownWeather } from "@/lib/weather";
 import { COMPASS, nearestOctant } from "@/lib/fishActivity";
@@ -76,6 +76,7 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
   // estimate from the last days' air temperature is saved with the catch as it is.
   const [waterTemp, setWaterTemp] = useState("");
   const [windDir, setWindDir] = useState("");
+  const [scaleFish, setScaleFish] = useState(false); // v5.009 — weighed at once and put back / into a carp sack
   const weatherExtrasRef = useRef({});
   const prefilledWaterRef = useRef("");
   const [photoPreview, setPhotoPreview] = useState(null);
@@ -99,6 +100,7 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
       setAirPressure("");
       setWaterTemp("");
       setWindDir("");
+      setScaleFish(false);
       weatherExtrasRef.current = {};
       prefilledWaterRef.current = "";
       setPhotoPreview(null);
@@ -159,6 +161,25 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
     }
   };
 
+  // v5.009 — "Кантарна риба": weighed at once and put back (or into a separate carp sack), so it
+  // does not go into the keepnet — it is not added to the weight of the keepnet reminder
+  const scaleFishRow = (
+    <label className="flex items-start gap-2 rounded-xl border border-slate-200 dark:border-border px-3 py-2 cursor-pointer select-none">
+      <input
+        type="checkbox"
+        checked={scaleFish}
+        onChange={(e) => setScaleFish(e.target.checked)}
+        className="w-5 h-5 mt-0.5 accent-cyan-600 flex-shrink-0"
+      />
+      <span className="min-w-0">
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-foreground">
+          <Scale className="w-4 h-4 text-cyan-600" /> {t("saveCatch.scaleFish")}
+        </span>
+        <span className="block text-xs text-slate-500 dark:text-muted-foreground">{t("saveCatch.scaleFishHint")}</span>
+      </span>
+    </label>
+  );
+
   const handleSave = async () => {
     setSaving(true);
     try {
@@ -195,6 +216,7 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
         water_temperature: waterTempV ? parseFloat(waterTempV) : undefined,
         wind_direction: windDirV !== "" ? parseInt(windDirV, 10) : undefined,
         pressure_trend: pressureTrendV != null ? pressureTrendV : undefined,
+        scale_fish: scaleFish ? true : undefined,
         // photo_url intentionally left unset — the photo (if any) is saved
         // locally below, linked to the catch's id, and gets its photo_url
         // filled in once the background upload completes.
@@ -311,6 +333,8 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
               />
             </div>
           </div>
+
+          {scaleFishRow}
 
           {/* Photo */}
           <div className="space-y-2">
@@ -497,6 +521,7 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
             </div>
           </div>
 
+              {scaleFishRow}
             </>
           )}
 

@@ -522,7 +522,7 @@ export default function ActiveSession() {
         // v5.001 — or the cast of a spot of the normal session
         const l = landingRef.current;
         landingRef.current = false;
-        const fish = { weight: data.weight, species: data.species, duration: data.duration };
+        const fish = { weight: data.weight, species: data.species, duration: data.duration, scale: !!data.scale_fish };
         if (l.spot != null) sessionStore.commitSpotFish(l.spot, fish);
         else sessionStore.commitCompetitionFish(fish);
       }

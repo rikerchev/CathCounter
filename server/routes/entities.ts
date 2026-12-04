@@ -67,6 +67,8 @@ function ensureCatchWeatherColumns(): Promise<void> {
       for (const col of CATCH_WEATHER_COLUMNS) {
         await sql.unsafe(`ALTER TABLE catches ADD COLUMN IF NOT EXISTS ${col} DOUBLE PRECISION`);
       }
+      // v5.009 — "кантарна риба" (weighed at once, not put in the keepnet)
+      await sql.unsafe(`ALTER TABLE catches ADD COLUMN IF NOT EXISTS scale_fish BOOLEAN`);
       dbColumnsCache.delete("catches");
     })().catch((e) => {
       console.warn("[entities] could not add the catches weather columns:", e);
@@ -118,7 +120,7 @@ async function stripMissingColumns(
   table: string,
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  if (table === "catches" && CATCH_WEATHER_COLUMNS.some((col) => col in payload)) await ensureCatchWeatherColumns();
+  if (table === "catches" && (CATCH_WEATHER_COLUMNS.some((col) => col in payload) || "scale_fish" in payload)) await ensureCatchWeatherColumns();
   if (MERCHANT_BANNER_COLUMNS[table]?.some((col) => col in payload)) await ensureMerchantBannerColumns(table);
   try {
     let entry = dbColumnsCache.get(table);
