@@ -15,6 +15,7 @@ import {
   MAX_CASTS_KEPT,
   DEFAULT_PRESET_SEC,
 } from "@/lib/competition";
+import { defaultKeepnet, normalizeKeepnet, clampKeepnetKg, saveKeepnetPref, roundKg } from "@/lib/keepnet";
 
 const STORAGE_KEY = "catchcount_session";
 const DEVICE_ID_KEY = "catchcount_device_id";
@@ -683,6 +684,7 @@ function emptyState() {
     // confirmed for a catch this session (see recordCatchLocation below).
     competition: defaultCompetition(), // v3.158 — "Състезание" mode
     spotLog: defaultSpotLog(), // v5.001 — casts and the countdown of every spot (normal session)
+    keepnet: defaultKeepnet(), // v5.008 — the reminder to change the keepnet (see lib/keepnet.js)
     updatedAt: Date.now(), // v3.147 — last real change, ms (cross-device compare)
   };
 }
@@ -828,6 +830,7 @@ export function closeSession(endTime) {
   state.lastCatchLocation = null;
   state.competition = defaultCompetition();
   state.spotLog = defaultSpotLog();
+  state.keepnet = defaultKeepnet();
   if (closedStart != null) {
     // v3.181 — remembered here at once; the other devices are told after the upload
     rememberClosed(closedStart, closedAt);
@@ -1024,6 +1027,48 @@ function rememberCdPref(preset, manual) {
   }
 }
 
+// --- Keepnet reminder (v5.008) ---
+export function getKeepnet() {
+  state.keepnet = normalizeKeepnet(state.keepnet);
+  return state.keepnet;
+}
+
+// a fish went into the keepnet (the caller saves the state); counted always, shown only if enabled
+function bumpKeepnet(weight) {
+  const k = getKeepnet();
+  state.keepnet = { ...k, net: roundKg(k.net + weight) };
+}
+
+export function setKeepnetEnabled(on) {
+  const k = getKeepnet();
+  state.keepnet = { ...k, enabled: !!on };
+  saveKeepnetPref(!!on, k.limit);
+  persist();
+}
+
+export function setKeepnetLimit(kg) {
+  const k = getKeepnet();
+  const limit = clampKeepnetKg(kg);
+  state.keepnet = { ...k, limit, alerted: k.net >= limit ? k.alerted : false };
+  saveKeepnetPref(k.enabled, limit);
+  persist();
+}
+
+// the keepnet was changed: the count starts again from zero
+export function changeKeepnet() {
+  const k = getKeepnet();
+  state.keepnet = { ...k, net: 0, alerted: false, changes: (k.changes || 0) + 1 };
+  persist();
+}
+
+// the reminder was shown (once for a keepnet, so a reload does not repeat the sound)
+export function markKeepnetAlerted() {
+  const k = getKeepnet();
+  if (k.alerted) return;
+  state.keepnet = { ...k, alerted: true };
+  persist();
+}
+
 export function getCompetition() {
   state.competition = normalizeCompetition(state.competition);
   return state.competition;
@@ -1176,6 +1221,7 @@ export function commitCompetitionFish({ weight, species, duration } = {}) {
       ? { ...c, r: 1, w: w > 0 ? w : undefined, f: species || undefined, d: duration != null ? duration : undefined, a: undefined }
       : c
   );
+  if (w > 0) bumpKeepnet(w);
   setComp({ ...cur, casts, cd: clearedCd(cd) });
 }
 
@@ -1310,6 +1356,7 @@ export function commitSpotFish(spotId, { weight, species, duration } = {}) {
   const casts = log.casts.map((c) =>
     c.i === tm.castId ? { ...c, r: 1, w: w > 0 ? w : undefined, f: species || undefined, d: duration != null ? duration : undefined } : c
   );
+  if (w > 0) bumpKeepnet(w);
   setSpotLog(putTimer(log, spotId, clearedSpotTimer(tm), { casts }));
 }
 

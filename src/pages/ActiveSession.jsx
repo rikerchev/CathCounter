@@ -4,6 +4,7 @@ import CompetitionPanel from "@/components/CompetitionPanel";
 import CompetitionSession from "@/components/CompetitionSession";
 import SpotSession from "@/components/SpotSession";
 import SpotSetup from "@/components/SpotSetup";
+import KeepNetReminder from "@/components/KeepNetReminder";
 import { ROD_COLORS, spotColorIndex, spotShape } from "@/lib/rodColors";
 import SaveCatchDialog from "@/components/SaveCatchDialog";
 import { Button } from "@/components/ui/button";
@@ -720,6 +721,9 @@ export default function ActiveSession() {
         {competition.enabled && <CompetitionPanel competition={competition} />}
         {adviceButton}
       </div>
+
+      {/* v5.008 — the reminder to change the keepnet (20 kg by default), in both modes */}
+      <KeepNetReminder />
 
       {/* v3.174 — fish-activity advice, right under the button (v3.186); v4.007 — in the
           competition it comes AFTER the analysis of the spots (see CompetitionSession) and is folded */}
