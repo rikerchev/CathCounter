@@ -163,6 +163,25 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
 
   // v5.009 — "Кантарна риба": weighed at once and put back (or into a separate carp sack), so it
   // does not go into the keepnet — it is not added to the weight of the keepnet reminder
+  // v5.010 — in the quick window the tick is the first cell of the species buttons (two rows of four)
+  const scaleFishCell = (
+    <label
+      title={t("saveCatch.scaleFishHint")}
+      className={`flex items-center justify-center gap-1 rounded-lg border px-1 min-h-[36px] cursor-pointer select-none text-xs font-medium ${
+        scaleFish
+          ? "border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+          : "border-slate-300 dark:border-border text-slate-600"
+      }`}
+    >
+      <input
+        type="checkbox"
+        checked={scaleFish}
+        onChange={(e) => setScaleFish(e.target.checked)}
+        className="w-4 h-4 accent-amber-600 flex-shrink-0"
+      />
+      <span className="truncate">{t("saveCatch.scaleFishShort")}</span>
+    </label>
+  );
   const scaleFishRow = (
     <label className="flex items-start gap-2 rounded-xl border border-slate-200 dark:border-border px-3 py-2 cursor-pointer select-none">
       <input
@@ -330,11 +349,11 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
                 customValue={customSpecies}
                 onChange={setSpecies}
                 onCustomChange={setCustomSpecies}
+                compact
+                leading={scaleFishCell}
               />
             </div>
           </div>
-
-          {scaleFishRow}
 
           {/* Photo */}
           <div className="space-y-2">
