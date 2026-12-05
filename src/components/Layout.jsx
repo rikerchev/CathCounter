@@ -36,6 +36,7 @@ import {
   Globe,
   ExternalLink,
   Briefcase,
+  Radio,
 } from "lucide-react";
 import { LanguageSelector, useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
@@ -110,6 +111,12 @@ function ThemeToggle() {
   );
 }
 
+// v6.001 — the "Състезания" menu is a group now: its header still opens the page of the competitions,
+// the submenu holds "Състезание в реално време" (the live results and the map of the boxes).
+const compNavItems = [
+  { to: "/competition-live", labelKey: "nav.competitionLive", icon: Radio },
+];
+
 // v4.033 — "Заяви банер" / "Мои заявки" are open to every Търговец (water_owner)
 // too, not only to the explicit "Рекламодател" role: a merchant advertises its
 // own venue / water body without asking for a second role. (The server already
@@ -139,13 +146,15 @@ const traderNavItems = [
 function NavContent({ onNavigate, menuOrder, openGroup }) {
   const { t, lang } = useLanguage();
   const { user } = useAuth();
-  // v3.121 — `openGroup` ("inventory" | "traders" | "ads") expands that submenu
+  // v3.121 — `openGroup` ("inventory" | "traders" | "ads" | "competitions") expands that submenu
   // on arrival: that's where the back button leads from a page of the submenu
   // (see src/lib/backNavigation.js).
   const [adMenuOpen, setAdMenuOpen] = useState(openGroup === "ads");
   const [traderMenuOpen, setTraderMenuOpen] = useState(openGroup === "traders");
   const [invMenuOpen, setInvMenuOpen] = useState(openGroup === "inventory");
+  const [compMenuOpen, setCompMenuOpen] = useState(openGroup === "competitions");
   useEffect(() => {
+    if (openGroup === "competitions") setCompMenuOpen(true);
     if (openGroup === "ads") setAdMenuOpen(true);
     if (openGroup === "traders") setTraderMenuOpen(true);
     if (openGroup === "inventory") setInvMenuOpen(true);
@@ -184,8 +193,11 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
     return true;
   });
 
+  const compAllowed = isMenuItemAllowed("/competitions", allowedPaths, isAdmin);
+  const visibleCompItems = compNavItems.filter((item) => isMenuItemAllowed(item.to, allowedPaths, isAdmin));
+
   const invItems = navItems.filter((item) => item.group === "inventory" && isMenuItemAllowed(item.to, allowedPaths, isAdmin));
-  const mainItems = navItems.filter((item) => !item.group && !item.profileItem && isMenuItemAllowed(item.to, allowedPaths, isAdmin));
+  const mainItems = navItems.filter((item) => !item.group && !item.profileItem && item.to !== "/competitions" && isMenuItemAllowed(item.to, allowedPaths, isAdmin));
   const profileItem = navItems.find((item) => item.profileItem);
 
   const renderNavLink = (item) => {
@@ -272,7 +284,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
           <ChevronDown className={`w-4 h-4 ml-auto transition-transform ${group.open ? "rotate-180" : ""}`} />
         </button>
       )}
-      {group.open && (
+      {group.open && group.items.length > 0 && (
         <div className="ml-4 mt-1 border-l border-slate-100 dark:border-border pl-3 space-y-1">
           {group.items.map((item) => group.itemRenderer(item))}
         </div>
@@ -290,6 +302,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
   const orderedInvItems = applyOrder(invItems, order.groups.inventory, (it) => it.to);
   const orderedTraderItems = applyOrder(visibleTraderItems, order.groups.traders, (it) => it.to);
   const orderedAdItems = applyOrder(visibleAdItems, order.groups.ads, (it) => it.to);
+  const orderedCompItems = applyOrder(visibleCompItems, order.groups.competitions, (it) => it.to);
 
   const groupConfigs = {
     "group:inventory": {
@@ -299,6 +312,10 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
     "group:traders": {
       items: orderedTraderItems, label: t("nav.approvedTraders"), icon: Store, to: "/approved-merchants",
       open: traderMenuOpen, setOpen: setTraderMenuOpen, itemRenderer: renderNavLink,
+    },
+    "group:competitions": {
+      items: orderedCompItems, label: t("nav.competitions"), icon: Medal, to: compAllowed ? "/competitions" : undefined,
+      open: compMenuOpen, setOpen: setCompMenuOpen, itemRenderer: renderNavLink, showWhenEmpty: compAllowed,
     },
     "group:ads": {
       items: orderedAdItems, label: t("nav.ads"), icon: Megaphone,
@@ -311,7 +328,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
   const renderSlot = (key) => {
     if (key.startsWith("group:")) {
       const group = groupConfigs[key];
-      if (!group || group.items.length === 0) return null;
+      if (!group || (group.items.length === 0 && !group.showWhenEmpty)) return null;
       return renderGroupBlock(key, group);
     }
     const item = itemByPath.get(key);

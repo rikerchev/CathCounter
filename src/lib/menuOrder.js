@@ -21,7 +21,7 @@
 // Shape:
 //   {
 //     top: ["/", "/active-session", "group:inventory", "/log-catch", ...],
-//     groups: { inventory: [...paths], traders: [...paths], ads: [...paths] }
+//     groups: { inventory: [...paths], traders: [...paths], ads: [...paths], competitions: [...paths] }
 //   }
 // "top" lists every top-level nav slot IN ORDER — a real item's path, or a
 // "group:<id>" placeholder standing in for one whole collapsible submenu
@@ -33,6 +33,8 @@ export const GROUP_DEFS = [
   { id: "inventory", labelKey: "nav.inventory" },
   { id: "traders", labelKey: "nav.approvedTraders" },
   { id: "ads", labelKey: "nav.ads" },
+  // v6.001 — "Състезания" (the page of the competitions) + "Състезание в реално време"
+  { id: "competitions", labelKey: "nav.competitions" },
 ];
 
 // Mirrors the app's original, hand-authored menu order (Layout.jsx's
@@ -48,7 +50,7 @@ export const DEFAULT_MENU_ORDER = {
     "/", "/active-session", "/be-prepared",
     "group:inventory",
     "/log-catch", "/catch-history", "/sessions", "/statistics", "/locations", "/personal-best",
-    "/commercial-venues", "/water-bodies", "/advertisers", "/competitions", "/sector-reservations",
+    "/commercial-venues", "/water-bodies", "/advertisers", "group:competitions", "/sector-reservations",
     "/admin-users", "/admin-setup", "/admin-role-requests", "/admin-data-export", "/admin-translations",
     "group:traders",
     "group:ads",
@@ -58,6 +60,7 @@ export const DEFAULT_MENU_ORDER = {
     inventory: ["/inventory/base-items", "/inventory/my-inventory", "/bait-inventory"],
     traders: ["/water-body-management", "/trader-venues", "/trader-advertisers"],
     ads: ["/advertise", "/my-ad-requests", "/custom-ads", "/admin-ad-slots", "/admin-ad-requests"],
+    competitions: ["/competition-live"],
   },
 };
 
@@ -88,7 +91,9 @@ function orderKnownKeys(knownKeys, savedOrder) {
 // field (null when nothing's been saved yet, or a possibly-partial/stale
 // shape) and returns a complete, safe-to-render order.
 export function normalizeMenuOrder(raw) {
-  const top = orderKnownKeys(DEFAULT_MENU_ORDER.top, raw && Array.isArray(raw.top) ? raw.top : null);
+  // v6.001 — the flat "/competitions" slot of an order saved earlier is now the "Състезания" group, same place
+  const savedTop = raw && Array.isArray(raw.top) ? raw.top.map((k) => (k === "/competitions" ? "group:competitions" : k)) : null;
+  const top = orderKnownKeys(DEFAULT_MENU_ORDER.top, savedTop);
   const groups = {};
   for (const [id, fullList] of Object.entries(DEFAULT_MENU_ORDER.groups)) {
     const saved = raw && raw.groups && Array.isArray(raw.groups[id]) ? raw.groups[id] : null;

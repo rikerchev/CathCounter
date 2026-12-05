@@ -39,6 +39,7 @@ import AdminSetup from './pages/AdminSetup';
 import WaterBodies from './pages/WaterBodies';
 import MerchantRequest from './pages/MerchantRequest';
 import Competitions from './pages/Competitions';
+import CompetitionLive from './pages/CompetitionLive';
 import WaterBodyManagement from './pages/WaterBodyManagement';
 import TraderVenues from './pages/TraderVenues';
 import ApprovedMerchants from './pages/ApprovedMerchants';
@@ -147,6 +148,7 @@ const AuthenticatedApp = () => {
           <Route path="/water-body-request" element={<MerchantRequest />} />
           <Route path="/merchant-request" element={<MerchantRequest />} />
           <Route path="/competitions" element={<Competitions />} />
+          <Route path="/competition-live" element={<CompetitionLive />} />
           <Route path="/water-body-management" element={<WaterBodyManagement />} />
           <Route path="/trader-venues" element={<TraderVenues key="venues" />} />
           <Route path="/trader-advertisers" element={<TraderVenues key="advertisers" merchantKind="advertiser" />} />

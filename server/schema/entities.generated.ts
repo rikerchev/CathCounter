@@ -768,6 +768,8 @@ export const ENTITIES: Record<string, EntityDef> = {
       { name: "ad_description", type: "string", required: false },
       { name: "ad_link", type: "string", required: false },
       { name: "banner_bg", type: "string", required: false },
+      // v6.001 -- the interactive map of the boxes of the water body (JSON text, see src/lib/boxMap.js)
+      { name: "box_map", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

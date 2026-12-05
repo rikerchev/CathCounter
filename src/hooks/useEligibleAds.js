@@ -41,6 +41,7 @@ const PLACEMENT_MAP = {
   "/bait-inventory": "bait_inventory",
   "/water-bodies": "water_bodies",
   "/competitions": "competitions",
+  "/competition-live": "competitions",
   "/sector-reservations": "sector_reservations",
   "/advertise": "advertise",
   "/profile": "profile",

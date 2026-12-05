@@ -17,6 +17,7 @@ const SUBMENU_OF = {
   "/inventory/base-items": "inventory",
   "/inventory/my-inventory": "inventory",
   "/bait-inventory": "inventory",
+  "/competition-live": "competitions",
   "/water-body-management": "traders",
   "/trader-venues": "traders",
   "/advertise": "ads",

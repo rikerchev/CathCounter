@@ -14,6 +14,8 @@ import {
 import { boxLabelsFor, labeledSectorGroupsFor } from "@/lib/sectorLabels";
 import ZoomableImage from "@/components/ZoomableImage";
 import DialogSaveBar from "@/components/DialogSaveBar";
+import BoxMapView from "@/components/BoxMapView";
+import { parseBoxMap, normLabel, hasPin } from "@/lib/boxMap";
 
 function formatDate(d, lang) {
   if (!d) return "—";
@@ -30,6 +32,38 @@ function formatDateRange(start, end, lang) {
     return `${s.toLocaleDateString(locale, { day: "2-digit" })} – ${e.toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "numeric" })}`;
   }
   return `${formatDate(start, lang)} – ${formatDate(end, lang)}`;
+}
+
+// v6.001 — the box(es) the user has reserved, shown on the interactive map of the water body
+// (drawn by the owner / administrator). Only shown when the water body has such a map.
+function MyBoxMap({ wb, labels, t }) {
+  const map = parseBoxMap(wb.box_map);
+  const [open, setOpen] = useState(true);
+  const mine = (labels || []).filter((l) => hasPin(map, l));
+  const [picked, setPicked] = useState("");
+  if (!map || mine.length === 0) return null;
+  const marks = {};
+  for (const p of map.pins) marks[normLabel(p.label)] = { tone: "empty" };
+  for (const l of mine) marks[normLabel(l)] = { tone: "mine", bubble: `${t("bm.yourBox")}: ${l}` };
+  const shown = picked && mine.some((l) => normLabel(l) === normLabel(picked)) ? picked : mine[0];
+  return (
+    <div className="mt-2">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="flex items-center gap-1.5 text-xs font-medium text-cyan-700 dark:text-cyan-400">
+        <MapPin className="w-3.5 h-3.5" /> {open ? t("bm.hideMap") : t("bm.showMap")}
+      </button>
+      {open && (
+        <BoxMapView
+          className="mt-1.5"
+          map={map}
+          imageUrl={wb.scheme_image_url}
+          marks={marks}
+          selected={shown}
+          onPinClick={(p) => { if (mine.some((l) => normLabel(l) === normLabel(p.label))) setPicked(p.label); }}
+          maxHeight="50vh"
+        />
+      )}
+    </div>
+  );
 }
 
 export default function SectorReservations() {
@@ -213,7 +247,7 @@ export default function SectorReservations() {
         payment_status: "pending",
         status: "active",
       });
-      toast({ title: t("sr.reservationMade"), description: t("sr.sectorReserved") });
+      toast({ title: t("sr.reservationMade"), description: `${t("sr.sectorReserved")} — ${t("bm.yourBox")}: ${sectorLabel}` });
       setReserveFor(null);
       await load();
       // v3.10 — immediate email to BOTH the water body's owner and the
@@ -385,6 +419,7 @@ export default function SectorReservations() {
                                 </Button>
                               </div>
                             ))}
+                            <MyBoxMap wb={wb} labels={availRes.filter((r) => r.created_by_id === user?.id).map((r) => r.sector_number)} t={t} />
                           </div>
                         )}
                         {/* Everyone else's reservation for this availability
@@ -457,7 +492,48 @@ export default function SectorReservations() {
                   />
                 </div>
               )}
-              {reserveFor.wb.scheme_image_url && (
+              {parseBoxMap(reserveFor.wb.box_map) ? (
+                // v6.001 — the interactive map: a free box is picked with a tap, a taken one is grey,
+                // the chosen one is highlighted (the same choice as the numbers below)
+                <div className="space-y-1.5">
+                  <Label>{t("bm.title")}</Label>
+                  <BoxMapView
+                    map={parseBoxMap(reserveFor.wb.box_map)}
+                    imageUrl={reserveFor.wb.scheme_image_url}
+                    marks={(() => {
+                      const m = parseBoxMap(reserveFor.wb.box_map);
+                      const all = boxLabelsFor(reserveFor.avail);
+                      const takenNow = takenSectors(reserveFor.avail.id, resDate);
+                      const out = {};
+                      for (const p of m.pins) {
+                        const inPeriod = all.some((l) => normLabel(l) === normLabel(p.label));
+                        const real = all.find((l) => normLabel(l) === normLabel(p.label));
+                        out[normLabel(p.label)] = !inPeriod
+                          ? { tone: "empty" }
+                          : takenNow[real]
+                          ? { tone: "taken", bubble: `${t("sr.sector")} ${p.label} — ${t("sr.taken")}` }
+                          : sectorLabel && normLabel(sectorLabel) === normLabel(p.label)
+                          ? { tone: "mine", bubble: `${t("bm.yourBox")}: ${real}` }
+                          : { tone: "free", bubble: `${t("sr.sector")} ${real}` };
+                      }
+                      return out;
+                    })()}
+                    selected={sectorLabel}
+                    onPinClick={(p) => {
+                      const all = boxLabelsFor(reserveFor.avail);
+                      const real = all.find((l) => normLabel(l) === normLabel(p.label));
+                      if (!real || takenSectors(reserveFor.avail.id, resDate)[real]) return;
+                      setSectorLabel((prev) => (prev === real ? "" : real));
+                    }}
+                    maxHeight="45vh"
+                  />
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-muted-foreground">
+                    <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />{t("bm.free")}</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-400" />{t("sr.taken")}</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-cyan-600" />{t("bm.yourChoice")}</span>
+                  </div>
+                </div>
+              ) : reserveFor.wb.scheme_image_url && (
                 <div className="space-y-1.5">
                   <Label>{t("wb.schemeImage")}</Label>
                   <ZoomableImage

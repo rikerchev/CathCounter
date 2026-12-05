@@ -1,0 +1,420 @@
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
+import { base44 } from "@/api/base44Client";
+import { useToast } from "@/components/ui/use-toast";
+import { useAuth } from "@/lib/AuthContext";
+import { useLanguage } from "@/lib/i18n";
+import { Radio, RefreshCw, Calendar, Users, Trophy, Map as MapIcon, LayoutGrid, Scale } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import BoxMapView from "@/components/BoxMapView";
+import { hasAnyResult, combinedResults } from "@/lib/competitionResults";
+import { parseBoxMap, normLabel } from "@/lib/boxMap";
+import { buildRows, isDrawn, isAssigned, groupBySector, byCatch, rowsByPin, pickDefault, fmtKg } from "@/lib/competitionLive";
+
+// v6.001 — "Състезание в реално време": the results of the participants of an announced competition, live
+// (the page asks the server again every few seconds), in three views:
+//  - sectors and boxes (who sits in which box, what he has caught);
+//  - by catch (the heaviest first);
+//  - the map of the boxes: after the draw (жребий) every participant is on his box; a tap on a box shows the
+//    name of the participant and the kilograms of his catch.
+const REFRESH_MS = 12000;
+
+function formatDate(d, lang) {
+  if (!d) return "—";
+  return new Date(d).toLocaleDateString(lang === "bg" ? "bg-BG" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function formatTime(d, lang) {
+  return d.toLocaleTimeString(lang === "bg" ? "bg-BG" : "en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function RoundChips({ row, t }) {
+  if (!row.results || row.results.length <= 1) return null;
+  return (
+    <div className="flex flex-wrap gap-1 mt-0.5">
+      {row.results.map((w, i) => (
+        <span key={i} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 dark:bg-accent dark:text-muted-foreground">
+          {t("comp.round")} {i + 1}: {typeof w === "number" ? fmtKg(w) : "—"}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function RowName({ row, t }) {
+  return (
+    <span className="font-medium text-slate-800 dark:text-foreground break-words">
+      {row.name}
+      {row.mine && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400 align-middle">{t("cl.you")}</span>}
+      {row.reserve && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 dark:bg-accent dark:text-muted-foreground align-middle">{t("cl.reserve")}</span>}
+    </span>
+  );
+}
+
+function TotalCell({ row, t }) {
+  return row.hasCatch ? (
+    <span className="text-sm font-bold text-amber-700 dark:text-amber-400 whitespace-nowrap">{fmtKg(row.total)} {t("comp.kg")}</span>
+  ) : (
+    <span className="text-xs text-slate-300 dark:text-muted-foreground whitespace-nowrap">—</span>
+  );
+}
+
+function DetailCard({ row, boxLabel, t }) {
+  if (!row) {
+    return (
+      <div className="rounded-xl bg-slate-50 dark:bg-accent p-3 text-sm text-slate-500 dark:text-muted-foreground">
+        {t("cl.freeBox")}{boxLabel ? ` ${boxLabel}` : ""}
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-cyan-200 bg-cyan-50/60 dark:bg-cyan-900/10 dark:border-cyan-900/40 p-3 space-y-1">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <RowName row={row} t={t} />
+          <p className="text-xs text-slate-500 dark:text-muted-foreground">
+            {row.sector ? `${t("cl.sector")} ${row.sector} · ` : ""}{t("cl.box")} {row.box}
+          </p>
+        </div>
+        <TotalCell row={row} t={t} />
+      </div>
+      <RoundChips row={row} t={t} />
+      {(row.place || row.penalty != null) && (
+        <p className="text-[11px] text-indigo-700 dark:text-indigo-400">
+          {t("comp.standings")}{row.place ? ` #${row.place}` : ""}{row.penalty != null ? ` · ${row.penalty} ${t("comp.pointsUnit")}` : ""}
+        </p>
+      )}
+      {!row.hasCatch && <p className="text-xs text-slate-400">{t("cl.noCatch")}</p>}
+    </div>
+  );
+}
+
+export default function CompetitionLive() {
+  const { toast } = useToast();
+  const { user } = useAuth();
+  const { t, lang } = useLanguage();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [competitions, setCompetitions] = useState([]);
+  const [registrations, setRegistrations] = useState([]);
+  const [waterBodies, setWaterBodies] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState(null);
+  const [mode, setMode] = useState(null); // null = the best view for the moment (map after the draw)
+  const [selected, setSelected] = useState("");
+  const failedRef = useRef(false);
+
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setRefreshing(true);
+    try {
+      const [all, regs, wbs] = await Promise.all([
+        base44.entities.Competition.list("-date", 100),
+        base44.entities.CompetitionRegistration.list(),
+        base44.entities.WaterBody.list(),
+      ]);
+      setRegistrations(regs || []);
+      setWaterBodies(wbs || []);
+      // an announced (open) competition, or a closed one that already has results — the same rule as the list of
+      // the competitions
+      const list = (all || []).filter((c) => {
+        if (c.status === "open") return true;
+        if (c.status !== "closed") return false;
+        return (regs || []).some((r) => r.competition_id === c.id && r.status === "active" && hasAnyResult(combinedResults(r)));
+      });
+      setCompetitions(list);
+      setUpdatedAt(new Date());
+      failedRef.current = false;
+    } catch (e) {
+      // a failing refresh in the background is silent (it tries again); only the first one tells
+      if (!failedRef.current) toast({ title: t("wb.errorLoading"), description: e.message, variant: "destructive" });
+      failedRef.current = true;
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [toast, t]);
+
+  useEffect(() => { load(true); }, [load]);
+
+  // live: ask again every few seconds while the page is in front, and at once when it comes back
+  useEffect(() => {
+    const tick = () => { if (!document.hidden) load(true); };
+    const id = setInterval(tick, REFRESH_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", tick); };
+  }, [load]);
+
+  const compId = searchParams.get("comp") || "";
+  const comp = useMemo(
+    () => competitions.find((c) => c.id === compId) || pickDefault(competitions, registrations, user?.id),
+    [competitions, registrations, compId, user?.id],
+  );
+  const wb = comp ? waterBodies.find((w) => w.id === comp.water_body_id) : null;
+  const boxMap = useMemo(() => parseBoxMap(wb?.box_map), [wb?.box_map]);
+  const rows = useMemo(() => buildRows(comp, registrations, user?.id), [comp, registrations, user?.id]);
+  const drawn = isDrawn(rows);
+  const groups = useMemo(() => groupBySector(comp, rows), [comp, rows]);
+  const catchView = useMemo(() => byCatch(rows), [rows]);
+  const pinRows = useMemo(() => rowsByPin(boxMap, rows), [boxMap, rows]);
+
+  const view = mode || (drawn ? "map" : "sectors");
+  const weighed = rows.filter((r) => r.hasCatch).length;
+  const totalKg = rows.reduce((s, r) => s + (r.hasCatch ? r.total : 0), 0);
+  const unassigned = rows.filter((r) => !isAssigned(r));
+
+  const chooseComp = (id) => {
+    setSelected("");
+    setSearchParams({ comp: id }, { replace: true });
+  };
+
+  // ---- the map
+  const marks = {};
+  if (boxMap) {
+    for (const p of boxMap.pins) {
+      const key = normLabel(p.label);
+      const row = pinRows.get(key);
+      marks[key] = row
+        ? {
+            tone: row.mine ? "mine" : row.hasCatch ? "caught" : "assigned",
+            bubble: `${row.name} · ${row.hasCatch ? `${fmtKg(row.total)} ${t("comp.kg")}` : t("cl.noCatch")}`,
+          }
+        : { tone: "empty", bubble: `${t("cl.freeBox")} ${p.label}` };
+    }
+  }
+  const selectedRow = selected ? (boxMap ? pinRows.get(normLabel(selected)) : null) : null;
+
+  // boxes of the sectors that have no place on the map (or no map at all): plain tiles
+  const tileTone = (row) => (row ? (row.mine ? "bg-cyan-600 text-white ring-2 ring-cyan-300" : row.hasCatch ? "bg-amber-500 text-white" : "bg-cyan-600 text-white") : "bg-slate-200 text-slate-600 dark:bg-accent dark:text-muted-foreground");
+  const tileSelectedRow = selected.startsWith("tile:")
+    ? groups.flatMap((g) => g.boxes.map((b) => ({ key: `tile:${normLabel(g.name)}|${normLabel(b.box)}`, row: b.row, box: b.box }))).find((x) => x.key === selected)
+    : null;
+
+  if (loading) {
+    return <p className="text-sm text-slate-400 py-10 text-center">{t("common.loading")}</p>;
+  }
+
+  const modeBtn = (id, Icon, label) => (
+    <button
+      key={id}
+      type="button"
+      onClick={() => { setMode(id); setSelected(""); }}
+      className={`flex-1 min-h-[44px] px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
+        view === id
+          ? "bg-cyan-600 text-white border-cyan-600"
+          : "bg-white text-slate-600 border-slate-200 hover:border-cyan-300 dark:bg-card dark:text-foreground dark:border-border"
+      }`}
+    >
+      <Icon className="w-4 h-4 shrink-0" /> <span className="truncate">{label}</span>
+    </button>
+  );
+
+  return (
+    <div className="space-y-4 pb-6">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-xl font-bold text-slate-800 dark:text-foreground flex items-center gap-2">
+          <Radio className="w-5 h-5 text-red-500" /> {t("cl.title")}
+        </h1>
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-red-600 dark:text-red-400">
+          <span className="relative flex h-2.5 w-2.5">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500" />
+          </span>
+          {t("cl.live")}
+        </span>
+      </div>
+
+      {competitions.length === 0 || !comp ? (
+        <div className="flex flex-col items-center justify-center py-16 text-center">
+          <Trophy className="w-12 h-12 text-slate-200 mb-3" />
+          <p className="text-slate-400 text-sm">{t("cl.none")}</p>
+        </div>
+      ) : (
+        <>
+          {competitions.length > 1 && (
+            <Select value={comp.id} onValueChange={chooseComp}>
+              <SelectTrigger className="min-h-[44px]" aria-label={t("cl.pick")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {competitions.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>{c.title}{c.date ? ` · ${formatDate(c.date, lang).slice(0, 10)}` : ""}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
+          <div className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-4 shadow-sm space-y-2">
+            <h2 className="font-bold text-slate-800 dark:text-foreground">{comp.title}</h2>
+            <p className="text-xs text-slate-400">{comp.water_body_name || wb?.name || ""}</p>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-muted-foreground">
+              <span className="inline-flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {formatDate(comp.date, lang)}</span>
+              <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {t("cl.participants")}: {rows.length}</span>
+              <span className="inline-flex items-center gap-1"><Scale className="w-3.5 h-3.5" /> {weighed} · {fmtKg(totalKg)} {t("comp.kg")}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className={`text-[11px] px-2 py-0.5 rounded-full ${drawn ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" : "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"}`}>
+                {drawn ? t("cl.drawn") : t("cl.notDrawn")}
+              </span>
+              <button
+                type="button"
+                onClick={() => load(false)}
+                className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-cyan-600"
+                aria-label={t("cl.refresh")}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
+                {updatedAt ? `${t("cl.updated")} ${formatTime(updatedAt, lang)}` : t("cl.refresh")}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex gap-2">
+            {modeBtn("sectors", LayoutGrid, t("cl.bySectors"))}
+            {modeBtn("catch", Scale, t("cl.byCatch"))}
+            {modeBtn("map", MapIcon, t("cl.map"))}
+          </div>
+
+          {rows.length === 0 && <p className="text-sm text-slate-400 text-center py-8">{t("cl.noParticipants")}</p>}
+
+          {/* ---- sectors and boxes */}
+          {rows.length > 0 && view === "sectors" && (
+            <div className="space-y-3">
+              {groups.map((g) => {
+                const filled = g.boxes.filter((b) => b.row).length;
+                return (
+                  <div key={g.name} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border shadow-sm overflow-hidden">
+                    <div className="flex items-center justify-between px-4 py-2 bg-slate-50 dark:bg-accent">
+                      <h3 className="text-sm font-semibold text-slate-700 dark:text-foreground">{t("cl.sector")} {g.name}</h3>
+                      <span className="text-[11px] text-slate-400">{filled}/{g.boxes.length}</span>
+                    </div>
+                    <div className="divide-y divide-slate-100 dark:divide-border">
+                      {g.boxes.map(({ box, row }) => (
+                        <div key={box} className={`flex items-center gap-3 px-4 py-2 ${row?.mine ? "bg-cyan-50/70 dark:bg-cyan-900/10" : ""}`}>
+                          <span className={`w-9 h-9 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${tileTone(row)}`}>{box}</span>
+                          <div className="min-w-0 flex-1">
+                            {row ? (
+                              <>
+                                <RowName row={row} t={t} />
+                                <RoundChips row={row} t={t} />
+                              </>
+                            ) : (
+                              <span className="text-xs text-slate-300 dark:text-muted-foreground">{t("cl.freeBox")}</span>
+                            )}
+                          </div>
+                          {row && <TotalCell row={row} t={t} />}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+              {unassigned.length > 0 && (
+                <div className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border shadow-sm overflow-hidden">
+                  <div className="px-4 py-2 bg-slate-50 dark:bg-accent">
+                    <h3 className="text-sm font-semibold text-slate-700 dark:text-foreground">{drawn ? t("cl.unassigned") : t("cl.participants")}</h3>
+                    {!drawn && <p className="text-[11px] text-slate-400">{t("cl.notDrawnHint")}</p>}
+                  </div>
+                  <div className="divide-y divide-slate-100 dark:divide-border">
+                    {unassigned.map((r) => (
+                      <div key={r.id} className="flex items-center justify-between gap-2 px-4 py-2">
+                        <RowName row={r} t={t} />
+                        <TotalCell row={r} t={t} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ---- by catch */}
+          {rows.length > 0 && view === "catch" && (
+            <div className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border shadow-sm overflow-hidden">
+              {catchView.ranked.length === 0 && <p className="text-sm text-slate-400 text-center py-6">{t("cl.noCatchYet")}</p>}
+              <div className="divide-y divide-slate-100 dark:divide-border">
+                {catchView.ranked.map((r) => (
+                  <div key={r.id} className={`flex items-center gap-3 px-4 py-2.5 ${r.mine ? "bg-cyan-50/70 dark:bg-cyan-900/10" : ""}`}>
+                    <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${r.rank === 1 ? "bg-amber-400 text-white" : r.rank === 2 ? "bg-slate-300 text-slate-700" : r.rank === 3 ? "bg-orange-300 text-orange-900" : "bg-slate-100 text-slate-500 dark:bg-accent dark:text-muted-foreground"}`}>
+                      {r.rank}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <RowName row={r} t={t} />
+                      <p className="text-[11px] text-slate-400">
+                        {isAssigned(r) ? `${r.sector ? `${r.sector} · ` : ""}${t("cl.box")} ${r.box}` : ""}
+                        {r.penalty != null ? `${isAssigned(r) ? " · " : ""}${r.penalty} ${t("comp.pointsUnit")}` : ""}
+                      </p>
+                      <RoundChips row={r} t={t} />
+                    </div>
+                    <TotalCell row={r} t={t} />
+                  </div>
+                ))}
+              </div>
+              {catchView.without.length > 0 && (
+                <div className="px-4 py-2 bg-slate-50 dark:bg-accent">
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-muted-foreground mb-1">{t("cl.noCatchYet")} ({catchView.without.length})</p>
+                  <p className="text-xs text-slate-500 dark:text-muted-foreground break-words">
+                    {catchView.without.map((r) => `${r.name}${isAssigned(r) ? ` (${r.box})` : ""}`).join(", ")}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ---- the map of the boxes */}
+          {rows.length > 0 && view === "map" && (
+            <div className="space-y-3">
+              {!drawn ? (
+                <div className="rounded-xl bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-900/40 p-3 text-sm text-amber-800 dark:text-amber-300">
+                  {t("cl.mapNeedsDraw")}
+                </div>
+              ) : boxMap ? (
+                <>
+                  <BoxMapView
+                    map={boxMap}
+                    imageUrl={wb?.scheme_image_url}
+                    marks={marks}
+                    selected={selected}
+                    onPinClick={(p) => setSelected((prev) => (normLabel(prev) === normLabel(p.label) ? "" : p.label))}
+                  />
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-muted-foreground">
+                    <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-cyan-600" />{t("cl.legendDrawn")}</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-500" />{t("cl.legendCatch")}</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-300" />{t("cl.freeBox")}</span>
+                  </div>
+                  {selected ? <DetailCard row={selectedRow} boxLabel={selected} t={t} /> : <p className="text-xs text-slate-400">{t("cl.tapBox")}</p>}
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-slate-500 dark:text-muted-foreground">{t("cl.noMap")}</p>
+                  {groups.map((g) => (
+                    <div key={g.name} className="space-y-1.5">
+                      <p className="text-xs font-semibold text-slate-600 dark:text-muted-foreground">{t("cl.sector")} {g.name}</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {g.boxes.map(({ box, row }) => {
+                          const key = `tile:${normLabel(g.name)}|${normLabel(box)}`;
+                          return (
+                            <button
+                              key={box}
+                              type="button"
+                              onClick={() => setSelected((prev) => (prev === key ? "" : key))}
+                              className={`min-w-[2.5rem] h-10 px-2 rounded-full text-xs font-bold ${tileTone(row)} ${selected === key ? "ring-4 ring-amber-300" : ""}`}
+                            >
+                              {box}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                  {tileSelectedRow ? <DetailCard row={tileSelectedRow.row} boxLabel={tileSelectedRow.box} t={t} /> : <p className="text-xs text-slate-400">{t("cl.tapBox")}</p>}
+                </>
+              )}
+              {drawn && unassigned.length > 0 && (
+                <p className="text-[11px] text-slate-400">{t("cl.unassigned")}: {unassigned.map((r) => r.name).join(", ")}</p>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

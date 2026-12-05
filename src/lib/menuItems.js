@@ -17,6 +17,7 @@ export const ALL_MENU_ITEMS = [
   { path: "/water-bodies", labelKey: "nav.waterBodies" },
   { path: "/advertisers", labelKey: "nav.advertisers" },
   { path: "/competitions", labelKey: "nav.competitions" },
+  { path: "/competition-live", labelKey: "nav.competitionLive" },
   { path: "/water-body-management", labelKey: "nav.traderWaterBodies" },
   { path: "/trader-venues", labelKey: "nav.traderVenues" },
   { path: "/trader-advertisers", labelKey: "nav.traderAdvertisers" },

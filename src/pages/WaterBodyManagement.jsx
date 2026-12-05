@@ -5,7 +5,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/i18n";
 import { hasRole, effectiveRoles, highestRole } from "@/lib/roles";
-import { Waves, PlusCircle, Users, Medal, Settings2, CalendarCheck, ArrowLeft, Pencil, Landmark, ArrowRightLeft, Download, Loader2, ClipboardList, FileDown, Phone, Mail, Shuffle, Trash2, X, RotateCcw, Copy, Trophy, Scale, GripVertical, Upload, Image as ImageIcon, Send, Clock, Calendar as CalendarIcon, List as ListIcon } from "lucide-react";
+import { Waves, PlusCircle, Users, Medal, Settings2, CalendarCheck, ArrowLeft, Pencil, Landmark, ArrowRightLeft, Download, Loader2, ClipboardList, FileDown, Phone, Mail, Shuffle, Trash2, X, RotateCcw, Copy, Trophy, Scale, GripVertical, Upload, Image as ImageIcon, Send, Clock, Calendar as CalendarIcon, List as ListIcon, Map as MapIcon } from "lucide-react";
 import { maskEmail } from "@/lib/emailMask";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import { getMerchantBrochureLink } from "@/lib/referral";
@@ -24,6 +24,7 @@ import {
 } from "@/lib/competitionExcel";
 import { downloadStandingsImage, downloadParticipantsImage, downloadDrawResultsImage } from "@/lib/standingsImage";
 import WaterBodyEditDialog from "@/components/WaterBodyEditDialog";
+import BoxMapEditorDialog from "@/components/BoxMapEditorDialog";
 import MerchantBanner from "@/components/MerchantBanner";
 import PendingMerchantApprovals from "@/components/PendingMerchantApprovals";
 import DialogSaveBar from "@/components/DialogSaveBar";
@@ -462,6 +463,8 @@ export default function WaterBodyManagement() {
   // change between different reservation-date declarations.
   const [uploadingSchemeImage, setUploadingSchemeImage] = useState(false);
   const [editWb, setEditWb] = useState(null);
+  // v6.001 — the water body whose map of the boxes is being edited
+  const [boxMapFor, setBoxMapFor] = useState(null);
   const [showEditForm, setShowEditForm] = useState(false);
   const [downloadingId, setDownloadingId] = useState("");
   // v3.21 — the water body pending a brochure download, while
@@ -1956,6 +1959,9 @@ export default function WaterBodyManagement() {
                   <Button onClick={() => openSectorForm(wb)} size="sm" variant="outline" className="min-h-[40px]">
                     <CalendarCheck className="w-4 h-4 mr-1" /> {t("wb.sectors")}
                   </Button>
+                  <Button onClick={() => setBoxMapFor(wb)} size="sm" variant="outline" className="min-h-[40px]">
+                    <MapIcon className="w-4 h-4 mr-1" /> {t("bm.open")}
+                  </Button>
                   <Button
                     onClick={() => setBrochureTarget(wb)}
                     size="sm"
@@ -2437,6 +2443,15 @@ export default function WaterBodyManagement() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* v6.001 — the interactive map of the boxes (owner of the water body / administrator) */}
+      <BoxMapEditorDialog
+        waterBody={boxMapFor}
+        availabilities={sectorAvail}
+        competitions={competitions}
+        onClose={() => setBoxMapFor(null)}
+        onSaved={(patch) => { setBoxMapFor((w) => (w ? { ...w, ...patch } : w)); load(); }}
+      />
 
       <Dialog open={showSectorForm} onOpenChange={setShowSectorForm}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
