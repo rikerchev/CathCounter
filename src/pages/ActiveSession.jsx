@@ -723,8 +723,10 @@ export default function ActiveSession() {
         {adviceButton}
       </div>
 
-      {/* v6.003 — Competition mode: the competition the angler takes part in; his catch goes to it by itself */}
-      {competition.enabled && <CompetitionLink competition={competition} />}
+      {/* v6.003 — Competition mode: the competition the angler takes part in; his catch goes to it by itself.
+          v6.004 — only the "choose a competition" button is up here; once a competition is chosen the strip
+          (competition, box, live catch) is under the table of the catch (see below) */}
+      {competition.enabled && !competition.link && <CompetitionLink competition={competition} />}
 
       {/* v5.008 — the reminder to change the keepnet (20 kg by default), in both modes */}
       <KeepNetReminder />
@@ -736,6 +738,8 @@ export default function ActiveSession() {
           {/* v4.001 — competition: the shared countdown, the spots and the statistics
               (v4.004 — the time of the running period is in the top row) */}
           <CompetitionSession competition={competition} rods={rods} onLandFish={handleLandFish} showAnalysis={analysisOpen} onCloseAnalysis={() => setAnalysisOpen(false)} onCloseAll={closeAllAdvice} afterAnalysis={renderFishAdvice} closeTick={adviceCloseTick} onShownChange={setAnalysisVisible} />
+          {/* v6.004 — the chosen competition, the box and the live catch: right under the table of the catch */}
+          {competition.link && <CompetitionLink competition={competition} />}
           {/* the preparation (spots, groundbait, bait) is lower, out of the way of the quick work */}
           <SpotSetup
             competition={competition}
