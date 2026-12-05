@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from "react";
-import { Trophy, Scale, Loader2, FileSpreadsheet, FileText, Image as ImageIcon, Save, ChevronDown, ChevronUp } from "lucide-react";
+import React, { useMemo, useRef, useState } from "react";
+import { Trophy, Scale, Loader2, FileSpreadsheet, FileText, Image as ImageIcon, Save, ChevronDown, ChevronUp, Pencil } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
-import { parseCatchResults } from "@/lib/competitionResults";
+import { parseCatchResults, hasAnyResult, combinedResults } from "@/lib/competitionResults";
 import { parseLiveCatch } from "@/lib/competitionLink";
 import { sanitizeWeightInput } from "@/lib/weightInput";
 import { fmtKg } from "@/lib/competitionLive";
@@ -42,13 +42,16 @@ export default function CompetitionFinalCard({ comp, waterBody, regs, canManage,
   const [showScale, setShowScale] = useState({});
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState("");
+  const [editId, setEditId] = useState(null); // one participant opened for correction from the table
+  const entryRef = useRef(null);
 
   const active = useMemo(
     () => (regs || []).filter((r) => r.competition_id === comp.id && r.status === "active"),
     [regs, comp.id],
   );
-  const entryList = useMemo(() => active.filter((r) => r.slot_type !== "reserve" || parseCatchResults(r.catch_results).some((w) => typeof w === "number")).sort(placeSort), [active]);
+  const entryList = useMemo(() => active.filter((r) => r.slot_type !== "reserve" || hasAnyResult(combinedResults(r))).sort(placeSort), [active]);
   const entryOpen = canManage && (open === null ? data.weighed === 0 : open);
+  const visibleList = editId ? entryList.filter((r) => r.id === editId) : entryList;
   const changed = useMemo(() => weighingUpdates(entryList, drafts, round, roundsCount).length, [entryList, drafts, round, roundsCount]);
 
   const val = (reg, field, key) => {
@@ -65,6 +68,8 @@ export default function CompetitionFinalCard({ comp, waterBody, regs, canManage,
       await base44.entities.CompetitionRegistration.bulkUpdate(updates);
       toast({ title: t("wb.resultsSaved") });
       setDrafts({});
+      setOpen(false);
+      setEditId(null);
       if (onSaved) await onSaved();
     } catch (e) {
       toast({ title: t("wb.errorSaving"), description: (e && e.message) || "", variant: "destructive" });
@@ -109,16 +114,22 @@ export default function CompetitionFinalCard({ comp, waterBody, regs, canManage,
           <Trophy className="w-4 h-4 text-amber-500" /> {t("fin.title")}
         </h2>
         {canManage && (
-          <button type="button" onClick={() => setOpen(!entryOpen)} className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-700 dark:text-cyan-400" data-testid="fin-toggle">
-            {t("fin.enter")} {entryOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          <button type="button" onClick={() => { setEditId(null); setOpen(!entryOpen); }} className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-700 dark:text-cyan-400" data-testid="fin-toggle">
+            {data.weighed > 0 ? t("fin.edit") : t("fin.enter")} {entryOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         )}
       </div>
 
       {/* ---- entry of the real results */}
       {entryOpen && (
-        <div className="space-y-2" data-testid="fin-entry">
+        <div className="space-y-2" data-testid="fin-entry" ref={entryRef}>
           <p className="text-[11px] leading-snug text-slate-500 dark:text-muted-foreground">{t("fin.hint")}</p>
+          {editId && (
+            <p className="text-[12px] text-slate-700 dark:text-foreground" data-testid="fin-editing">
+              {t("fin.editing")}: <b>{(entryList.find((r) => r.id === editId) || {}).participant_name}</b>{" "}
+              <button type="button" onClick={() => setEditId(null)} className="text-cyan-700 dark:text-cyan-400 underline" data-testid="fin-show-all">{t("fin.showAll")}</button>
+            </p>
+          )}
           {roundsCount > 1 && (
             <div className="flex flex-wrap gap-1.5">
               {Array.from({ length: roundsCount }, (_, i) => (
@@ -129,7 +140,7 @@ export default function CompetitionFinalCard({ comp, waterBody, regs, canManage,
             </div>
           )}
           <div className="divide-y divide-slate-100 dark:divide-border rounded-lg border border-slate-100 dark:border-border">
-            {entryList.map((r) => {
+            {visibleList.map((r) => {
               const declared = scaleDeclared(r);
               const withScale = declared || showScale[r.id] || !!val(r, "catch_results_scale", "scale");
               const live = parseLiveCatch(r.live_catch);
@@ -194,6 +205,7 @@ export default function CompetitionFinalCard({ comp, waterBody, regs, canManage,
                 <th className="px-1.5 py-1 text-right">{t("fin.col.scale")}</th>
                 <th className="px-1.5 py-1 text-right">{t("fin.col.total")}</th>
                 <th className="px-1.5 py-1 text-right">{t("fin.col.big")}</th>
+                {canManage && <th className="px-1 py-1" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-border">
@@ -207,6 +219,13 @@ export default function CompetitionFinalCard({ comp, waterBody, regs, canManage,
                   <td className="px-1.5 py-1 text-right tabular-nums">{r.scale == null ? "" : fmtKg(r.scale)}</td>
                   <td className="px-1.5 py-1 text-right tabular-nums font-bold text-amber-700 dark:text-amber-400" data-testid="fin-total">{r.total == null ? "" : fmtKg(r.total)}</td>
                   <td className="px-1.5 py-1 text-right tabular-nums text-cyan-700 dark:text-cyan-400" data-testid="fin-bigcell">{r.big == null ? "" : fmtKg(r.big)}</td>
+                  {canManage && (
+                    <td className="px-1 py-1 text-right">
+                      <button type="button" onClick={() => { setEditId(r.id); setOpen(true); setTimeout(() => { if (entryRef.current && entryRef.current.scrollIntoView) entryRef.current.scrollIntoView({ block: "center", behavior: "smooth" }); }, 50); }} title={t("fin.editRow")} aria-label={t("fin.editRow")} className="p-1 rounded-md text-slate-500 hover:text-cyan-700" data-testid="fin-edit-row">
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
