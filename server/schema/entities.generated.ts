@@ -246,6 +246,8 @@ export const ENTITIES: Record<string, EntityDef> = {
       // every participant who links his session to the competition (see src/lib/competitionLink.js). The
       // column is added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
       { name: "race_times", type: "string", required: false },
+      // v6.011 — the pause of the race (JSON text, see src/lib/competitionLink.js parsePause); set by the organizer
+      { name: "race_pause", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

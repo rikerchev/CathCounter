@@ -15,7 +15,7 @@ import {
   MAX_CASTS_KEPT,
   DEFAULT_PRESET_SEC,
 } from "@/lib/competition";
-import { dayOfCompetition } from "@/lib/competitionLink";
+import { dayOfCompetition, castTotals, inPause } from "@/lib/competitionLink";
 import { defaultKeepnet, normalizeKeepnet, clampKeepnetKg, saveKeepnetPref, roundKg } from "@/lib/keepnet";
 
 const STORAGE_KEY = "catchcount_session";
@@ -1098,6 +1098,8 @@ export function setCompetitionEnabled(on) {
     state.competition = {
       ...base,
       enabled: true,
+      // v6.010 — the key of this session's part of the live catch (see competitionLink.sumParts)
+      sid: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
       activeRodId: rods[0] ? rods[0].id : 1,
       cd: defaultCountdown(getCountdownPrefs().preset),
     };
@@ -1264,13 +1266,28 @@ export function commitCompetitionFish({ weight, species, duration, scale } = {})
   const cd = cur.cd;
   if (!cd.castId) return;
   const w = Number(weight);
+  // v6.011 — a fish landed while the organizer had paused the race is counted and marked (p)
+  const paused = !!(cur.link && inPause(cur.link.pause, Date.now()));
   const casts = cur.casts.map((c) =>
     c.i === cd.castId
-      ? { ...c, r: 1, w: w > 0 ? w : undefined, f: species || undefined, d: duration != null ? duration : undefined, a: undefined, sf: scale ? true : undefined }
+      ? { ...c, r: 1, w: w > 0 ? w : undefined, f: species || undefined, d: duration != null ? duration : undefined, a: undefined, sf: scale ? true : undefined, p: paused ? true : undefined }
       : c
   );
   if (w > 0 && !scale) bumpKeepnet(w);
-  setComp({ ...cur, casts, cd: clearedCd(cd) });
+  // v6.010 — the totals of the live catch are kept apart from the log (which keeps only the last casts): a fish
+  // can never drop out of them. Older sessions start from what the log still has.
+  const prev = cur.liveTotals && Number(cur.liveTotals.fish) >= castTotals(cur.casts).fish ? cur.liveTotals : castTotals(cur.casts.filter((x) => x.i !== cd.castId));
+  const wt = w > 0 ? w : 0;
+  const liveTotals = {
+    keep: (Number(prev.keep) || 0) + (scale ? 0 : wt),
+    scale: (Number(prev.scale) || 0) + (scale ? wt : 0),
+    fish: (Number(prev.fish) || 0) + 1,
+    big: Math.max(Number(prev.big) || 0, wt),
+    last: Date.now(),
+    pf: (Number(prev.pf) || 0) + (paused ? 1 : 0),
+    pw: (Number(prev.pw) || 0) + (paused ? wt : 0),
+  };
+  setComp({ ...cur, casts, liveTotals, cd: clearedCd(cd) });
 }
 
 // "Празно": the cast in progress ends without a fish.

@@ -32,6 +32,16 @@ function writeCache(v) {
   }
 }
 
+// the registration as it is on the server now (the cached copy when there is no signal)
+async function freshReg(reg) {
+  try {
+    const row = await base44.entities.CompetitionRegistration.get(reg.id);
+    return row && row.id === reg.id ? row : reg;
+  } catch {
+    return reg;
+  }
+}
+
 // the competitions and the registrations of the user: from the server, or (no signal) from the last copy
 async function loadLinkData(user) {
   try {
@@ -115,9 +125,11 @@ function LinkDialog({ open, onOpenChange, link }) {
   const comp = list.find((c) => c.id === compId) || null;
   const reg = mine.find((r) => r.id === regId) || null;
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!comp || !reg) return;
-    sessionStore.setCompetitionLink(makeLink(comp, reg));
+    // the freshest copy of the registration: what its other sessions have already sent is part of the live catch
+    const latest = await freshReg(reg);
+    sessionStore.setCompetitionLink(makeLink(comp, latest, sessionStore.getCompetition().sid));
     // v6.005 — the times the organizer set for the race become the timers (nothing to type)
     sessionStore.applyLinkTimers(parseRaceTimes(comp.race_times), comp.date);
     onOpenChange(false);
@@ -220,7 +232,9 @@ export default function CompetitionLink({ competition }) {
       const cur = sessionStore.getCompetition();
       if (found.length !== 1 || !cur.enabled || cur.link || cur.autoLinkOff) return;
       const { comp, reg } = found[0];
-      sessionStore.setCompetitionLink(makeLink(comp, reg));
+      const latest = await freshReg(reg);
+      if (sessionStore.getCompetition().link) return;
+      sessionStore.setCompetitionLink(makeLink(comp, latest, sessionStore.getCompetition().sid));
       sessionStore.applyLinkTimers(parseRaceTimes(comp.race_times), comp.date);
       toast({ title: t("cmpl.autoLinked") });
     })();
@@ -261,13 +275,6 @@ export default function CompetitionLink({ competition }) {
                 {t("cmpl.live")}: <span className="font-semibold text-amber-700 dark:text-amber-400">{kg(live.total)} {t("comp.kg")}</span> · {live.fish} {t("cmpl.fish")}
                 {" · "}
                 <span className={waiting ? "text-amber-600" : "text-emerald-600"}>{waiting ? t("cmpl.waiting") : t("cmpl.synced")}</span>
-              </p>
-            )}
-            {/* v6.009 — why a fish is not in the live catch: it was landed outside the hours of the race */}
-            {!link.invalid && live.outside > 0 && (
-              <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5" data-testid="cmpl-outside">
-                {t("cmpl.outside")}: {live.outside} {t("cmpl.fish")}
-                {competition.hm && (competition.hm.start || competition.hm.end) ? ` (${competition.hm.start || "—"}–${competition.hm.end || "—"})` : ""}
               </p>
             )}
             {/* v6.009 — a refused / failed write is shown, not hidden behind "waiting" */}

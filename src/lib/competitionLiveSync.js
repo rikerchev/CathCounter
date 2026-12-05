@@ -1,35 +1,134 @@
 // v6.003 — writes the live catch of Competition mode to the registration it is linked to
 // (see src/lib/competitionLink.js). The logic is here with its dependencies handed in, so it can be tested;
 // hooks/useCompetitionLiveSync.js runs it.
-import { computeLiveCatch, liveSig, stringifyLive, needsSync, refreshLink, parseRaceTimes } from "./competitionLink";
+import { computeLiveCatch, computeOwnCatch, sessionKey, liveSig, buildLiveJson, mergeLiveJson, refreshLink, parseRaceTimes, parsePause } from "./competitionLink";
 
-// deps: { store: { getCompetition, patchCompetitionLink }, api: { update(id, data) }, now() }
-// Returns "none" (nothing to do), "ok", "offline", "invalid" (the registration is gone / not ours any more)
-// or "error" (it will be tried again).
-export async function syncLiveOnce(deps) {
-  const { store, api } = deps;
-  const comp = store.getCompetition();
-  if (!needsSync(comp)) return "none";
-  const link = comp.link;
+// v6.010 — NO FISH MAY BE MISSING from the overall ranking: every change of the live catch is first written to a
+// small outbox in the device (it survives a closed session, a closed app and no signal) and is sent until the
+// server has confirmed it. The value sent is the whole catch (not a difference), so a repeated or late send can
+// never double-count and a lost one is made good by the next.
+const OUTBOX_KEY = "cc_live_outbox_v1";
+const KEEP_SENT_MS = 3 * 24 * 3600 * 1000;
+
+function storageOf(deps) {
+  return deps.storage || (typeof localStorage !== "undefined" ? localStorage : null);
+}
+function readOutbox(deps) {
+  try {
+    const st = storageOf(deps);
+    const raw = st ? JSON.parse(st.getItem(OUTBOX_KEY) || "{}") : {};
+    return raw && typeof raw === "object" ? raw : {};
+  } catch {
+    return {};
+  }
+}
+function writeOutbox(deps, box) {
+  try {
+    const st = storageOf(deps);
+    if (!st) return;
+    const keys = Object.keys(box);
+    if (keys.length === 0) st.removeItem(OUTBOX_KEY);
+    else st.setItem(OUTBOX_KEY, JSON.stringify(box));
+  } catch {
+    // ignore
+  }
+}
+
+// notes the live catch of the linked session in the outbox (called at every change of the session)
+export function captureOutbox(deps) {
+  const comp = deps.store.getCompetition();
+  const link = comp && comp.link;
+  if (!comp || !comp.enabled || !link || link.invalid) return;
   const live = computeLiveCatch(comp);
   const sig = liveSig(live);
-  try {
-    const row = await api.update(link.regId, { live_catch: stringifyLive(live, deps.now ? deps.now() : Date.now()) });
-    // the answer is the registration: it also brings the sector / box / status as they are now
-    const fresh = row && row.id === link.regId ? refreshLink(store.getCompetition().link || link, row) : null;
-    store.patchCompetitionLink({ ...(fresh || {}), syncedSig: sig, syncedAt: deps.now ? deps.now() : Date.now(), error: "" });
-    return "ok";
-  } catch (e) {
-    const status = e && e.status;
-    if (status === 404 || status === 403) {
-      // the registration was removed, or it was given to somebody else: stop writing, the angler is told
-      store.patchCompetitionLink({ invalid: true, error: String((e && e.message) || status) });
-      return "invalid";
+  const box = readOutbox(deps);
+  // one entry per session and registration: two sessions on the same registration never replace each other's fish
+  const key = `${link.regId}|${sessionKey(comp)}`;
+  const cur = box[key];
+  if (cur && cur.sig === sig) return;
+  // never lower what was already noted for this registration (a fish can not be taken back)
+  if (cur && Number(cur.fish) > live.fish) return;
+  const now = deps.now ? deps.now() : Date.now();
+  box[key] = { regId: link.regId, sig, fish: live.fish, json: buildLiveJson(comp, now), sid: sessionKey(comp), own: computeOwnCatch(comp), sentSig: cur ? cur.sentSig || "" : "", at: now };
+  writeOutbox(deps, box);
+}
+
+// is anything waiting for the server?
+export function hasPending(deps) {
+  const box = readOutbox(deps);
+  return Object.values(box).some((e) => e && !e.dead && e.sentSig !== e.sig);
+}
+
+// sends what is waiting. Returns "none", "ok", "offline", "invalid" or "error" (for the linked registration if
+// there is one, else the worst of the others)
+export async function flushOutbox(deps) {
+  const { store, api } = deps;
+  let box = readOutbox(deps);
+  let result = "none";
+  const rank = { none: 0, ok: 1, error: 2, offline: 3, invalid: 4 };
+  const note = (r) => { if (rank[r] > rank[result]) result = r; };
+  for (const key of Object.keys(box)) {
+    const e = box[key];
+    if (!e || e.dead || e.sentSig === e.sig) continue;
+    const regId = e.regId || key.split("|")[0];
+    const link = store.getCompetition().link;
+    const mine = !!link && link.regId === regId;
+    try {
+      // the parts of the other sessions are taken from the server now, so nothing they sent is overwritten
+      let json = e.json;
+      if (e.own && e.sid) {
+        const cur0 = await api.get(regId);
+        json = mergeLiveJson(cur0 && cur0.live_catch, e.sid, e.own, deps.now ? deps.now() : Date.now());
+      }
+      const row = await api.update(regId, { live_catch: json });
+      box = readOutbox(deps);
+      // what was sent is noted; a newer one (a fish landed meanwhile) stays waiting because its sig differs
+      if (box[key]) box[key].sentSig = e.sig;
+      writeOutbox(deps, box);
+      const cur = store.getCompetition().link;
+      if (cur && cur.regId === regId) {
+        // the answer is the registration: it also brings the sector / box / status as they are now
+        const fresh = row && row.id === regId ? refreshLink(cur, row) : null;
+        store.patchCompetitionLink({ ...(fresh || {}), syncedSig: e.sig, syncedAt: deps.now ? deps.now() : Date.now(), error: "" });
+      }
+      note("ok");
+    } catch (err) {
+      const status = err && err.status;
+      if (status === 404 || status === 403) {
+        // the registration was removed, or it was given to somebody else: nothing more can be written to it
+        box = readOutbox(deps);
+        if (box[key]) box[key].dead = true;
+        writeOutbox(deps, box);
+        if (mine) store.patchCompetitionLink({ invalid: true, error: String((err && err.message) || status) });
+        note("invalid");
+      } else if (!status) {
+        note("offline");
+      } else {
+        if (mine) store.patchCompetitionLink({ error: String((err && err.message) || status) });
+        note("error");
+      }
     }
-    if (!status) return "offline";
-    store.patchCompetitionLink({ error: String((e && e.message) || status) });
-    return "error";
   }
+  // old confirmed / dead entries go away
+  box = readOutbox(deps);
+  const now = deps.now ? deps.now() : Date.now();
+  let changed = false;
+  for (const k of Object.keys(box)) {
+    const e = box[k];
+    if (e && (e.dead || e.sentSig === e.sig) && now - (e.at || 0) > KEEP_SENT_MS) {
+      delete box[k];
+      changed = true;
+    }
+  }
+  if (changed) writeOutbox(deps, box);
+  return result;
+}
+
+// capture + send (deps: { store: { getCompetition, patchCompetitionLink }, api: { update(id, data) }, now(), storage })
+// Returns "none", "ok", "offline", "invalid" or "error"; it will be tried again.
+export async function syncLiveOnce(deps) {
+  captureOutbox(deps);
+  return flushOutbox(deps);
 }
 
 // the sector / box of the registration as it is now (the draw may be made after the angler linked)
@@ -48,6 +147,10 @@ export async function refreshLinkOnce(deps) {
         const comp = await api.getCompetition(link.competitionId);
         if (comp && comp.id === link.competitionId && store.getCompetition().link) {
           store.applyLinkTimers(parseRaceTimes(comp.race_times), comp.date);
+          // v6.011 — the pause of the race (the organizer stopped it): shown on the screen of every participant
+          const pause = parsePause(comp.race_pause);
+          const curLink = store.getCompetition().link;
+          if (JSON.stringify(pause) !== JSON.stringify(curLink.pause || null)) store.patchCompetitionLink({ pause });
         }
       } catch {
         // the times stay as they are

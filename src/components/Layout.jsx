@@ -47,6 +47,7 @@ import BottomAdBanner from "@/components/BottomAdBanner";
 import AdSenseLoader from "@/components/AdSenseLoader";
 import InstallAppBanner from "@/components/InstallAppBanner";
 import SyncStatus from "@/components/SyncStatus";
+import CompetitionPauseBanner from "@/components/CompetitionPauseBanner";
 import NotificationsBell from "@/components/NotificationsBell";
 import { APP_VERSION } from "@/lib/version";
 import { publicSiteUrl } from "@/lib/publicSite";
@@ -488,6 +489,8 @@ export default function Layout() {
           <main> below (which already has this same `lg:ml-60`). */}
       <div ref={topStackRef} className="sticky top-0 z-30 lg:ml-60">
         <DemoBar />
+        {/* v6.011 — the race is paused by the organizer: stop fishing */}
+        <CompetitionPauseBanner />
         <header
           className="lg:hidden bg-white/80 backdrop-blur-md border-b border-slate-100 dark:bg-card/80 dark:border-border flex items-center justify-between px-4 pb-2"
           style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.5rem)" }}

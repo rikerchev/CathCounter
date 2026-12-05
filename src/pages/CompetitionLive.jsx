@@ -7,6 +7,7 @@ import { useLanguage } from "@/lib/i18n";
 import { Radio, RefreshCw, Calendar, Users, Trophy, Map as MapIcon, LayoutGrid, Scale } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import BoxMapView from "@/components/BoxMapView";
+import CompetitionTimerCard from "@/components/CompetitionTimerCard";
 import { hasAnyResult, combinedResults } from "@/lib/competitionResults";
 import { parseBoxMap, normLabel } from "@/lib/boxMap";
 import { hasRole } from "@/lib/roles";
@@ -39,6 +40,16 @@ function RoundChips({ row, t }) {
         </span>
       ))}
     </div>
+  );
+}
+
+// v6.011 — fish landed while the organizer had paused the race: counted, marked
+function PauseNote({ row, t }) {
+  if (!row || !row.pauseFish) return null;
+  return (
+    <p className="text-[10px] leading-tight text-red-600 dark:text-red-400" data-testid="pause-note">
+      {t("tm.fishInPause")}: {row.pauseFish} {t("cmpl.fish")} · {fmtKg(row.pauseKg)} {t("comp.kg")}
+    </p>
   );
 }
 
@@ -83,6 +94,7 @@ function DetailCard({ row, boxLabel, t }) {
         <TotalCell row={row} t={t} />
       </div>
       <RoundChips row={row} t={t} />
+      <PauseNote row={row} t={t} />
       {(row.place || row.penalty != null) && (
         <p className="text-[11px] text-indigo-700 dark:text-indigo-400">
           {t("comp.standings")}{row.place ? ` #${row.place}` : ""}{row.penalty != null ? ` · ${row.penalty} ${t("comp.pointsUnit")}` : ""}
@@ -286,6 +298,13 @@ export default function CompetitionLive() {
             </div>
           </div>
 
+          {/* v6.011 — the timer of the race; the organizer / the administrator edit the times and pause it */}
+          <CompetitionTimerCard
+            comp={comp}
+            canManage={isAdmin || (!!user?.id && (comp.created_by_id === user.id || wb?.created_by_id === user.id))}
+            onChanged={() => load(true)}
+          />
+
           <div className="flex gap-2">
             {modeBtn("sectors", LayoutGrid, t("cl.bySectors"))}
             {modeBtn("catch", Scale, t("cl.byCatch"))}
@@ -314,6 +333,7 @@ export default function CompetitionLive() {
                               <>
                                 <RowName row={row} t={t} />
                                 <RoundChips row={row} t={t} />
+                                <PauseNote row={row} t={t} />
                               </>
                             ) : (
                               <span className="text-xs text-slate-300 dark:text-muted-foreground">{t("cl.freeBox")}</span>
@@ -362,6 +382,7 @@ export default function CompetitionLive() {
                         {r.penalty != null ? `${isAssigned(r) ? " · " : ""}${r.penalty} ${t("comp.pointsUnit")}` : ""}
                       </p>
                       <RoundChips row={r} t={t} />
+                      <PauseNote row={r} t={t} />
                     </div>
                     <TotalCell row={r} t={t} />
                   </div>

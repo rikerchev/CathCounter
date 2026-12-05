@@ -9,7 +9,7 @@
 //   last  = the time of the last fish, upd = when the app wrote it
 // It is UNOFFICIAL: the official results (catch_results / catch_results_scale) stay with the organizer, the
 // live page shows the official kilograms when there are some and the live ones otherwise (marked as live).
-import { resolveTimes, COMP_KEYS } from "./competition";
+import { COMP_KEYS, resolveTimes } from "./competition";
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -48,6 +48,91 @@ export function stringifyRaceTimes(times) {
   const out = {};
   for (const k of COMP_KEYS) out[k] = cleanHm(times && times[k]);
   return Object.values(out).some(Boolean) ? JSON.stringify(out) : "";
+}
+
+// ---- v6.011 — the timer of the race and its PAUSE -------------------------------------------------------------
+// Competition.race_pause (TEXT, JSON) is written by the organizer / administrator:
+//   {"paused":true,"since":1735000000000,"reason":"гръмотевична буря","segments":[{"from":..,"to":..}],"upd":..}
+// paused = the race is stopped right now (every participant sees the message and stops fishing), since = when it was
+// stopped, segments = the pauses that are over. The END of the race is NOT moved by a pause: the organizer sets the
+// end time himself (race_times.end), e.g. right after the end of the pause.
+export function parsePause(json) {
+  if (!json) return null;
+  try {
+    const raw = typeof json === "string" ? JSON.parse(json) : json;
+    if (!raw || typeof raw !== "object") return null;
+    const ts = (x) => (Number.isFinite(Number(x)) && Number(x) > 0 ? Number(x) : null);
+    const segments = (Array.isArray(raw.segments) ? raw.segments : [])
+      .map((g) => ({ from: ts(g && g.from), to: ts(g && g.to) }))
+      .filter((g) => g.from && g.to && g.to >= g.from)
+      .slice(-20);
+    const paused = raw.paused === true && !!ts(raw.since);
+    if (!paused && segments.length === 0) return null;
+    return { paused, since: paused ? ts(raw.since) : null, reason: String(raw.reason || "").slice(0, 200), segments, upd: ts(raw.upd) };
+  } catch {
+    return null;
+  }
+}
+
+export function stringifyPause(p) {
+  if (!p) return "";
+  return JSON.stringify({ paused: !!p.paused, since: p.paused ? p.since : null, reason: p.reason || "", segments: (p.segments || []).slice(-20), upd: p.upd || Date.now() });
+}
+
+// the pause started now (a second press does not move the start)
+export function startPause(prev, reason, now = Date.now()) {
+  const cur = parsePause(prev);
+  if (cur && cur.paused) return { ...cur, reason: String(reason || cur.reason || "").slice(0, 200), upd: now };
+  return { paused: true, since: now, reason: String(reason || "").slice(0, 200), segments: (cur && cur.segments) || [], upd: now };
+}
+
+// the pause is over: it goes to the finished ones
+export function endPause(prev, now = Date.now()) {
+  const cur = parsePause(prev);
+  if (!cur) return null;
+  const segments = cur.paused ? [...cur.segments, { from: cur.since, to: now }] : cur.segments;
+  return { paused: false, since: null, reason: "", segments: segments.slice(-20), upd: now };
+}
+
+// was the moment ts inside a pause?
+export function inPause(pause, ts) {
+  if (!pause) return false;
+  if (pause.paused && ts >= pause.since) return true;
+  return (pause.segments || []).some((g) => ts >= g.from && ts < g.to);
+}
+
+// the time spent in pauses so far (ms)
+export function pausedTotal(pause, now = Date.now()) {
+  if (!pause) return 0;
+  const done = (pause.segments || []).reduce((s, g) => s + (g.to - g.from), 0);
+  return done + (pause.paused ? Math.max(0, now - pause.since) : 0);
+}
+
+// where the race is now. phase: "none" (no times set) | "before" | "settle" | "heavy" | "race" | "ended";
+// nextKey/nextTs = the next time (settle | heavy | start | end) and ms = what is left to it; paused tells that the
+// race is stopped by the organizer whatever the phase is.
+export function raceStatus(times, dateIso, pause, now = Date.now()) {
+  const t = parseRaceTimes(times);
+  const baseDay = dayOfCompetition(dateIso);
+  const out = { phase: "none", nextKey: null, nextTs: null, ms: null, paused: !!(pause && pause.paused), times: { settle: null, heavy: null, start: null, end: null } };
+  if (!t || !baseDay) return out;
+  const ts = resolveTimes({ baseDay, hm: t });
+  out.times = ts;
+  const events = COMP_KEYS.filter((k) => ts[k] != null).map((k) => ({ key: k, ts: ts[k] }));
+  if (events.length === 0) return out;
+  const passed = events.filter((e) => e.ts <= now);
+  const next = events.find((e) => e.ts > now) || null;
+  if (passed.length === 0) out.phase = "before";
+  else {
+    const last = passed[passed.length - 1].key;
+    out.phase = last === "end" ? "ended" : last === "start" ? "race" : last;
+  }
+  if (next) {
+    out.nextKey = next.key;
+    out.nextTs = next.ts;
+    out.ms = next.ts - now;
+  }
+  return out;
 }
 
 // the local midnight of the day of the competition (null when the date is missing / wrong)
@@ -101,7 +186,9 @@ export function autoCandidates(comps, regs, user, now = Date.now()) {
 }
 
 // what the link keeps about the registration (shown in the session, refreshed from the server)
-export function makeLink(comp, reg) {
+export function makeLink(comp, reg, sid = "v1") {
+  const others = { ...partsOf(parseLiveCatch(reg && reg.live_catch)) };
+  delete others[sid];
   return {
     competitionId: comp.id,
     title: comp.title || "",
@@ -117,6 +204,10 @@ export function makeLink(comp, reg) {
     invalid: false,
     // v6.005 — the times of the organizer that are applied as the timers (null = none: the angler types them)
     timers: parseRaceTimes(comp.race_times),
+    // v6.010 — what the other sessions of this registration have already sent (see sumParts)
+    others,
+    // v6.011 — is the race paused by the organizer (Competition.race_pause)
+    pause: parsePause(comp.race_pause),
   };
 }
 
@@ -133,36 +224,111 @@ export function refreshLink(link, reg) {
   };
 }
 
-// the catch of the race from the casts of the competition mode: only the fish after the start of the race
-// (when the times are set) and the casts made before its end
-export function computeLiveCatch(comp) {
-  // outside = fish landed outside the hours of the race (before the start / after the end): they are not counted
-  const out = { keep: 0, scale: 0, total: 0, fish: 0, big: 0, last: null, outside: 0 };
-  if (!comp || !Array.isArray(comp.casts)) return out;
-  const times = resolveTimes(comp);
-  for (const c of comp.casts) {
-    if (c.r !== 1) continue;
-    if ((times.start != null && c.t < times.start) || (times.end != null && c.t > times.end)) {
-      out.outside += 1;
-      continue;
-    }
+// v6.010 — EVERY fish landed in Competition mode counts for the live catch (no hours of the race, no
+// exceptions): none may be missing from the overall ranking. The totals are kept apart from the log of the casts
+// (competition.liveTotals, see sessionStore.commitCompetitionFish) because the log keeps only the last casts.
+export function castTotals(casts) {
+  const out = { keep: 0, scale: 0, fish: 0, big: 0, last: null, pf: 0, pw: 0 };
+  for (const c of casts || []) {
+    if (!c || c.r !== 1) continue;
     const w = Number(c.w) || 0;
     out.fish += 1;
+    // v6.011 — a fish landed while the organizer had paused the race is counted and marked (pf = fish, pw = kg)
+    if (c.p) { out.pf += 1; out.pw += w; }
     if (c.sf) out.scale += w;
     else out.keep += w;
     if (w > out.big) out.big = w;
     if (out.last == null || c.t > out.last) out.last = c.t;
   }
+  return out;
+}
+
+export function computeOwnCatch(comp) {
+  const fromCasts = castTotals(comp && comp.casts);
+  const lt = comp && comp.liveTotals;
+  // the kept totals, unless the log (which can only have the same or fewer fish) shows more
+  const base = lt && Number(lt.fish) >= fromCasts.fish ? lt : fromCasts;
+  const keep = r2(base.keep);
+  const scale = r2(base.scale);
+  return {
+    keep,
+    scale,
+    total: r2(keep + scale),
+    fish: Math.max(0, Math.round(Number(base.fish) || 0)),
+    big: r2(base.big),
+    last: base.last == null ? null : Number(base.last),
+    pf: Math.max(0, Math.round(Number(base.pf) || 0)),
+    pw: r2(base.pw),
+  };
+}
+
+// v6.010 — one registration can be fished in more than one session (a session closed and another one started, two
+// devices): the live catch on the server is made of PARTS, one per session (parts[sessionKey]), and its totals are
+// their sum - so a new session adds to what the earlier ones sent and never replaces it. A session writes only its own
+// part; the parts of the others are taken when the link is made (link.others).
+export const sessionKey = (comp) => (comp && comp.sid) || "v1";
+
+const numOr0 = (x) => (Number.isFinite(Number(x)) && Number(x) >= 0 ? Number(x) : 0);
+
+export function sumParts(parts) {
+  const out = { keep: 0, scale: 0, fish: 0, big: 0, last: null, pf: 0, pw: 0 };
+  for (const p of Object.values(parts || {})) {
+    if (!p) continue;
+    out.pf += Math.round(numOr0(p.pf));
+    out.pw += numOr0(p.pw);
+    out.keep += numOr0(p.keep);
+    out.scale += numOr0(p.scale);
+    out.fish += Math.round(numOr0(p.fish));
+    out.big = Math.max(out.big, numOr0(p.big));
+    if (p.last != null && (out.last == null || Number(p.last) > out.last)) out.last = Number(p.last);
+  }
   out.keep = r2(out.keep);
   out.scale = r2(out.scale);
   out.big = r2(out.big);
-  out.total = r2(out.keep + out.scale);
+  out.pw = r2(out.pw);
   return out;
+}
+
+// the parts of a parsed live catch (a value written before v6.010 has no parts: it is one part, "v1")
+export function partsOf(parsed) {
+  if (!parsed) return {};
+  if (parsed.parts && Object.keys(parsed.parts).length > 0) return parsed.parts;
+  return parsed.fish > 0 ? { v1: { keep: parsed.keep, scale: parsed.scale, fish: parsed.fish, big: parsed.big, last: parsed.last, pf: parsed.pf, pw: parsed.pw } } : {};
+}
+
+// the live catch of the registration as this session sees it: its own fish and the parts of the other sessions
+export function computeLiveCatch(comp) {
+  const own = computeOwnCatch(comp);
+  const others = comp && comp.link && comp.link.others;
+  if (!others || Object.keys(others).length === 0) return own;
+  const sum = sumParts({ ...others, [sessionKey(comp)]: own });
+  return { keep: sum.keep, scale: sum.scale, total: r2(sum.keep + sum.scale), fish: sum.fish, big: sum.big, last: sum.last, pf: sum.pf, pw: sum.pw };
+}
+
+// the text written to CompetitionRegistration.live_catch: the parts of the others + the part of this session
+export function buildLiveJson(comp, now = Date.now()) {
+  const own = computeOwnCatch(comp);
+  const sid = sessionKey(comp);
+  const parts = { ...((comp && comp.link && comp.link.others) || {}) };
+  delete parts[sid];
+  parts[sid] = { keep: own.keep, scale: own.scale, fish: own.fish, big: own.big, last: own.last, pf: own.pf || 0, pw: own.pw || 0 };
+  const sum = sumParts(parts);
+  return JSON.stringify({ v: 2, keep: sum.keep, scale: sum.scale, total: r2(sum.keep + sum.scale), fish: sum.fish, big: sum.big, last: sum.last, pf: sum.pf, pw: sum.pw, upd: now, parts });
+}
+
+// the same, built on what the server has RIGHT NOW (another session / device may have written its part since the
+// link was made): the parts of the others are taken from the server value, this session's part replaces only its own
+export function mergeLiveJson(serverJson, sid, own, now = Date.now()) {
+  const parts = { ...partsOf(parseLiveCatch(serverJson)) };
+  delete parts[sid];
+  parts[sid] = { keep: own.keep, scale: own.scale, fish: own.fish, big: own.big, last: own.last, pf: own.pf || 0, pw: own.pw || 0 };
+  const sum = sumParts(parts);
+  return JSON.stringify({ v: 2, keep: sum.keep, scale: sum.scale, total: r2(sum.keep + sum.scale), fish: sum.fish, big: sum.big, last: sum.last, pf: sum.pf, pw: sum.pw, upd: now, parts });
 }
 
 // the part that tells whether the stored value is still current (the time of writing is not in it)
 export function liveSig(live) {
-  return `${live.keep}|${live.scale}|${live.fish}|${live.big}|${live.last || 0}`;
+  return `${live.keep}|${live.scale}|${live.fish}|${live.big}|${live.last || 0}|${live.pf || 0}|${live.pw || 0}`;
 }
 
 export function stringifyLive(live, now = Date.now()) {
@@ -178,12 +344,23 @@ export function parseLiveCatch(json) {
     const keep = num(raw.keep);
     const scale = num(raw.scale);
     const fish = Math.max(0, Math.round(Number(raw.fish) || 0));
+    let parts = null;
+    if (raw.parts && typeof raw.parts === "object") {
+      parts = {};
+      for (const [k, v] of Object.entries(raw.parts)) {
+        if (!v || typeof v !== "object") continue;
+        parts[k] = { keep: num(v.keep), scale: num(v.scale), fish: Math.max(0, Math.round(Number(v.fish) || 0)), big: num(v.big), last: v.last == null || !Number.isFinite(Number(v.last)) ? null : Number(v.last), pf: Math.max(0, Math.round(Number(v.pf) || 0)), pw: num(v.pw) };
+      }
+    }
     return {
+      parts,
       keep,
       scale,
       total: r2(keep + scale),
       fish,
       big: num(raw.big),
+      pf: Math.max(0, Math.round(Number(raw.pf) || 0)),
+      pw: num(raw.pw),
       last: Number.isFinite(Number(raw.last)) && raw.last != null ? Number(raw.last) : null,
       upd: Number.isFinite(Number(raw.upd)) && raw.upd != null ? Number(raw.upd) : null,
     };

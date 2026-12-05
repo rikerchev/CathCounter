@@ -1,17 +1,17 @@
 import { useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import * as sessionStore from "@/lib/sessionStore";
-import { needsSync } from "@/lib/competitionLink";
-import { syncLiveOnce, refreshLinkOnce } from "@/lib/competitionLiveSync";
+import { captureOutbox, flushOutbox, hasPending, refreshLinkOnce } from "@/lib/competitionLiveSync";
 
 // v6.003 — every fish landed in Competition mode is reported by itself to the registration of the angler
 // in the competition he is linked to (see src/lib/competitionLiveSync.js). Mounted once in Layout, so it works
 // on every page. A write that fails (no signal on the water) is repeated: on every change, every 30 seconds
 // while something is waiting, when the connection comes back and when the app is opened again. The sector and
-// the box of the registration are read again every 2 minutes (the draw may be made after the angler linked).
+// the box of the registration are read again every 20 seconds (the draw may be made after the angler linked; the organizer may pause the race).
 const DEBOUNCE_MS = 1500;
 const RETRY_MS = 30000;
-const REFRESH_MS = 120000;
+// v6.011 - 20 s: a pause of the race must reach every participant in seconds
+const REFRESH_MS = 20000;
 
 const deps = {
   store: sessionStore,
@@ -30,23 +30,30 @@ export function useCompetitionLiveSync() {
       if (busy) return;
       busy = true;
       try {
-        if (needsSync(sessionStore.getCompetition())) await syncLiveOnce(deps);
+        captureOutbox(deps);
+        if (hasPending(deps)) await flushOutbox(deps);
       } finally {
         busy = false;
       }
-      // a fish may have been landed while the write was on its way
-      if (needsSync(sessionStore.getCompetition())) schedule(RETRY_MS);
+      // a fish may have been landed while the write was on its way, or the write did not get through
+      captureOutbox(deps);
+      if (hasPending(deps)) schedule(RETRY_MS);
     };
     const schedule = (ms) => {
       clearTimeout(timer);
       timer = setTimeout(flush, ms);
     };
+    // the catch is noted in the outbox of the device AT ONCE (also when the session is closed right after), the
+    // sending follows
     const unsub = sessionStore.subscribe(() => {
-      if (needsSync(sessionStore.getCompetition())) schedule(DEBOUNCE_MS);
+      captureOutbox(deps);
+      if (hasPending(deps)) schedule(DEBOUNCE_MS);
     });
     const onBack = () => {
       if (document.visibilityState === "hidden") return;
-      if (needsSync(sessionStore.getCompetition())) schedule(300);
+      captureOutbox(deps);
+      if (hasPending(deps)) schedule(300);
+      refreshLinkOnce(deps);
     };
     window.addEventListener("online", onBack);
     document.addEventListener("visibilitychange", onBack);
@@ -55,7 +62,8 @@ export function useCompetitionLiveSync() {
       refreshLinkOnce(deps);
     }, REFRESH_MS);
     // at start: something may be waiting from the last time the app was open
-    if (needsSync(sessionStore.getCompetition())) schedule(2000);
+    captureOutbox(deps);
+    if (hasPending(deps)) schedule(2000);
     refreshLinkOnce(deps);
     return () => {
       clearTimeout(timer);
