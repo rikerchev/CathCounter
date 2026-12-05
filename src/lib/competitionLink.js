@@ -112,6 +112,10 @@ export function stringifyNotice(n) {
 export const PAUSE_BEEPS = 10;
 export const PAUSE_BEEP_SEC = 1.2;
 export const PAUSE_VIBRATE = Array.from({ length: PAUSE_BEEPS }, () => [1200, 300]).flat();
+// v6.017 — the signal when the race is resumed: 3 beeps of 1.2 s and 3 vibrations of 1.2 s (shorter than the pause, so
+// that the two can be told apart without looking)
+export const RESUME_BEEPS = 3;
+export const RESUME_VIBRATE = Array.from({ length: RESUME_BEEPS }, () => [1200, 300]).flat();
 
 // the pause started now (a second press does not move the start)
 export function startPause(prev, reason, now = Date.now()) {

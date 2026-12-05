@@ -4,7 +4,7 @@ import { useLanguage } from "@/lib/i18n";
 import * as sessionStore from "@/lib/sessionStore";
 import { fireAlert } from "@/lib/compAlert";
 import { scheduleBeeps, cancelScheduledBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
-import { PAUSE_BEEPS, PAUSE_BEEP_SEC, PAUSE_VIBRATE } from "@/lib/competitionLink";
+import { PAUSE_BEEPS, PAUSE_BEEP_SEC, PAUSE_VIBRATE, RESUME_BEEPS, RESUME_VIBRATE } from "@/lib/competitionLink";
 
 // v6.011 — the organizer (or the administrator) paused the race (an incident, bad weather): the message is shown
 // at the top of EVERY page of every participant whose session is linked to the competition, with a vibration and a
@@ -66,10 +66,11 @@ export default function CompetitionPauseBanner() {
       setResumedAt(0);
     } else if (prevPaused.current === true) {
       // from "paused" to "resumed" while this screen was open
+      // v6.017 — the resume has its own signal: 3 beeps + 3 vibrations of 1.2 s
       cancelScheduledBeeps(beepsRef.current);
-      beepsRef.current = null;
+      beepsRef.current = scheduleBeeps(Date.now(), RESUME_BEEPS, PAUSE_BEEP_SEC);
       setResumedAt(Date.now());
-      fireAlert({ title: t("tm.banner.resumedTitle"), body: t("tm.banner.resumed"), tag: "catchcount-comp-pause" });
+      fireAlert({ title: t("tm.banner.resumedTitle"), body: t("tm.banner.resumed"), tag: "catchcount-comp-pause", vibrate: RESUME_VIBRATE });
     }
     prevPaused.current = paused;
   }, [link ? link.regId : null, paused, since]); // eslint-disable-line react-hooks/exhaustive-deps

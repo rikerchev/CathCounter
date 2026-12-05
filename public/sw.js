@@ -177,6 +177,8 @@ self.addEventListener("fetch", (event) => {
 // open (also in the background) the page is told as well, and it plays its own 10 beeps (src/lib/beep.js).
 const PAUSE_VIBRATE = [];
 for (let i = 0; i < 10; i++) PAUSE_VIBRATE.push(1200, 300);
+// v6.017 — the race is resumed: 3 x 1.2 s
+const RESUME_VIBRATE = [1200, 300, 1200, 300, 1200, 300];
 
 self.addEventListener("push", (event) => {
   let data = {};
@@ -195,7 +197,7 @@ self.addEventListener("push", (event) => {
     renotify: true,
     requireInteraction: pause,
     silent: false,
-    vibrate: pause ? PAUSE_VIBRATE : [400, 200, 400],
+    vibrate: pause ? PAUSE_VIBRATE : RESUME_VIBRATE,
     icon: "/icon-192.png",
     badge: "/icon-192.png",
     data: { url: data.url || "/" },

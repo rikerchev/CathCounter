@@ -188,6 +188,35 @@ export default function CompetitionLive() {
 
   // v6.007 — the list of the participants in sectors and boxes opens first (also after the draw)
   const view = mode || "sectors";
+
+  // v6.016 — "По улов": the places go DOWN the columns in the order of the catch (1, 2, 3 ... in the first column,
+  // then the next column) and as many rows are put in a column as fit in the height of the screen, so that all the
+  // participants are seen at once without scrolling (as many columns as the width allows; more rows only when the
+  // width does not allow more columns).
+  const catchRef = useRef(null);
+  const [catchGrid, setCatchGrid] = useState({ rowsPerCol: 0, cols: 1 });
+  useEffect(() => {
+    if (view !== "catch") return undefined;
+    const n = catchView.ranked.length;
+    const fit = () => {
+      const el = catchRef.current;
+      if (!el || n === 0) return;
+      const rect = el.getBoundingClientRect();
+      const first = el.firstElementChild;
+      const rowH = first ? Math.max(24, first.getBoundingClientRect().height) : 32;
+      const maxCols = Math.max(1, Math.min(4, Math.floor(rect.width / 270)));
+      const reserve = catchView.without.length > 0 ? 90 : 24;
+      const avail = Math.max(0, window.innerHeight - Math.max(0, rect.top) - reserve);
+      const byHeight = Math.max(5, Math.floor(avail / rowH));
+      const rowsPerCol = Math.min(n, Math.max(byHeight, Math.ceil(n / maxCols)));
+      const cols = Math.max(1, Math.ceil(n / rowsPerCol));
+      setCatchGrid((g) => (g.rowsPerCol === rowsPerCol && g.cols === cols ? g : { rowsPerCol, cols }));
+    };
+    fit();
+    const id = setTimeout(fit, 150); // after the first layout
+    window.addEventListener("resize", fit);
+    return () => { clearTimeout(id); window.removeEventListener("resize", fit); };
+  }, [view, catchView.ranked.length, catchView.without.length, loading, comp && comp.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const weighed = rows.filter((r) => r.hasCatch).length;
   const totalKg = rows.reduce((s, r) => s + (r.hasCatch ? r.total : 0), 0);
   const unassigned = rows.filter((r) => !isAssigned(r));
@@ -371,18 +400,24 @@ export default function CompetitionLive() {
           {rows.length > 0 && view === "catch" && (
             <div className="rounded-xl bg-white border border-slate-100 dark:bg-card dark:border-border shadow-sm overflow-hidden">
               {catchView.ranked.length === 0 && <p className="text-sm text-slate-400 text-center py-6">{t("cl.noCatchYet")}</p>}
-              <div className="lg:columns-2 xl:columns-3 lg:gap-0">
+              <div
+                ref={catchRef}
+                data-testid="catch-grid"
+                data-cols={catchGrid.cols}
+                data-rows={catchGrid.rowsPerCol}
+                style={catchGrid.rowsPerCol ? { display: "grid", gridAutoFlow: "column", gridTemplateRows: `repeat(${catchGrid.rowsPerCol}, auto)`, gridTemplateColumns: `repeat(${catchGrid.cols}, minmax(0, 1fr))` } : undefined}
+              >
                 {catchView.ranked.map((r) => (
-                  <div key={r.id} className={`flex items-center gap-2 px-3 py-1 border-b border-slate-100 dark:border-border break-inside-avoid ${r.mine ? "bg-cyan-50/70 dark:bg-cyan-900/10" : ""}`}>
+                  <div key={r.id} className={`flex items-center gap-2 px-3 py-1 border-b border-slate-100 dark:border-border ${r.mine ? "bg-cyan-50/70 dark:bg-cyan-900/10" : ""}`}>
                     <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${r.rank === 1 ? "bg-amber-400 text-white" : r.rank === 2 ? "bg-slate-300 text-slate-700" : r.rank === 3 ? "bg-orange-300 text-orange-900" : "bg-slate-100 text-slate-500 dark:bg-accent dark:text-muted-foreground"}`}>
                       {r.rank}
                     </span>
                     <div className="min-w-0 flex-1">
                       <RowName row={r} t={t} />
-                      <p className="text-[11px] text-slate-400">
-                        {isAssigned(r) ? `${r.sector ? `${r.sector} · ` : ""}${t("cl.box")} ${r.box}` : ""}
+                      <span className="ml-1.5 text-[10px] text-slate-400 whitespace-nowrap">
+                        {isAssigned(r) ? `${r.sector ? `${r.sector}·` : ""}${r.box}` : ""}
                         {r.penalty != null ? `${isAssigned(r) ? " · " : ""}${r.penalty} ${t("comp.pointsUnit")}` : ""}
-                      </p>
+                      </span>
                       <RoundChips row={r} t={t} />
                       <PauseNote row={r} t={t} />
                     </div>
