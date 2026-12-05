@@ -2,7 +2,8 @@ import React, { useRef, useState } from "react";
 import { ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/lib/i18n";
-import { normLabel, DEFAULT_RATIO } from "@/lib/boxMap";
+import GeoBoxMap from "@/components/GeoBoxMap";
+import { normLabel, DEFAULT_RATIO, isGeoMap } from "@/lib/boxMap";
 
 // v6.001 — the interactive map of the boxes: the picture of the water with a round number on every box.
 //
@@ -25,7 +26,26 @@ const TONES = {
   edit: "bg-sky-600 text-white",
 };
 
-export default function BoxMapView({
+// v6.002 — a map made on the real map (v2) is drawn by GeoBoxMap (OpenStreetMap); the older picture maps (v1)
+// keep their own drawing below.
+export default function BoxMapView(props) {
+  if (isGeoMap(props.map)) {
+    return (
+      <GeoBoxMap
+        className={props.className}
+        pins={props.map.pins}
+        marks={props.marks}
+        selected={props.selected}
+        fit
+        onPinClick={props.onPinClick}
+        height={props.height || "340px"}
+      />
+    );
+  }
+  return <ImageBoxMapView {...props} />;
+}
+
+function ImageBoxMapView({
   map, imageUrl, marks = {}, selected = "", onPinClick, onMapClick, onPinMove,
   ratio, className = "", maxHeight = "65vh", showZoom = true, children,
 }) {

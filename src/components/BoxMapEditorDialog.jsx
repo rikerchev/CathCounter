@@ -1,103 +1,105 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Trash2, Upload, Loader2, LayoutGrid, Eraser } from "lucide-react";
-import { base44 } from "@/api/base44Client";
+import { Trash2, LayoutGrid, Eraser, Search, LocateFixed, Loader2, MapPin } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
+import { base44 } from "@/api/base44Client";
 import { useLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import DialogSaveBar from "@/components/DialogSaveBar";
-import BoxMapView from "@/components/BoxMapView";
+import GeoBoxMap from "@/components/GeoBoxMap";
 import { parseSectorsConfig } from "@/lib/competitionSectors";
 import { sectorGroupsFor } from "@/lib/sectorLabels";
+import { searchPlaces } from "@/lib/placeSearch";
 import {
-  parseBoxMap, stringifyBoxMap, emptyBoxMap, normLabel, nextLabel, autoLayout, suggestedLabels, DEFAULT_RATIO,
+  parseBoxMap, stringifyBoxMap, isGeoMap, normLabel, nextLabel, autoLayoutGeo, suggestedLabels,
 } from "@/lib/boxMap";
 
-// v6.001 — the editor of the map of the boxes of a water body. Opened from "Админ. Водоеми" by the owner of
-// the water body or by the administrator. The picture is the scheme image of the water body (uploaded here or
-// in the reservations form); a tap on the map puts the box with the number from the field on that place, a
-// pin can be dragged to another place, tapped to change its number or to remove it.
+// v6.002 — the editor of the map of the boxes of a water body, on a real map (OpenStreetMap; the attribution
+// "© OpenStreetMap contributors" is on the map). Opened from "Админ. Водоеми" by the owner of the water body or
+// by the administrator: find the water (the coordinates of the water body, a search, or "Моята позиция"),
+// zoom in and tap the place of every box. A pin can be dragged, tapped to rename or remove it.
+const DEFAULT_VIEW = { center: { lat: 42.7, lng: 25.3 }, zoom: 7 }; // Bulgaria, until the water is found
+
 export default function BoxMapEditorDialog({ waterBody, availabilities = [], competitions = [], onClose, onSaved }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { toast } = useToast();
   const open = !!waterBody;
-  const [map, setMap] = useState(emptyBoxMap());
-  const [imageUrl, setImageUrl] = useState("");
-  const [ratio, setRatio] = useState(DEFAULT_RATIO);
+  const [readyFor, setReadyFor] = useState("");
+  const [pins, setPins] = useState([]);
+  const [startView, setStartView] = useState(DEFAULT_VIEW);
+  const [zoom, setZoom] = useState(DEFAULT_VIEW.zoom);
+  const [oldScheme, setOldScheme] = useState(false);
   const [label, setLabel] = useState("1");
   const [selected, setSelected] = useState("");
   const [renameTo, setRenameTo] = useState("");
+  const [flyTo, setFlyTo] = useState(null);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const fileRef = useRef(null);
+  const viewRef = useRef(DEFAULT_VIEW);
 
   const suggestions = useMemo(
     () => (waterBody ? suggestedLabels(waterBody, availabilities, sectorGroupsFor, parseSectorsConfig, competitions) : []),
     [waterBody, availabilities, competitions],
   );
-  const placed = useMemo(() => new Set(map.pins.map((p) => normLabel(p.label))), [map]);
+  const placed = useMemo(() => new Set(pins.map((p) => normLabel(p.label))), [pins]);
   const unplaced = suggestions.filter((l) => !placed.has(normLabel(l)));
 
   // (re)start from the saved map every time the dialog is opened
   useEffect(() => {
-    if (!waterBody) return;
+    if (!waterBody) { setReadyFor(""); return; }
     const saved = parseBoxMap(waterBody.box_map);
-    const m = saved || emptyBoxMap();
-    setMap(m);
-    setRatio(m.ratio || DEFAULT_RATIO);
-    setImageUrl(waterBody.scheme_image_url || "");
+    const geo = isGeoMap(saved) ? saved : null;
+    const lat = Number(waterBody.latitude);
+    const lng = Number(waterBody.longitude);
+    const hasCoords = waterBody.latitude != null && waterBody.longitude != null && Number.isFinite(lat) && Number.isFinite(lng);
+    const v = geo ? { center: geo.center, zoom: geo.zoom } : hasCoords ? { center: { lat, lng }, zoom: 17 } : DEFAULT_VIEW;
+    const startPins = geo ? geo.pins : [];
+    viewRef.current = v;
+    setStartView(v);
+    setZoom(v.zoom);
+    setPins(startPins);
+    setOldScheme(!!saved && !geo);
     setSelected("");
-    const sugg = suggestedLabels(waterBody, availabilities, sectorGroupsFor, parseSectorsConfig, competitions);
-    const have = new Set(m.pins.map((p) => normLabel(p.label)));
-    setLabel(sugg.find((l) => !have.has(normLabel(l))) || (m.pins.length ? nextLabel(m.pins[m.pins.length - 1].label) : "1"));
+    setResults(null);
+    setFlyTo(null);
+    setQuery(waterBody.location || waterBody.name || "");
+    const have = new Set(startPins.map((p) => normLabel(p.label)));
+    setLabel(suggestions.find((l) => !have.has(normLabel(l))) || (startPins.length ? nextLabel(startPins[startPins.length - 1].label) : "1"));
+    setReadyFor(waterBody.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waterBody?.id]);
 
-  // the map takes the shape of the picture
-  useEffect(() => {
-    if (!imageUrl) return undefined;
-    let alive = true;
-    const img = new Image();
-    img.onload = () => {
-      if (alive && img.naturalWidth && img.naturalHeight) setRatio(img.naturalWidth / img.naturalHeight);
-    };
-    img.src = imageUrl;
-    return () => { alive = false; };
-  }, [imageUrl]);
-
   useEffect(() => { setRenameTo(selected); }, [selected]);
 
-  const afterPlace = (placedLabel, pins) => {
-    const have = new Set(pins.map((p) => normLabel(p.label)));
-    const next = suggestions.find((l) => !have.has(normLabel(l))) || nextLabel(placedLabel);
-    setLabel(next);
+  const nextAfter = (placedLabel, list) => {
+    const have = new Set(list.map((p) => normLabel(p.label)));
+    return suggestions.find((l) => !have.has(normLabel(l))) || nextLabel(placedLabel);
   };
 
-  const placeAt = (x, y) => {
+  const placeAt = (lat, lng) => {
     const l = label.trim();
     if (!l) return;
     const key = normLabel(l);
-    setMap((m) => {
-      const exists = m.pins.some((p) => normLabel(p.label) === key);
-      const pins = exists
-        ? m.pins.map((p) => (normLabel(p.label) === key ? { ...p, x, y } : p))
-        : [...m.pins, { label: l, x, y }];
-      afterPlace(l, pins);
-      return { ...m, pins };
-    });
+    const exists = pins.some((p) => normLabel(p.label) === key);
+    const list = exists ? pins.map((p) => (normLabel(p.label) === key ? { ...p, lat, lng } : p)) : [...pins, { label: l, lat, lng }];
+    setPins(list);
+    setLabel(nextAfter(l, list));
     setSelected(l);
   };
 
-  const movePin = (lbl, x, y) => {
+  const movePin = (lbl, lat, lng) => {
     const key = normLabel(lbl);
-    setMap((m) => ({ ...m, pins: m.pins.map((p) => (normLabel(p.label) === key ? { ...p, x, y } : p)) }));
+    setPins((list) => list.map((p) => (normLabel(p.label) === key ? { ...p, lat, lng } : p)));
   };
 
   const removeSelected = () => {
     const key = normLabel(selected);
-    setMap((m) => ({ ...m, pins: m.pins.filter((p) => normLabel(p.label) !== key) }));
+    setPins((list) => list.filter((p) => normLabel(p.label) !== key));
     setLabel(selected);
     setSelected("");
   };
@@ -105,46 +107,62 @@ export default function BoxMapEditorDialog({ waterBody, availabilities = [], com
   const renameSelected = () => {
     const to = renameTo.trim();
     if (!to || normLabel(to) === normLabel(selected)) return;
-    if (map.pins.some((p) => normLabel(p.label) === normLabel(to))) {
+    if (pins.some((p) => normLabel(p.label) === normLabel(to))) {
       toast({ title: t("bm.exists"), variant: "destructive" });
       return;
     }
     const key = normLabel(selected);
-    setMap((m) => ({ ...m, pins: m.pins.map((p) => (normLabel(p.label) === key ? { ...p, label: to } : p)) }));
+    setPins((list) => list.map((p) => (normLabel(p.label) === key ? { ...p, label: to } : p)));
     setSelected(to);
   };
 
   const clearAll = () => {
     if (!window.confirm(t("bm.clearConfirm"))) return;
-    setMap((m) => ({ ...m, pins: [] }));
+    setPins([]);
     setSelected("");
   };
 
   const layoutAuto = () => {
-    setMap((m) => autoLayout({ ...m, ratio }, unplaced));
+    const v = viewRef.current;
+    const m = autoLayoutGeo({ v: 2, center: v.center, zoom: v.zoom, pins }, unplaced, v);
+    setPins(m.pins);
   };
 
-  const uploadImage = async (file) => {
-    if (!file || !waterBody) return;
-    setUploading(true);
+  const goTo = (lat, lng, z) => setFlyTo({ lat, lng, zoom: z, key: Date.now() });
+
+  const doSearch = async (e) => {
+    if (e) e.preventDefault();
+    if (query.trim().length < 2) return;
+    setSearching(true);
     try {
-      const { file_url } = await base44.integrations.Core.UploadFile({ file });
-      await base44.entities.WaterBody.update(waterBody.id, { scheme_image_url: file_url });
-      setImageUrl(file_url);
-      if (onSaved) onSaved({ scheme_image_url: file_url }, true);
-    } catch (err) {
-      toast({ title: t("wb.errorSaving"), description: err.message, variant: "destructive" });
+      setResults(await searchPlaces(query, lang));
+    } catch {
+      setResults(null);
+      toast({ title: t("bm.searchFailed"), variant: "destructive" });
     } finally {
-      setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
+      setSearching(false);
     }
+  };
+
+  const myPosition = () => {
+    if (!navigator.geolocation) {
+      toast({ title: t("bm.locFailed"), variant: "destructive" });
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setLocating(false); goTo(pos.coords.latitude, pos.coords.longitude, 18); },
+      () => { setLocating(false); toast({ title: t("bm.locFailed"), variant: "destructive" }); },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
+    );
   };
 
   const save = async () => {
     if (!waterBody) return;
     setSaving(true);
     try {
-      const value = stringifyBoxMap({ ...map, ratio });
+      const v = viewRef.current;
+      const value = stringifyBoxMap({ v: 2, center: v.center, zoom: v.zoom, pins });
       await base44.entities.WaterBody.update(waterBody.id, { box_map: value });
       toast({ title: t("bm.saved") });
       if (onSaved) onSaved({ box_map: value });
@@ -157,7 +175,8 @@ export default function BoxMapEditorDialog({ waterBody, availabilities = [], com
   };
 
   const marks = {};
-  for (const p of map.pins) marks[normLabel(p.label)] = { tone: "edit" };
+  for (const p of pins) marks[normLabel(p.label)] = { tone: "edit" };
+  const hasCoords = waterBody && waterBody.latitude != null && waterBody.longitude != null && Number.isFinite(Number(waterBody.latitude)) && Number.isFinite(Number(waterBody.longitude));
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -165,44 +184,82 @@ export default function BoxMapEditorDialog({ waterBody, availabilities = [], com
         <DialogSaveBar title={`${t("bm.title")} — ${waterBody?.name || ""}`} onSave={save} onCancel={onClose} saving={saving} />
         <div className="space-y-3">
           <p className="text-xs text-slate-500 dark:text-muted-foreground">{t("bm.hint")}</p>
+          {oldScheme && <p className="text-xs text-amber-600 dark:text-amber-400">{t("bm.oldScheme")}</p>}
+
+          <form onSubmit={doSearch} className="flex gap-2">
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("bm.searchPlaceholder")} className="h-10 flex-1 min-w-0" />
+            <Button type="submit" variant="outline" className="h-10 shrink-0" disabled={searching || query.trim().length < 2}>
+              {searching ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Search className="w-4 h-4 mr-1" />}
+              {t("bm.searchBtn")}
+            </Button>
+          </form>
+          {results && (
+            <div className="rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-card divide-y divide-slate-100 dark:divide-border">
+              {results.length === 0 ? (
+                <p className="px-3 py-2 text-sm text-slate-500 dark:text-muted-foreground">{t("bm.noResults")}</p>
+              ) : (
+                results.map((r, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => { goTo(r.lat, r.lng, 17); setResults(null); }}
+                    className="flex w-full items-start gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-accent min-h-[40px]"
+                  >
+                    <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0 text-cyan-600" />
+                    <span>{r.name}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-end gap-2">
             <div className="space-y-1">
               <Label className="text-xs">{t("bm.nextLabel")}</Label>
               <Input value={label} onChange={(e) => setLabel(e.target.value)} className="h-10 w-28" />
             </div>
-            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => uploadImage(e.target.files?.[0])} />
-            <Button type="button" variant="outline" className="h-10" disabled={uploading} onClick={() => fileRef.current?.click()}>
-              {uploading ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Upload className="w-4 h-4 mr-1" />}
-              {imageUrl ? t("bm.changeImage") : t("bm.uploadImage")}
+            <Button type="button" variant="outline" className="h-10" disabled={locating} onClick={myPosition}>
+              {locating ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <LocateFixed className="w-4 h-4 mr-1" />}
+              {t("bm.myPosition")}
             </Button>
+            {hasCoords && (
+              <Button type="button" variant="outline" className="h-10" onClick={() => goTo(Number(waterBody.latitude), Number(waterBody.longitude), 17)}>
+                <MapPin className="w-4 h-4 mr-1" /> {t("bm.centerWb")}
+              </Button>
+            )}
             {unplaced.length > 0 && (
               <Button type="button" variant="outline" className="h-10" onClick={layoutAuto}>
                 <LayoutGrid className="w-4 h-4 mr-1" /> {t("bm.autoLayout")}
               </Button>
             )}
-            {map.pins.length > 0 && (
+            {pins.length > 0 && (
               <Button type="button" variant="outline" className="h-10 text-red-600 border-red-200" onClick={clearAll}>
                 <Eraser className="w-4 h-4 mr-1" /> {t("bm.clearAll")}
               </Button>
             )}
           </div>
 
-          {!imageUrl && <p className="text-xs text-amber-600 dark:text-amber-400">{t("bm.noImage")}</p>}
+          {readyFor === waterBody?.id && (
+            <GeoBoxMap
+              key={waterBody.id}
+              pins={pins}
+              marks={marks}
+              selected={selected}
+              view={startView}
+              flyTo={flyTo}
+              editable
+              height="380px"
+              onMapClick={placeAt}
+              onPinMove={movePin}
+              onPinClick={(p) => setSelected(p.label)}
+              onViewChange={(v) => { viewRef.current = v; setZoom(v.zoom); }}
+            />
+          )}
 
-          <BoxMapView
-            map={map}
-            imageUrl={imageUrl}
-            ratio={ratio}
-            marks={marks}
-            selected={selected}
-            onMapClick={placeAt}
-            onPinMove={movePin}
-            onPinClick={(p) => setSelected(p.label)}
-            maxHeight="55vh"
-          />
-
-          <p className="text-xs text-slate-500 dark:text-muted-foreground">{t("bm.boxesOnMap")}: {map.pins.length}</p>
+          <p className="text-xs text-slate-500 dark:text-muted-foreground">
+            {t("bm.boxesOnMap")}: {pins.length}
+            {zoom < 15 ? ` · ${t("bm.zoomHint")}` : ""}
+          </p>
 
           {selected && (
             <div className="flex flex-wrap items-end gap-2 rounded-xl bg-slate-50 dark:bg-accent p-3">

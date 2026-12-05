@@ -31,7 +31,11 @@
 // stale copy immediately; the fetch handler below is ALSO changed so this
 // exact class of bug can't quietly reappear the next time an unhashed
 // public/ asset gets edited.
-const CACHE_NAME = "catchcount-shell-v4";
+//
+// v6.002 — bumped (v4 -> v5): the map tiles (OpenStreetMap and the others) were kept here too, one copy for
+// every tile ever looked at, and fetched again each time. They are left to the browser's own HTTP cache now
+// (see the tile check in the fetch handler), as the OpenStreetMap tile policy asks, so the old copies go.
+const CACHE_NAME = "catchcount-shell-v5";
 const APP_SHELL = ["/", "/index.html", "/manifest.json", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -85,11 +89,14 @@ self.addEventListener("fetch", (event) => {
   // from the stale-while-revalidate branch below.
   if (url.hostname === "nominatim.openstreetmap.org" || url.hostname.endsWith("overpass-api.de") || url.hostname.endsWith("private.coffee")) return;
 
-  // v3.197/3.198 — the weather (DWD via Bright Sky, MET Norway as the fallback) is a live API call
-  // too: it must never be answered from the stale-while-revalidate cache below (that served an old
-  // reading while the new one loaded). The app keeps its own copy of the last answer
-  // (src/lib/weather.js, src/lib/weatherSource.js).
-  if (url.hostname === "api.met.no" || url.hostname === "api.brightsky.dev") return;
+  // v6.002 — map tiles of another site ({z}/{x}/{y}) are not an asset of this app: the browser's own HTTP
+  // cache serves them (the tile servers send their own Cache-Control), they are never stored here.
+  if (url.origin !== self.location.origin && /\/\d{1,2}\/\d+\/\d+(\.[a-z]{3,4})?$/i.test(url.pathname)) return;
+
+  // v3.197 — the weather (MET Norway) is a live API call too: it must never be answered from the
+  // stale-while-revalidate cache below (that served an old reading while the new one loaded). The
+  // app keeps its own copy of the last answer (src/lib/weatherSource.js).
+  if (url.hostname === "api.met.no") return;
 
   // Navigation requests: try the network first, fall back to the cached
   // shell so the app still opens offline.
