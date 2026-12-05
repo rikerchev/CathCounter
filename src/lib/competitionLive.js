@@ -6,7 +6,7 @@ import {
   combinedResults, totalCatchWeight, hasAnyResult, rankByPenaltyAndWeight, totalPenaltyPoints,
 } from "./competitionResults";
 import { findPin, normLabel } from "./boxMap";
-import { parseLiveCatch } from "./competitionLink";
+import { parseLiveCatch, matchRegistrations } from "./competitionLink";
 
 export function fmtKg(n) {
   const v = Math.round((Number(n) || 0) * 100) / 100;
@@ -45,6 +45,15 @@ export function buildRows(comp, regs, userId) {
       order: i,
     };
   });
+}
+
+// v6.006 — who may follow a competition live: the administrator, the organizer (the owner of the competition /
+// of the water body) and the participants registered in it
+export function canFollow(comp, waterBody, regs, user, isAdmin) {
+  if (!comp || !user) return false;
+  if (isAdmin) return true;
+  if (user.id && (comp.created_by_id === user.id || (waterBody && waterBody.created_by_id === user.id))) return true;
+  return matchRegistrations(regs, comp.id, user).length > 0;
 }
 
 export const isAssigned = (row) => !!row.box;

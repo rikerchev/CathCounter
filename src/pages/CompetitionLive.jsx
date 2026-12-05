@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import BoxMapView from "@/components/BoxMapView";
 import { hasAnyResult, combinedResults } from "@/lib/competitionResults";
 import { parseBoxMap, normLabel } from "@/lib/boxMap";
-import { buildRows, isDrawn, isAssigned, groupBySector, byCatch, rowsByPin, pickDefault, fmtKg } from "@/lib/competitionLive";
+import { hasRole } from "@/lib/roles";
+import { canFollow, buildRows, isDrawn, isAssigned, groupBySector, byCatch, rowsByPin, pickDefault, fmtKg } from "@/lib/competitionLive";
 
 // v6.001 — "Състезание в реално време": the results of the participants of an announced competition, live
 // (the page asks the server again every few seconds), in three views:
@@ -104,7 +105,7 @@ export default function CompetitionLive() {
   const { user } = useAuth();
   const { t, lang } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [competitions, setCompetitions] = useState([]);
+  const [allComps, setAllComps] = useState([]);
   const [registrations, setRegistrations] = useState([]);
   const [waterBodies, setWaterBodies] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -131,7 +132,7 @@ export default function CompetitionLive() {
         if (c.status !== "closed") return false;
         return (regs || []).some((r) => r.competition_id === c.id && r.status === "active" && hasAnyResult(combinedResults(r)));
       });
-      setCompetitions(list);
+      setAllComps(list);
       setUpdatedAt(new Date());
       failedRef.current = false;
     } catch (e) {
@@ -154,6 +155,12 @@ export default function CompetitionLive() {
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", tick); };
   }, [load]);
 
+  // v6.006 — only the administrator, the organizer (owner of the water body) and the registered participants follow it
+  const isAdmin = hasRole(user, "admin");
+  const competitions = useMemo(
+    () => allComps.filter((c) => canFollow(c, waterBodies.find((w) => w.id === c.water_body_id), registrations, user, isAdmin)),
+    [allComps, waterBodies, registrations, user, isAdmin],
+  );
   const compId = searchParams.get("comp") || "";
   const comp = useMemo(
     () => competitions.find((c) => c.id === compId) || pickDefault(competitions, registrations, user?.id),
@@ -236,7 +243,7 @@ export default function CompetitionLive() {
       {competitions.length === 0 || !comp ? (
         <div className="flex flex-col items-center justify-center py-16 text-center">
           <Trophy className="w-12 h-12 text-slate-200 mb-3" />
-          <p className="text-slate-400 text-sm">{t("cl.none")}</p>
+          <p className="text-slate-400 text-sm" data-testid="cl-empty">{allComps.length > 0 && competitions.length === 0 ? t("cl.noAccess") : t("cl.none")}</p>
         </div>
       ) : (
         <>
