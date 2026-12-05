@@ -66,6 +66,17 @@ export function stringifySectorsConfig(sectors) {
   return clean.length > 0 ? JSON.stringify(clean) : "";
 }
 
+// v6.026 — a fingerprint of the sectors and their boxes that does not depend on the order they are written in:
+// the same sectors with the same boxes = the same fingerprint (takes the objects of the form or the saved JSON text)
+export function sectorsSignature(sectorsOrJson) {
+  const list = typeof sectorsOrJson === "string" ? parseSectorsConfig(sectorsOrJson) : parseSectorsConfig(stringifySectorsConfig(sectorsOrJson));
+  return JSON.stringify(
+    list
+      .map((s) => [s.name.trim(), s.boxes.map((b) => String(b).trim()).sort()])
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
+  );
+}
+
 export function totalBoxes(sectors) {
   return (sectors || []).reduce((sum, s) => sum + (s.boxes ? s.boxes.length : 0), 0);
 }

@@ -12,7 +12,7 @@ import { getMerchantBrochureLink } from "@/lib/referral";
 import { downloadInviteBrochure, downloadInvitePoster } from "@/lib/brochure";
 import BrochureContactDialog from "@/components/BrochureContactDialog";
 import {
-  parseSectorsConfig, stringifySectorsConfig, totalBoxes, allBoxes, drawBoxes, NOT_ENOUGH_BOXES,
+  parseSectorsConfig, stringifySectorsConfig, sectorsSignature, totalBoxes, allBoxes, drawBoxes, NOT_ENOUGH_BOXES,
 } from "@/lib/competitionSectors";
 import { boxLabelsFor, sectorGroupsFor, stringifyBoxLabels } from "@/lib/sectorLabels";
 import ZoomableImage from "@/components/ZoomableImage";
@@ -1102,6 +1102,11 @@ export default function WaterBodyManagement() {
   // sure no one is left with a box assignment that no longer matches a
   // possibly-changed sectors/boxes config. Confirmed first since it's
   // destructive to existing assignments.
+  //
+  // v6.026 — the draw is tied to the sectors / boxes: saving a CHANGE of the sectors or of their boxes of a
+  // competition that already has a draw makes the system draw again AT ONCE (the old places and the results typed
+  // against them go, the participants get the new places by e-mail). Saving anything else (title, fee, dates ...)
+  // no longer touches the draw.
   async function saveCompetition(e) {
     e.preventDefault();
     const payload = {
@@ -1124,18 +1129,32 @@ export default function WaterBodyManagement() {
     try {
       if (compEditing) {
         const drawnRegs = regsFor(compEditing.id).filter((r) => r.assigned_box != null);
-        if (drawnRegs.length > 0 && !window.confirm(t("wb.confirmEditResetsDraw"))) return;
-        await base44.entities.Competition.update(compEditing.id, payload);
-        if (drawnRegs.length > 0) {
-          await base44.entities.CompetitionRegistration.bulkUpdate(
-            // v3.69 — box_manual reset alongside assigned_sector/box: a
-            // stale "manually placed" flag on a now-blank box would be
-            // harmless (nothing reads it once assigned_box is null again),
-            // but keeping it in sync is cleaner.
-            drawnRegs.map((r) => ({ id: r.id, assigned_sector: null, assigned_box: null, box_manual: false }))
-          );
+        const mainRegs = regsFor(compEditing.id).filter((r) => r.slot_type !== "reserve");
+        const newSectors = parseSectorsConfig(payload.sectors_config);
+        const newBoxCount = totalBoxes(newSectors);
+        const redraw = drawnRegs.length > 0 && sectorsSignature(payload.sectors_config) !== sectorsSignature(compEditing.sectors_config);
+        if (redraw) {
+          // not enough boxes for the main participants: nothing is saved (no half-done state)
+          if (newBoxCount > 0 && mainRegs.length > newBoxCount) {
+            toast({ title: t("wb.notEnoughBoxes"), description: `${mainRegs.length} / ${newBoxCount}`, variant: "destructive" });
+            return;
+          }
+          if (!window.confirm(t("wb.confirmSectorsRedraw"))) return;
         }
-        toast({ title: t("wb.competitionUpdated") });
+        await base44.entities.Competition.update(compEditing.id, payload);
+        if (redraw) {
+          const drawn = newBoxCount > 0 && mainRegs.length > 0 && (await runDraw({ ...compEditing, ...payload }, newSectors, mainRegs));
+          if (!drawn) {
+            // nothing to draw from (no boxes left) or the draw failed: the old places do not fit the new sectors, so they go
+            await base44.entities.CompetitionRegistration.bulkUpdate(
+              // v3.69 — box_manual reset alongside assigned_sector/box
+              drawnRegs.map((r) => ({ id: r.id, assigned_sector: null, assigned_box: null, box_manual: false }))
+            );
+          }
+          toast({ title: drawn ? t("wb.sectorsRedrawn") : t("wb.competitionUpdated") });
+        } else {
+          toast({ title: t("wb.competitionUpdated") });
+        }
       } else {
         if (!compFor) return;
         const created = await base44.entities.Competition.create({
@@ -1195,6 +1214,13 @@ export default function WaterBodyManagement() {
       toast({ title: t("wb.drawAlreadyDone"), variant: "destructive" });
       return;
     }
+    await runDraw(comp, sectors, mainRegs);
+  }
+
+  // v6.026 — the draw itself (the button "Тегли жребий" and the automatic new draw after a change of the sectors).
+  // Returns true when the draw was made.
+  async function runDraw(comp, sectors, mainRegs) {
+    const boxCount = totalBoxes(sectors);
     try {
       const assignments = drawBoxes(mainRegs, sectors);
       const assignedIds = new Set(assignments.map((a) => a.id));
@@ -1253,12 +1279,14 @@ export default function WaterBodyManagement() {
           toast({ title: t("wb.drawResultsEmailed") });
         }
       } catch { /* best-effort — the draw itself already succeeded */ }
+      return true;
     } catch (err) {
       if (err.message === NOT_ENOUGH_BOXES) {
         toast({ title: t("wb.notEnoughBoxes"), description: `${mainRegs.length} / ${boxCount}`, variant: "destructive" });
       } else {
         toast({ title: t("common.couldNotLoad"), description: err.message, variant: "destructive" });
       }
+      return false;
     }
   }
 
