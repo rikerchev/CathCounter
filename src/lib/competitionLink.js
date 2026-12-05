@@ -141,12 +141,32 @@ export function parseAck(json) {
   }
 }
 
-// the confirmations of the server plus new ones ({id: time}); the last 12 by time
-export function mergeAck(serverJson, add) {
+// v6.027 — the organizer can mark a message as read when he passed it PERSONALLY (the participant has not pressed
+// "Разбрах"): ack_state = {"v":1,"acks":{...},"man":{"<event id>":1}} — "man" tells that it was marked by the organizer
+export function parseAckMan(json) {
+  if (!json) return {};
+  try {
+    const raw = typeof json === "string" ? JSON.parse(json) : json;
+    const man = raw && typeof raw === "object" && raw.man && typeof raw.man === "object" ? raw.man : {};
+    const out = {};
+    for (const [id, v] of Object.entries(man)) if (v && /^[a-z][0-9]{6,15}$/.test(id)) out[id] = 1;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+// the confirmations of the server plus new ones ({id: time}); the last 12 by time. `manIds` = the ids the organizer
+// marked as read in person (the time is `add[id]`); an earlier confirmation of the participant himself stays.
+export function mergeAck(serverJson, add, manIds = []) {
   const all = { ...parseAck(serverJson) };
+  const man = { ...parseAckMan(serverJson) };
   for (const [id, ts] of Object.entries(add || {})) if (!all[id] || ts < all[id]) all[id] = ts; // the first confirmation counts
+  for (const id of manIds || []) man[id] = 1;
   const keep = Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, 12);
-  return JSON.stringify({ v: 1, acks: Object.fromEntries(keep) });
+  const kept = Object.fromEntries(keep);
+  const manKept = Object.fromEntries(Object.keys(man).filter((id) => id in kept).map((id) => [id, 1]));
+  return JSON.stringify(Object.keys(manKept).length > 0 ? { v: 1, acks: kept, man: manKept } : { v: 1, acks: kept });
 }
 
 // the events of the race, newest last: pauses ("p"), their ends ("r") and messages ("n")
@@ -163,9 +183,9 @@ export function competitionEvents(comp) {
     if (pause.paused) out.push({ id: `p${pause.since}`, kind: "pause", at: pause.since });
   }
   const notice = parseNotice(comp.race_notice);
-  if (notice && notice.at) out.push({ id: notice.id, kind: notice.kind === "times" ? "times" : "notice", at: notice.at });
+  if (notice && notice.at) out.push({ id: notice.id, kind: notice.kind === "times" ? "times" : "notice", at: notice.at, text: notice.kind === "times" ? "" : notice.text });
   // v6.020 — the private messages: only the registrations in `to` have to confirm them
-  for (const m of parseMsgs(comp.race_msgs)) out.push({ id: m.id, kind: "private", at: m.at, to: m.to });
+  for (const m of parseMsgs(comp.race_msgs)) out.push({ id: m.id, kind: "private", at: m.at, to: m.to, text: m.text });
   return out.sort((a, b) => a.at - b.at);
 }
 

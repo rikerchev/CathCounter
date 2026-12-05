@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef, createContext, useContext } from "react";
 import { useSearchParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/i18n";
-import { Radio, RefreshCw, Calendar, Users, Trophy, Map as MapIcon, LayoutGrid, Scale, CheckCheck, Clock } from "lucide-react";
+import { Radio, RefreshCw, Calendar, Users, Trophy, Map as MapIcon, LayoutGrid, Scale, CheckCheck, Clock, Check } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import BoxMapView from "@/components/BoxMapView";
 import CompetitionTimerCard from "@/components/CompetitionTimerCard";
@@ -14,7 +14,8 @@ import { scheduleBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
 import { hasAnyResult, combinedResults } from "@/lib/competitionResults";
 import { parseBoxMap, normLabel } from "@/lib/boxMap";
 import { hasRole } from "@/lib/roles";
-import { latestEvent } from "@/lib/competitionLink";
+import { latestEvent, competitionEvents } from "@/lib/competitionLink";
+import { markAckManual } from "@/lib/eventAck";
 import { canFollow, buildRows, isDrawn, isAssigned, groupBySector, byCatch, rowsByPin, pickDefault, fmtKg } from "@/lib/competitionLive";
 
 // v6.001 — "Състезание в реално време": the results of the participants of an announced competition, live
@@ -67,19 +68,45 @@ function PauseNote({ row, t }) {
 
 // v6.018 — for the organizer / the administrator: did the participant confirm the last message (a pause, its end, a
 // message, new times) with "Разбрах"? A green double tick with the time, or an amber clock.
+// v6.027 — the amber clock tells WHICH messages are not confirmed (all of them, however many): a chip for each, with the
+// kind of the message and the time ("Пауза 10:12", "Съобщение „Дъжд…“ 10:30"). The organizer / the administrator taps a
+// chip to mark that message as read when he passed it to the participant in person ("Всички" marks every one).
+const AckCtx = createContext(null);
+const evHm = (ts) => new Date(ts).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" });
+export function eventLabel(e, t) {
+  const text = (e.kind === "notice" || e.kind === "private") && e.text ? String(e.text).replace(/\s+/g, " ") : "";
+  const snippet = text ? ` „${text.slice(0, 22)}${text.length > 22 ? "…" : ""}“` : "";
+  return `${t(`ack.k.${e.kind}`)}${snippet} ${evHm(e.at)}`;
+}
 function AckMark({ row, t }) {
+  const ctx = useContext(AckCtx);
   if (!row.ackOn) return null;
+  const pending = row.ackPending || [];
+  if (pending.length > 0) {
+    const mark = (ids) => { if (ctx && ctx.markRead && window.confirm(`${row.name}: ${t("ack.markHint")}`)) ctx.markRead(row, ids); };
+    return (
+      <span className="ml-1 inline-flex flex-wrap items-center gap-0.5 align-middle" data-testid="ack-unread" title={t("nt.ack.unread")}>
+        <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+        {pending.map((e) => (
+          <button key={e.id} type="button" onClick={() => mark([e.id])} disabled={!!ctx && ctx.busy === row.id} title={t("ack.markHint")} className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9px] leading-none font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 disabled:opacity-60" data-testid="ack-pending">
+            {eventLabel(e, t)}<Check className="w-2.5 h-2.5" />
+          </button>
+        ))}
+        {pending.length > 1 && (
+          <button type="button" onClick={() => mark(pending.map((e) => e.id))} disabled={!!ctx && ctx.busy === row.id} className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9px] leading-none font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 disabled:opacity-60" data-testid="ack-mark-all">
+            {t("ack.markAll")}<CheckCheck className="w-2.5 h-2.5" />
+          </button>
+        )}
+      </span>
+    );
+  }
   const at = row.ackAt || 0;
   const time = at ? new Date(at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" }) : "";
   return at ? (
-    <span className="ml-1 inline-flex items-center gap-0.5 text-[9px] leading-none text-emerald-700 dark:text-emerald-400 align-middle" title={`${t("nt.ack.read")} ${time}`} data-testid="ack-read">
-      <CheckCheck className="w-3 h-3" />{time}
+    <span className="ml-1 inline-flex items-center gap-0.5 text-[9px] leading-none text-emerald-700 dark:text-emerald-400 align-middle" title={`${row.ackManual ? t("ack.manual") : t("nt.ack.read")} ${time}`} data-testid="ack-read">
+      <CheckCheck className="w-3 h-3" />{time}{row.ackManual && <span data-testid="ack-manual">*</span>}
     </span>
-  ) : (
-    <span className="ml-1 inline-flex items-center gap-0.5 text-[9px] leading-none text-amber-600 dark:text-amber-400 align-middle" title={t("nt.ack.unread")} data-testid="ack-unread">
-      <Clock className="w-3 h-3" />
-    </span>
-  );
+  ) : null;
 }
 
 function RowName({ row, t }) {
@@ -216,8 +243,17 @@ export default function CompetitionLive() {
   const rows = useMemo(() => {
     const list = buildRows(comp, registrations, user?.id);
     // a private message has to be confirmed only by the ones it was sent to
-    return ackEvent ? list.map((r) => ({ ...r, ackOn: !r.reserve && (!ackEvent.to || ackEvent.to.includes(r.id)), ackAt: r.ack[ackEvent.id] || 0 })) : list;
-  }, [comp, registrations, user?.id, ackEvent]);
+    if (!canManage) return list;
+    // v6.027 — every recent message the participant has not confirmed (not only the last one)
+    const recent = competitionEvents(comp).filter((e) => Date.now() - e.at <= 6 * 3600 * 1000);
+    return list.map((r) => {
+      if (r.reserve) return r;
+      const mine = recent.filter((e) => !e.to || e.to.includes(r.id));
+      const pending = mine.filter((e) => !r.ack[e.id]);
+      const last = mine.length > 0 ? mine[mine.length - 1] : null; // the last message that was meant for him
+      return { ...r, ackOn: mine.length > 0, ackPending: pending, ackAt: last ? r.ack[last.id] || 0 : 0, ackManual: !!(last && r.ackMan && r.ackMan[last.id]) };
+    });
+  }, [comp, registrations, user?.id, ackEvent, canManage]);
   // v6.020 - the participants the organizer can choose as recipients of a private message
   const participants = useMemo(
     () => rows.map((r) => ({ id: r.id, name: r.name, place: [r.sector, r.box].filter(Boolean).join("·") })).sort((a, b) => a.name.localeCompare(b.name)),
@@ -237,6 +273,20 @@ export default function CompetitionLive() {
       setDoneBusy("");
     }
   };
+  // v6.027 - the organizer marks messages as read for a participant (passed in person)
+  const [ackBusy, setAckBusy] = useState("");
+  const markRead = useCallback(async (row, ids) => {
+    setAckBusy(row.id);
+    try {
+      await markAckManual(inboxApi, row.id, ids);
+      await load(true);
+    } catch (e) {
+      toast({ title: t("wb.errorSaving"), description: (e && e.message) || "", variant: "destructive" });
+    } finally {
+      setAckBusy("");
+    }
+  }, [inboxApi, load, toast, t]);
+  const ackCtx = useMemo(() => ({ markRead, busy: ackBusy }), [markRead, ackBusy]);
   // v6.023 - "Получих": the participant sees that the organizer has the message / the alert (also when he answers)
   const markSeen = async (it) => {
     setDoneBusy(it.id);
@@ -278,7 +328,8 @@ export default function CompetitionLive() {
 
   const ackSummary = useMemo(() => {
     if (!ackEvent) return null;
-    const list = rows.filter((r) => r.ackOn);
+    // (the last message only; the unconfirmed older ones are shown on the participants themselves)
+    const list = rows.filter((r) => !r.reserve && (!ackEvent.to || ackEvent.to.includes(r.id)));
     if (list.length === 0) return null;
     return {
       kind: ackEvent.kind,
@@ -375,6 +426,7 @@ export default function CompetitionLive() {
   );
 
   return (
+    <AckCtx.Provider value={ackCtx}>
     <div className="space-y-2.5 p-3 sm:p-4 pb-6 max-w-6xl mx-auto">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-lg font-bold text-slate-800 dark:text-foreground flex items-center gap-2">
@@ -607,5 +659,6 @@ export default function CompetitionLive() {
         </>
       )}
     </div>
+    </AckCtx.Provider>
   );
 }

@@ -6,7 +6,7 @@ import { fireAlert, clearAlert } from "@/lib/compAlert";
 import { scheduleBeeps, cancelScheduledBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
 import { PAUSE_BEEPS, PAUSE_BEEP_SEC, PAUSE_VIBRATE } from "@/lib/competitionLink";
 import { COMP_KEYS } from "@/lib/competition";
-import { acknowledge } from "@/lib/eventAck";
+import { acknowledge, isAcked } from "@/lib/eventAck";
 import { liveSyncDeps } from "@/hooks/useCompetitionLiveSync";
 import { useToast } from "@/components/ui/use-toast";
 
@@ -72,7 +72,7 @@ export default function CompetitionNoticeDialog() {
   }
   const acked = readList(ACK_KEY);
   const notice = cands
-    .filter((n) => (!n.at || Date.now() - n.at < OLD_MS) && !acked.includes(n.id))
+    .filter((n) => (!n.at || Date.now() - n.at < OLD_MS) && !acked.includes(n.id) && !isAcked(n.id, liveSyncDeps))
     .sort((a, b) => (a.at || 0) - (b.at || 0))[0] || null;
   const open = !!notice;
 

@@ -3,7 +3,7 @@
 // hooks/useCompetitionLiveSync.js runs it.
 import { computeLiveCatch, computeOwnCatch, sessionKey, liveSig, buildLiveJson, mergeLiveJson, refreshLink, parseRaceTimes, parsePause, parseNotice } from "./competitionLink";
 import { computeStanding } from "./competitionLive";
-import { flushAcks, pendingAcks } from "./eventAck";
+import { flushAcks, pendingAcks, adoptServerAcks } from "./eventAck";
 import { parseMsgs, msgsFor, flushOut, pendingOut, outForLink } from "./compInbox";
 
 // v6.010 — NO FISH MAY BE MISSING from the overall ranking: every change of the live catch is first written to a
@@ -147,6 +147,8 @@ export async function refreshLinkOnce(deps) {
     if (pendingOut(deps).length > 0) flushOut(deps);
     const row = await api.get(link.regId);
     if (!row || row.id !== link.regId) return "none";
+    // v6.027 - a message the organizer marked as read in person (or confirmed on another device) is confirmed here too
+    adoptServerAcks(deps, row.ack_state);
     // v6.023 - what the participant sent to the organizer and whether the organizer has got it (seen / done)
     store.patchCompetitionLink({ ...refreshLink(store.getCompetition().link || link, row), out: outForLink(row.msg_out, deps.now ? deps.now() : Date.now()) });
     // v6.005 — the times of the organizer (they may have been set or changed after the angler linked)

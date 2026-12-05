@@ -1,4 +1,4 @@
-import { mergeAck } from "./competitionLink";
+import { mergeAck, parseAck } from "./competitionLink";
 
 // v6.018 — "Разбрах" for the pause, the resume and the messages of the organizer (see competitionLink.js, parseAck).
 // The confirmation is kept in the device first (so the window never comes back) and sent to the registration of the
@@ -88,4 +88,34 @@ export async function acknowledge(deps, id, now = Date.now()) {
   } catch {
     // tried again by the next refresh
   }
+}
+
+// v6.027 — the organizer marked a message as read in person: written to the registration of the participant
+// (api: get, update). The time of the first confirmation stays (the participant's own one, if he pressed "Разбрах" before).
+export async function markAckManual(api, regId, ids, now = Date.now()) {
+  const row = await api.get(regId);
+  const add = {};
+  for (const id of ids) add[id] = now;
+  await api.update(regId, { ack_state: mergeAck(row && row.ack_state, add, ids) });
+}
+
+// v6.027 — what the server knows as confirmed (also what the organizer marked in person) becomes confirmed on this
+// device too: the window / the red bar of that message goes away by itself. Returns true when something new came.
+export function adoptServerAcks(deps, serverJson) {
+  const srv = parseAck(serverJson);
+  const ids = Object.keys(srv);
+  if (ids.length === 0) return false;
+  const m = readJson(deps, LOCAL_KEY, {});
+  let changed = false;
+  for (const id of ids) {
+    if (!m[id]) {
+      m[id] = srv[id];
+      changed = true;
+    }
+  }
+  if (changed) {
+    const keep = Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 40);
+    writeJson(deps, LOCAL_KEY, Object.fromEntries(keep));
+  }
+  return changed;
 }
