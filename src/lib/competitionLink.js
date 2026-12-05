@@ -9,11 +9,55 @@
 //   last  = the time of the last fish, upd = when the app wrote it
 // It is UNOFFICIAL: the official results (catch_results / catch_results_scale) stay with the organizer, the
 // live page shows the official kilograms when there are some and the live ones otherwise (marked as live).
-import { resolveTimes } from "./competition";
+import { resolveTimes, COMP_KEYS } from "./competition";
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 const lower = (s) => String(s ?? "").trim().toLowerCase();
+
+// v6.005 — the times of the race that the organizer sets when he creates the competition:
+// Competition.race_times (TEXT, JSON) {"settle":"07:00","heavy":"08:30","start":"09:00","end":"13:00"}.
+// They become the timers of every participant who links his session to the competition (hm of the competition
+// mode, on the day of Competition.date). An empty value = that time is not set.
+const HM = /^(\d{1,2}):(\d{2})$/;
+export function cleanHm(v) {
+  const m = HM.exec(String(v ?? "").trim());
+  if (!m) return "";
+  const h = Number(m[1]);
+  const mi = Number(m[2]);
+  if (h > 23 || mi > 59) return "";
+  return `${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}`;
+}
+
+// {settle, heavy, start, end} with every time as "HH:MM" or ""; null when none is set
+export function parseRaceTimes(json) {
+  if (!json) return null;
+  try {
+    const raw = typeof json === "string" ? JSON.parse(json) : json;
+    if (!raw || typeof raw !== "object") return null;
+    const out = {};
+    for (const k of COMP_KEYS) out[k] = cleanHm(raw[k]);
+    return Object.values(out).some(Boolean) ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+// the text stored on the competition ("" when no time is set)
+export function stringifyRaceTimes(times) {
+  const out = {};
+  for (const k of COMP_KEYS) out[k] = cleanHm(times && times[k]);
+  return Object.values(out).some(Boolean) ? JSON.stringify(out) : "";
+}
+
+// the local midnight of the day of the competition (null when the date is missing / wrong)
+export function dayOfCompetition(dateIso) {
+  if (!dateIso) return null;
+  const d = new Date(dateIso);
+  if (Number.isNaN(d.getTime())) return null;
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
 
 // the active registrations the user may report for: the ones he made himself (his own, or for a family
 // member) - the same rule the server uses to let a registration be changed
@@ -53,6 +97,8 @@ export function makeLink(comp, reg) {
     syncedSig: "",
     syncedAt: null,
     invalid: false,
+    // v6.005 — the times of the organizer that are applied as the timers (null = none: the angler types them)
+    timers: parseRaceTimes(comp.race_times),
   };
 }
 

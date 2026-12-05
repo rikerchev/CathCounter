@@ -241,6 +241,11 @@ export const ENTITIES: Record<string, EntityDef> = {
       // overall weigh-in) when unset, for competitions created before this
       // existed.
       { name: "rounds_count", type: "integer", required: false },
+      // v6.005 — the times of the race the organizer sets when he creates the competition (JSON text:
+      // {"settle":"07:00","heavy":"08:30","start":"09:00","end":"13:00"}, "" = none). They become the timers of
+      // every participant who links his session to the competition (see src/lib/competitionLink.js). The
+      // column is added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
+      { name: "race_times", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

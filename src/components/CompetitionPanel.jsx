@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Pencil } from "lucide-react";
+import { Pencil, Lock } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import * as sessionStore from "@/lib/sessionStore";
 import { COMP_KEYS, resolveTimes, getStageInfo, formatClock, formatCountdown } from "@/lib/competition";
@@ -58,7 +58,7 @@ export function completeTime(digits) {
   return `${hh}:${mm}`;
 }
 
-function TimeField({ value, onCommit, label }) {
+export function TimeField({ value, onCommit, label, className = "h-12 text-xl px-3 tabular-nums" }) {
   const [draft, setDraft] = useState(String(value || "").replace(":", ""));
   useEffect(() => {
     setDraft(String(value || "").replace(":", ""));
@@ -101,7 +101,7 @@ function TimeField({ value, onCommit, label }) {
       onFocus={() => setTimeout(toEnd, 0)}
       onSelect={toEnd}
       onClick={toEnd}
-      className="h-12 text-xl px-3 tabular-nums"
+      className={className}
     />
   );
 }
@@ -147,8 +147,14 @@ export default function CompetitionPanel({ competition }) {
     label = t("sesscomp.enterTimes");
   }
 
+  // v6.005 — the times come from the organizer of the competition the session is linked to: nothing to type
+  const fixed = !!(competition.link && competition.link.timers);
+
   return (
-    <div className="flex min-w-0 flex-1 items-center rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm pl-2.5 pr-0.5 py-0.5">
+    <div
+      className="flex min-w-0 flex-1 items-center rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm pl-2.5 pr-0.5 py-0.5"
+      title={fixed ? t("ct.fromOrganizer") : undefined}
+    >
       <div className="min-w-0 flex-1 leading-none">
         {label && (
           <p
@@ -163,6 +169,11 @@ export default function CompetitionPanel({ competition }) {
           <p className="text-lg font-bold tabular-nums text-slate-800 dark:text-foreground leading-tight">{value}</p>
         )}
       </div>
+      {fixed ? (
+        <span className="flex-shrink-0 p-1.5 text-slate-400" aria-label={t("ct.fromOrganizer")} data-testid="timers-fixed">
+          <Lock className="w-4 h-4" />
+        </span>
+      ) : (
       <button
         type="button"
         onClick={() => setEditOpen(true)}
@@ -174,6 +185,7 @@ export default function CompetitionPanel({ competition }) {
       >
         <Pencil className="w-4 h-4" />
       </button>
+      )}
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent className="sm:max-w-md">

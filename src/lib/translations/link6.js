@@ -27,6 +27,9 @@ export const link6Translations = {
     "cl.liveNote": "Неофициален улов, подаден от участника",
     "cl.liveBig": "най-голяма",
     "cl.liveLegend": "„На живо“ е уловът, който участниците подават сами от режим Състезание. Официалните резултати ги въвежда организаторът.",
+    "ct.title": "Часове на състезанието (таймери)",
+    "ct.hint": "Задават се като таймери на всички участници, без те да ги въвеждат. Оставете празно, ако не са нужни.",
+    "ct.fromOrganizer": "Часовете са зададени от организатора",
   },
   cs: {
     "cmpl.btn": "Vybrat soutěž",
@@ -55,6 +58,9 @@ export const link6Translations = {
     "cl.liveNote": "Neoficiální úlovek nahlášený účastníkem",
     "cl.liveBig": "největší",
     "cl.liveLegend": "„Živě“ je úlovek, který účastníci hlásí sami z režimu Soutěž. Oficiální výsledky zadává pořadatel.",
+    "ct.title": "Časy soutěže (časovače)",
+    "ct.hint": "Nastaví se jako časovače všem účastníkům, aniž by je museli zadávat. Nechte prázdné, pokud nejsou potřeba.",
+    "ct.fromOrganizer": "Časy nastavil pořadatel",
   },
   de: {
     "cmpl.btn": "Wettbewerb wählen",
@@ -83,6 +89,9 @@ export const link6Translations = {
     "cl.liveNote": "Inoffizieller Fang, vom Teilnehmer gemeldet",
     "cl.liveBig": "größter",
     "cl.liveLegend": "„Live“ ist der Fang, den die Teilnehmer selbst aus dem Wettbewerbsmodus melden. Die offiziellen Ergebnisse trägt der Veranstalter ein.",
+    "ct.title": "Zeiten des Wettbewerbs (Timer)",
+    "ct.hint": "Werden allen Teilnehmern als Timer vorgegeben, ohne dass sie sie eingeben müssen. Leer lassen, wenn nicht nötig.",
+    "ct.fromOrganizer": "Die Zeiten hat der Veranstalter festgelegt",
   },
   en: {
     "cmpl.btn": "Choose competition",
@@ -111,6 +120,9 @@ export const link6Translations = {
     "cl.liveNote": "Unofficial catch reported by the participant",
     "cl.liveBig": "biggest",
     "cl.liveLegend": "“Live” is the catch participants report themselves from Competition mode. The organizer enters the official results.",
+    "ct.title": "Competition times (timers)",
+    "ct.hint": "They become the timers of all participants, without them having to type them. Leave empty if not needed.",
+    "ct.fromOrganizer": "The times were set by the organizer",
   },
   es: {
     "cmpl.btn": "Elegir competición",
@@ -139,6 +151,9 @@ export const link6Translations = {
     "cl.liveNote": "Captura no oficial comunicada por el participante",
     "cl.liveBig": "la mayor",
     "cl.liveLegend": "«En directo» es la captura que los participantes comunican ellos mismos desde el modo Competición. El organizador introduce los resultados oficiales.",
+    "ct.title": "Horarios de la competición (temporizadores)",
+    "ct.hint": "Se aplican como temporizadores a todos los participantes, sin que tengan que introducirlos. Déjelo vacío si no hacen falta.",
+    "ct.fromOrganizer": "Los horarios los fijó el organizador",
   },
   fr: {
     "cmpl.btn": "Choisir le concours",
@@ -167,6 +182,9 @@ export const link6Translations = {
     "cl.liveNote": "Prises non officielles déclarées par le participant",
     "cl.liveBig": "la plus grosse",
     "cl.liveLegend": "« En direct » désigne les prises que les participants déclarent eux-mêmes depuis le mode Concours. L’organisateur saisit les résultats officiels.",
+    "ct.title": "Horaires du concours (minuteurs)",
+    "ct.hint": "Ils deviennent les minuteurs de tous les participants, sans qu’ils aient à les saisir. Laissez vide si inutile.",
+    "ct.fromOrganizer": "Les horaires ont été fixés par l’organisateur",
   },
   hu: {
     "cmpl.btn": "Verseny kiválasztása",
@@ -195,6 +213,9 @@ export const link6Translations = {
     "cl.liveNote": "A résztvevő által jelentett nem hivatalos fogás",
     "cl.liveBig": "legnagyobb",
     "cl.liveLegend": "Az „Élő” az a fogás, amelyet a résztvevők maguk jelentenek a Verseny módból. A hivatalos eredményeket a szervező rögzíti.",
+    "ct.title": "A verseny időpontjai (időzítők)",
+    "ct.hint": "Minden résztvevőnek időzítőként jelennek meg, nem kell beírniuk. Hagyja üresen, ha nincs rá szükség.",
+    "ct.fromOrganizer": "Az időpontokat a szervező állította be",
   },
   it: {
     "cmpl.btn": "Scegli la gara",
@@ -223,6 +244,9 @@ export const link6Translations = {
     "cl.liveNote": "Cattura non ufficiale comunicata dal partecipante",
     "cl.liveBig": "la più grande",
     "cl.liveLegend": "«In diretta» è la cattura che i partecipanti comunicano da soli dalla modalità Gara. L’organizzatore inserisce i risultati ufficiali.",
+    "ct.title": "Orari della gara (timer)",
+    "ct.hint": "Diventano i timer di tutti i partecipanti, senza che debbano inserirli. Lascia vuoto se non servono.",
+    "ct.fromOrganizer": "Gli orari sono stati impostati dall’organizzatore",
   },
   mk: {
     "cmpl.btn": "Избери натпревар",
@@ -251,6 +275,9 @@ export const link6Translations = {
     "cl.liveNote": "Незваничен улов пријавен од учесникот",
     "cl.liveBig": "најголема",
     "cl.liveLegend": "„Во живо“ е уловот што учесниците сами го пријавуваат од режимот Натпревар. Официјалните резултати ги внесува организаторот.",
+    "ct.title": "Часови на натпреварот (тајмери)",
+    "ct.hint": "Се применуваат како тајмери кај сите учесници, без тие да ги внесуваат. Оставете празно ако не се потребни.",
+    "ct.fromOrganizer": "Времињата ги определи организаторот",
   },
   nl: {
     "cmpl.btn": "Wedstrijd kiezen",
@@ -279,6 +306,9 @@ export const link6Translations = {
     "cl.liveNote": "Onofficiële vangst gemeld door de deelnemer",
     "cl.liveBig": "grootste",
     "cl.liveLegend": "“Live” is de vangst die deelnemers zelf melden vanuit de wedstrijdmodus. De organisator voert de officiële resultaten in.",
+    "ct.title": "Tijden van de wedstrijd (timers)",
+    "ct.hint": "Ze worden de timers van alle deelnemers, zonder dat zij ze hoeven in te voeren. Laat leeg als ze niet nodig zijn.",
+    "ct.fromOrganizer": "De tijden zijn door de organisator ingesteld",
   },
   pl: {
     "cmpl.btn": "Wybierz zawody",
@@ -307,6 +337,9 @@ export const link6Translations = {
     "cl.liveNote": "Nieoficjalny połów zgłoszony przez uczestnika",
     "cl.liveBig": "największa",
     "cl.liveLegend": "„Na żywo” to połów, który uczestnicy zgłaszają sami z trybu Zawody. Oficjalne wyniki wprowadza organizator.",
+    "ct.title": "Godziny zawodów (minutniki)",
+    "ct.hint": "Stają się minutnikami wszystkich uczestników, bez konieczności ich wpisywania. Zostaw puste, jeśli niepotrzebne.",
+    "ct.fromOrganizer": "Godziny ustawił organizator",
   },
   ro: {
     "cmpl.btn": "Alege concursul",
@@ -335,6 +368,9 @@ export const link6Translations = {
     "cl.liveNote": "Captură neoficială raportată de participant",
     "cl.liveBig": "cea mai mare",
     "cl.liveLegend": "„În direct” este captura pe care participanții o raportează singuri din modul Concurs. Rezultatele oficiale le introduce organizatorul.",
+    "ct.title": "Orele concursului (cronometre)",
+    "ct.hint": "Devin cronometrele tuturor participanților, fără ca ei să le introducă. Lăsați gol dacă nu sunt necesare.",
+    "ct.fromOrganizer": "Orele au fost stabilite de organizator",
   },
   ru: {
     "cmpl.btn": "Выбрать соревнование",
@@ -363,6 +399,9 @@ export const link6Translations = {
     "cl.liveNote": "Неофициальный улов, переданный участником",
     "cl.liveBig": "самая крупная",
     "cl.liveLegend": "«В реальном времени» — улов, который участники сами передают из режима «Соревнование». Официальные результаты вносит организатор.",
+    "ct.title": "Время соревнования (таймеры)",
+    "ct.hint": "Становятся таймерами всех участников, им не нужно вводить их самим. Оставьте пустым, если не нужны.",
+    "ct.fromOrganizer": "Время задал организатор",
   },
   sk: {
     "cmpl.btn": "Vybrať súťaž",
@@ -391,6 +430,9 @@ export const link6Translations = {
     "cl.liveNote": "Neoficiálny úlovok nahlásený účastníkom",
     "cl.liveBig": "najväčšia",
     "cl.liveLegend": "„Naživo“ je úlovok, ktorý účastníci hlásia sami z režimu Súťaž. Oficiálne výsledky zadáva organizátor.",
+    "ct.title": "Časy súťaže (časovače)",
+    "ct.hint": "Nastavia sa ako časovače všetkým účastníkom, bez toho aby ich museli zadávať. Nechajte prázdne, ak nie sú potrebné.",
+    "ct.fromOrganizer": "Časy nastavil organizátor",
   },
   sr: {
     "cmpl.btn": "Изабери такмичење",
@@ -419,6 +461,9 @@ export const link6Translations = {
     "cl.liveNote": "Незваничан улов који је пријавио учесник",
     "cl.liveBig": "највећа",
     "cl.liveLegend": "„Уживо“ је улов који учесници сами пријављују из режима Такмичење. Званичне резултате уноси организатор.",
+    "ct.title": "Времена такмичења (тајмери)",
+    "ct.hint": "Постају тајмери свих учесника, а они их не морају уносити. Оставите празно ако нису потребна.",
+    "ct.fromOrganizer": "Времена је поставио организатор",
   },
   tr: {
     "cmpl.btn": "Yarışma seç",
@@ -447,6 +492,9 @@ export const link6Translations = {
     "cl.liveNote": "Katılımcının bildirdiği gayriresmî av",
     "cl.liveBig": "en büyük",
     "cl.liveLegend": "“Canlı”, katılımcıların Yarışma modundan kendilerinin bildirdiği avdır. Resmî sonuçları organizatör girer.",
+    "ct.title": "Yarışma saatleri (zamanlayıcılar)",
+    "ct.hint": "Tüm katılımcıların zamanlayıcısı olur, onların girmesi gerekmez. Gerekmiyorsa boş bırakın.",
+    "ct.fromOrganizer": "Saatleri organizatör belirledi",
   },
   uk: {
     "cmpl.btn": "Обрати змагання",
@@ -475,5 +523,8 @@ export const link6Translations = {
     "cl.liveNote": "Неофіційний улов, поданий учасником",
     "cl.liveBig": "найбільша",
     "cl.liveLegend": "«Наживо» — улов, який учасники самі подають із режиму «Змагання». Офіційні результати вносить організатор.",
+    "ct.title": "Час змагання (таймери)",
+    "ct.hint": "Стають таймерами всіх учасників, їм не потрібно вводити їх самим. Залиште порожнім, якщо не потрібні.",
+    "ct.fromOrganizer": "Час задав організатор",
   },
 };

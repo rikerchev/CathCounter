@@ -99,6 +99,8 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   baits: ["brand"],
   // v6.003 — live_catch: the unofficial catch a participant reports from Competition mode (JSON, see src/lib/competitionLink.js)
   competition_registrations: ["live_catch"],
+  // v6.005 — race_times: the times of the race the organizer sets (JSON, see src/lib/competitionLink.js)
+  competitions: ["race_times"],
 };
 const merchantBannerEnsured = new Map<string, Promise<void>>();
 function ensureMerchantBannerColumns(table: string): Promise<void> {

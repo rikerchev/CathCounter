@@ -31,6 +31,9 @@ import DialogSaveBar from "@/components/DialogSaveBar";
 import { CountryFilterSelect, MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
 import { useBannerPreview } from "@/lib/bannerPreview";
 import MerchantRegistrationsDialog from "@/components/MerchantRegistrationsDialog";
+import { TimeField } from "@/components/CompetitionPanel";
+import { parseRaceTimes, stringifyRaceTimes } from "@/lib/competitionLink";
+import { COMP_KEYS } from "@/lib/competition";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -376,6 +379,7 @@ export default function WaterBodyManagement() {
     title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
     conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
     sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
+    race_times: { settle: "", heavy: "", start: "", end: "" },
   });
   // v2.83 — editing one participant's name/phone/slot/payment status from
   // the organizer's participant list (see participantsFor below).
@@ -598,6 +602,7 @@ export default function WaterBodyManagement() {
       title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
       conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
       sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
+    race_times: { settle: "", heavy: "", start: "", end: "" },
     });
     setShowCompForm(true);
   }
@@ -624,6 +629,7 @@ export default function WaterBodyManagement() {
       registration_deadline: toDatetimeLocal(comp.registration_deadline),
       sectors: parsed.length > 0 ? parsed : [EMPTY_SECTOR_ROW],
       rounds_count: String(comp.rounds_count || 1),
+      race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
     });
     setShowCompForm(true);
   }
@@ -653,6 +659,7 @@ export default function WaterBodyManagement() {
       registration_deadline: "",
       sectors: parsed.length > 0 ? parsed : [EMPTY_SECTOR_ROW],
       rounds_count: String(comp.rounds_count || 1),
+      race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
     });
     setShowCompForm(true);
   }
@@ -1083,6 +1090,8 @@ export default function WaterBodyManagement() {
       registration_deadline: compForm.registration_deadline ? new Date(compForm.registration_deadline).toISOString() : null,
       sectors_config: stringifySectorsConfig(compForm.sectors),
       rounds_count: Math.max(1, Number(compForm.rounds_count) || 1),
+      // v6.005 — the times of the race: they become the timers of every participant ("" = none set)
+      race_times: stringifyRaceTimes(compForm.race_times),
     };
     try {
       if (compEditing) {
@@ -2345,6 +2354,29 @@ export default function WaterBodyManagement() {
               <div className="space-y-1.5">
                 <Label>{t("wb.registrationDeadline")}</Label>
                 <Input type="datetime-local" value={compForm.registration_deadline} onChange={(e) => setCompForm((f) => ({ ...f, registration_deadline: e.target.value }))} className="min-h-[44px]" />
+              </div>
+            </div>
+            {/* v6.005 — the times of the race: every participant gets them as his timers, without typing them */}
+            <div className="space-y-2 rounded-xl border border-slate-200 dark:border-border p-3" data-testid="race-times">
+              <div>
+                <Label>{t("ct.title")}</Label>
+                <p className="text-xs text-slate-500 dark:text-muted-foreground mt-0.5">{t("ct.hint")}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {COMP_KEYS.map((k) => {
+                  const label = t({ settle: "sesscomp.inputSettle", heavy: "sesscomp.inputHeavy", start: "sesscomp.inputStart", end: "sesscomp.inputEnd" }[k]);
+                  return (
+                    <div key={k} className="space-y-1">
+                      <Label className="text-xs text-slate-600 dark:text-muted-foreground">{label}</Label>
+                      <TimeField
+                        value={(compForm.race_times && compForm.race_times[k]) || ""}
+                        label={label}
+                        className="h-11 text-lg px-3 tabular-nums"
+                        onCommit={(v) => setCompForm((f) => ({ ...f, race_times: { ...(f.race_times || {}), [k]: v } }))}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
             <div className="space-y-1.5">

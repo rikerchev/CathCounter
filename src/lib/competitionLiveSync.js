@@ -1,7 +1,7 @@
 // v6.003 — writes the live catch of Competition mode to the registration it is linked to
 // (see src/lib/competitionLink.js). The logic is here with its dependencies handed in, so it can be tested;
 // hooks/useCompetitionLiveSync.js runs it.
-import { computeLiveCatch, liveSig, stringifyLive, needsSync, refreshLink } from "./competitionLink";
+import { computeLiveCatch, liveSig, stringifyLive, needsSync, refreshLink, parseRaceTimes } from "./competitionLink";
 
 // deps: { store: { getCompetition, patchCompetitionLink }, api: { update(id, data) }, now() }
 // Returns "none" (nothing to do), "ok", "offline", "invalid" (the registration is gone / not ours any more)
@@ -42,6 +42,17 @@ export async function refreshLinkOnce(deps) {
     const row = await api.get(link.regId);
     if (!row || row.id !== link.regId) return "none";
     store.patchCompetitionLink(refreshLink(store.getCompetition().link || link, row));
+    // v6.005 — the times of the organizer (they may have been set or changed after the angler linked)
+    if (api.getCompetition && store.applyLinkTimers) {
+      try {
+        const comp = await api.getCompetition(link.competitionId);
+        if (comp && comp.id === link.competitionId && store.getCompetition().link) {
+          store.applyLinkTimers(parseRaceTimes(comp.race_times), comp.date);
+        }
+      } catch {
+        // the times stay as they are
+      }
+    }
     return "ok";
   } catch (e) {
     if (e && (e.status === 404 || e.status === 403)) {

@@ -18,6 +18,7 @@ const deps = {
   api: {
     update: (id, data) => base44.entities.CompetitionRegistration.update(id, data),
     get: (id) => base44.entities.CompetitionRegistration.get(id),
+    getCompetition: (id) => base44.entities.Competition.get(id),
   },
 };
 

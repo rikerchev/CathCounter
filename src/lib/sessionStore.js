@@ -15,6 +15,7 @@ import {
   MAX_CASTS_KEPT,
   DEFAULT_PRESET_SEC,
 } from "@/lib/competition";
+import { dayOfCompetition } from "@/lib/competitionLink";
 import { defaultKeepnet, normalizeKeepnet, clampKeepnetKg, saveKeepnetPref, roundKg } from "@/lib/keepnet";
 
 const STORAGE_KEY = "catchcount_session";
@@ -1109,7 +1110,34 @@ export function setCompetitionEnabled(on) {
 // v6.003 — the competition of the angler (from the list of the announced ones) and his place in it.
 // link = null removes it. The live catch is written to the registration by hooks/useCompetitionLiveSync.
 export function setCompetitionLink(link) {
-  setComp({ ...getCompetition(), link: link || null });
+  const cur = getCompetition();
+  const next = { ...cur, link: link || null };
+  // v6.005 — the timers that came from the organizer of the previous competition go away with the link
+  if (cur.link && cur.link.timers) {
+    next.hm = { settle: "", heavy: "", start: "", end: "" };
+    next.baseDay = null;
+  }
+  setComp(next);
+}
+
+// v6.005 — the times set by the organizer become the timers of the competition mode (on the day of the
+// competition); nothing changes when the competition has no times (the angler types them himself)
+export function applyLinkTimers(times, dateIso) {
+  const cur = getCompetition();
+  if (!cur.link) return;
+  const any = times && Object.values(times).some(Boolean);
+  const hm = any ? { settle: "", heavy: "", start: "", end: "", ...times } : null;
+  if (!hm) {
+    if (cur.link.timers) {
+      setComp({ ...cur, hm: { settle: "", heavy: "", start: "", end: "" }, baseDay: null, link: { ...cur.link, timers: null } });
+    }
+    return;
+  }
+  const day = dayOfCompetition(dateIso);
+  const baseDay = day != null ? day : pickBaseDay(hm.settle || hm.heavy || hm.start || hm.end);
+  const same = cur.baseDay === baseDay && JSON.stringify(cur.hm) === JSON.stringify(hm) && JSON.stringify(cur.link.timers) === JSON.stringify(hm);
+  if (same) return;
+  setComp({ ...cur, hm, baseDay, link: { ...cur.link, timers: hm } });
 }
 
 // changes a few fields of the link (the sector / box refreshed from the server, what was synced)

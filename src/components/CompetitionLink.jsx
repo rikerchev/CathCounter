@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/i18n";
 import * as sessionStore from "@/lib/sessionStore";
-import { pickableCompetitions, matchRegistrations, makeLink, computeLiveCatch, liveSig } from "@/lib/competitionLink";
+import { pickableCompetitions, matchRegistrations, makeLink, computeLiveCatch, liveSig, parseRaceTimes } from "@/lib/competitionLink";
 import { pickDefault } from "@/lib/competitionLive";
 
 // v6.003 — Competition mode: the angler picks the announced competition he takes part in. The app looks for
@@ -113,6 +113,8 @@ function LinkDialog({ open, onOpenChange, link }) {
   const confirm = () => {
     if (!comp || !reg) return;
     sessionStore.setCompetitionLink(makeLink(comp, reg));
+    // v6.005 — the times the organizer set for the race become the timers (nothing to type)
+    sessionStore.applyLinkTimers(parseRaceTimes(comp.race_times), comp.date);
     onOpenChange(false);
   };
 
