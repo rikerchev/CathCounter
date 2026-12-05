@@ -337,6 +337,9 @@ export const ENTITIES: Record<string, EntityDef> = {
       // v6.020 — what the participant sends to the organizer: his messages and the "scale fish" alerts, and what the
       // organizer marked as done (JSON text, see src/lib/compInbox.js). Same `update` rule as live_catch.
       { name: "msg_out", type: "string", required: false },
+      // v6.028 — the biggest fish of the participant per round, weighed after the race (JSON array like catch_results,
+      // see src/lib/competitionFinal.js). The column is added on first use.
+      { name: "catch_big", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

@@ -9,6 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import BoxMapView from "@/components/BoxMapView";
 import CompetitionTimerCard from "@/components/CompetitionTimerCard";
 import CompetitionInboxCard, { pendingInbox } from "@/components/CompetitionInboxCard";
+import CompetitionFinalCard from "@/components/CompetitionFinalCard";
+import { competitionEnded } from "@/lib/competitionFinal";
 import { markOutDone, markOutSeen } from "@/lib/compInbox";
 import { scheduleBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
 import { hasAnyResult, combinedResults } from "@/lib/competitionResults";
@@ -236,6 +238,7 @@ export default function CompetitionLive() {
     [competitions, registrations, compId, user?.id],
   );
   const wb = comp ? waterBodies.find((w) => w.id === comp.water_body_id) : null;
+  const compRegs = useMemo(() => (comp ? registrations.filter((r) => r.competition_id === comp.id) : []), [comp, registrations]);
   const boxMap = useMemo(() => parseBoxMap(wb?.box_map), [wb?.box_map]);
   const canManage = !!comp && (isAdmin || (!!user?.id && (comp.created_by_id === user.id || wb?.created_by_id === user.id)));
   // v6.018 — the last message of the organizer (pause / resume / message / new times) and who has confirmed it
@@ -501,6 +504,11 @@ export default function CompetitionLive() {
             onChanged={() => load(true)}
           />
           </div>
+
+          {/* v6.028 — after the end of the race: the real weighing, the final ranking and its export */}
+          {competitionEnded(comp) && (
+            <CompetitionFinalCard key={comp.id} comp={comp} waterBody={wb} regs={compRegs} canManage={canManage} t={t} lang={lang} onSaved={() => load(true)} />
+          )}
 
           <div className="flex gap-2 max-w-xl">
             {modeBtn("sectors", LayoutGrid, t("cl.bySectors"))}
