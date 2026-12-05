@@ -136,13 +136,16 @@ export function refreshLink(link, reg) {
 // the catch of the race from the casts of the competition mode: only the fish after the start of the race
 // (when the times are set) and the casts made before its end
 export function computeLiveCatch(comp) {
-  const out = { keep: 0, scale: 0, total: 0, fish: 0, big: 0, last: null };
+  // outside = fish landed outside the hours of the race (before the start / after the end): they are not counted
+  const out = { keep: 0, scale: 0, total: 0, fish: 0, big: 0, last: null, outside: 0 };
   if (!comp || !Array.isArray(comp.casts)) return out;
   const times = resolveTimes(comp);
   for (const c of comp.casts) {
     if (c.r !== 1) continue;
-    if (times.start != null && c.t < times.start) continue;
-    if (times.end != null && c.t > times.end) continue;
+    if ((times.start != null && c.t < times.start) || (times.end != null && c.t > times.end)) {
+      out.outside += 1;
+      continue;
+    }
     const w = Number(c.w) || 0;
     out.fish += 1;
     if (c.sf) out.scale += w;

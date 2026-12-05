@@ -120,7 +120,7 @@ export default function CompetitionLive() {
     try {
       const [all, regs, wbs] = await Promise.all([
         base44.entities.Competition.list("-date", 100),
-        base44.entities.CompetitionRegistration.list(),
+        base44.entities.CompetitionRegistration.list("-created_at", 1000),
         base44.entities.WaterBody.list(),
       ]);
       setRegistrations(regs || []);

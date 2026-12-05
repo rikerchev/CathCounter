@@ -37,7 +37,7 @@ async function loadLinkData(user) {
   try {
     const [all, rs] = await Promise.all([
       base44.entities.Competition.list("-date", 100),
-      base44.entities.CompetitionRegistration.list(),
+      base44.entities.CompetitionRegistration.list("-created_at", 1000),
     ]);
     const mine = (rs || []).filter((r) => matchRegistrations([r], r.competition_id, user).length > 0);
     writeCache({ at: Date.now(), comps: all || [], regs: mine });
@@ -262,6 +262,17 @@ export default function CompetitionLink({ competition }) {
                 {" · "}
                 <span className={waiting ? "text-amber-600" : "text-emerald-600"}>{waiting ? t("cmpl.waiting") : t("cmpl.synced")}</span>
               </p>
+            )}
+            {/* v6.009 — why a fish is not in the live catch: it was landed outside the hours of the race */}
+            {!link.invalid && live.outside > 0 && (
+              <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5" data-testid="cmpl-outside">
+                {t("cmpl.outside")}: {live.outside} {t("cmpl.fish")}
+                {competition.hm && (competition.hm.start || competition.hm.end) ? ` (${competition.hm.start || "—"}–${competition.hm.end || "—"})` : ""}
+              </p>
+            )}
+            {/* v6.009 — a refused / failed write is shown, not hidden behind "waiting" */}
+            {!link.invalid && waiting && link.error && (
+              <p className="text-[11px] text-red-600 dark:text-red-400 mt-0.5" data-testid="cmpl-error">{t("cmpl.syncError")}: {link.error}</p>
             )}
           </div>
           <button type="button" onClick={() => setOpen(true)} aria-label={t("cmpl.change")} title={t("cmpl.change")} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-accent">

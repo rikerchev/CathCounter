@@ -195,7 +195,9 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
   });
 
   const compAllowed = isMenuItemAllowed("/competitions", allowedPaths, isAdmin);
-  const visibleCompItems = compNavItems.filter((item) => isMenuItemAllowed(item.to, allowedPaths, isAdmin));
+  // v6.009 — "Състезание в реално време" is in the menu of everybody: who may follow a competition is decided by the page
+  // itself (administrator, organizer, registered participants), not by the menu group an administrator gave the user
+  const visibleCompItems = compNavItems;
 
   const invItems = navItems.filter((item) => item.group === "inventory" && isMenuItemAllowed(item.to, allowedPaths, isAdmin));
   const mainItems = navItems.filter((item) => !item.group && !item.profileItem && item.to !== "/competitions" && isMenuItemAllowed(item.to, allowedPaths, isAdmin));
