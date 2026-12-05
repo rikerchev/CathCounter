@@ -55,10 +55,10 @@ function PauseNote({ row, t }) {
 
 function RowName({ row, t }) {
   return (
-    <span className="font-medium text-slate-800 dark:text-foreground break-words">
+    <span className="text-[13px] leading-tight font-medium text-slate-800 dark:text-foreground break-words">
       {row.name}
-      {row.mine && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400 align-middle">{t("cl.you")}</span>}
-      {row.reserve && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 dark:bg-accent dark:text-muted-foreground align-middle">{t("cl.reserve")}</span>}
+      {row.mine && <span className="ml-1 text-[9px] px-1 py-px rounded bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400 align-middle">{t("cl.you")}</span>}
+      {row.reserve && <span className="ml-1 text-[9px] px-1 py-px rounded bg-slate-100 text-slate-500 dark:bg-accent dark:text-muted-foreground align-middle">{t("cl.reserve")}</span>}
     </span>
   );
 }
@@ -66,8 +66,8 @@ function RowName({ row, t }) {
 function TotalCell({ row, t }) {
   return row.hasCatch ? (
     <span className="text-right whitespace-nowrap">
-      <span className="text-sm font-bold text-amber-700 dark:text-amber-400">{fmtKg(row.total)} {t("comp.kg")}</span>
-      {row.liveOnly && <span className="block text-[9px] leading-none font-medium uppercase tracking-wide text-rose-600 dark:text-rose-400" data-testid="live-badge">{t("cl.liveBadge")}</span>}
+      {row.liveOnly && <span className="mr-1 text-[8px] leading-none font-medium uppercase tracking-wide text-rose-600 dark:text-rose-400 align-middle" data-testid="live-badge">{t("cl.liveBadge")}</span>}
+      <span className="text-[13px] font-bold tabular-nums text-amber-700 dark:text-amber-400">{fmtKg(row.total)} {t("comp.kg")}</span>
     </span>
   ) : (
     <span className="text-xs text-slate-300 dark:text-muted-foreground whitespace-nowrap">—</span>
@@ -228,21 +228,21 @@ export default function CompetitionLive() {
       key={id}
       type="button"
       onClick={() => { setMode(id); setSelected(""); }}
-      className={`flex-1 min-h-[44px] px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
+      className={`flex-1 min-h-[36px] px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
         view === id
           ? "bg-cyan-600 text-white border-cyan-600"
           : "bg-white text-slate-600 border-slate-200 hover:border-cyan-300 dark:bg-card dark:text-foreground dark:border-border"
       }`}
     >
-      <Icon className="w-4 h-4 shrink-0" /> <span className="truncate">{label}</span>
+      <Icon className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{label}</span>
     </button>
   );
 
   return (
-    <div className="space-y-4 pb-6">
+    <div className="space-y-2.5 p-3 sm:p-4 pb-6 max-w-6xl mx-auto">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-bold text-slate-800 dark:text-foreground flex items-center gap-2">
-          <Radio className="w-5 h-5 text-red-500" /> {t("cl.title")}
+        <h1 className="text-lg font-bold text-slate-800 dark:text-foreground flex items-center gap-2">
+          <Radio className="w-4 h-4 text-red-500" /> {t("cl.title")}
         </h1>
         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-red-600 dark:text-red-400">
           <span className="relative flex h-2.5 w-2.5">
@@ -262,7 +262,7 @@ export default function CompetitionLive() {
         <>
           {competitions.length > 1 && (
             <Select value={comp.id} onValueChange={chooseComp}>
-              <SelectTrigger className="min-h-[44px]" aria-label={t("cl.pick")}>
+              <SelectTrigger className="min-h-[38px] h-9 text-sm" aria-label={t("cl.pick")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -273,16 +273,17 @@ export default function CompetitionLive() {
             </Select>
           )}
 
-          <div className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-4 shadow-sm space-y-2">
-            <h2 className="font-bold text-slate-800 dark:text-foreground">{comp.title}</h2>
-            <p className="text-xs text-slate-400">{comp.water_body_name || wb?.name || ""}</p>
+          <div className="grid gap-2.5 lg:grid-cols-2 items-start">
+          <div className="rounded-xl bg-white border border-slate-100 dark:bg-card dark:border-border p-3 shadow-sm space-y-1">
+            <h2 className="font-bold text-sm text-slate-800 dark:text-foreground">{comp.title}</h2>
+            <p className="text-[11px] text-slate-400">{comp.water_body_name || wb?.name || ""}</p>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-muted-foreground">
               <span className="inline-flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {formatDate(comp.date, lang)}</span>
               <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {t("cl.participants")}: {rows.length}</span>
               <span className="inline-flex items-center gap-1"><Scale className="w-3.5 h-3.5" /> {weighed} · {fmtKg(totalKg)} {t("comp.kg")}</span>
             </div>
             {rows.some((r) => r.liveOnly) && <p className="text-[10px] leading-snug text-rose-600 dark:text-rose-400" data-testid="live-legend">{t("cl.liveLegend")}</p>}
-            <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="flex items-center justify-between gap-2">
               <span className={`text-[11px] px-2 py-0.5 rounded-full ${drawn ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" : "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"}`}>
                 {drawn ? t("cl.drawn") : t("cl.notDrawn")}
               </span>
@@ -304,8 +305,9 @@ export default function CompetitionLive() {
             canManage={isAdmin || (!!user?.id && (comp.created_by_id === user.id || wb?.created_by_id === user.id))}
             onChanged={() => load(true)}
           />
+          </div>
 
-          <div className="flex gap-2">
+          <div className="flex gap-2 max-w-xl">
             {modeBtn("sectors", LayoutGrid, t("cl.bySectors"))}
             {modeBtn("catch", Scale, t("cl.byCatch"))}
             {modeBtn("map", MapIcon, t("cl.map"))}
@@ -315,19 +317,19 @@ export default function CompetitionLive() {
 
           {/* ---- sectors and boxes */}
           {rows.length > 0 && view === "sectors" && (
-            <div className="space-y-3">
+            <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3 items-start">
               {groups.map((g) => {
                 const filled = g.boxes.filter((b) => b.row).length;
                 return (
-                  <div key={g.name} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border shadow-sm overflow-hidden">
-                    <div className="flex items-center justify-between px-4 py-2 bg-slate-50 dark:bg-accent">
-                      <h3 className="text-sm font-semibold text-slate-700 dark:text-foreground">{t("cl.sector")} {g.name}</h3>
+                  <div key={g.name} className="rounded-xl bg-white border border-slate-100 dark:bg-card dark:border-border shadow-sm overflow-hidden">
+                    <div className="flex items-center justify-between px-3 py-1 bg-slate-50 dark:bg-accent">
+                      <h3 className="text-xs font-semibold text-slate-700 dark:text-foreground">{t("cl.sector")} {g.name}</h3>
                       <span className="text-[11px] text-slate-400">{filled}/{g.boxes.length}</span>
                     </div>
                     <div className="divide-y divide-slate-100 dark:divide-border">
                       {g.boxes.map(({ box, row }) => (
-                        <div key={box} className={`flex items-center gap-3 px-4 py-2 ${row?.mine ? "bg-cyan-50/70 dark:bg-cyan-900/10" : ""}`}>
-                          <span className={`w-9 h-9 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${tileTone(row)}`}>{box}</span>
+                        <div key={box} className={`flex items-center gap-2 px-3 py-1 ${row?.mine ? "bg-cyan-50/70 dark:bg-cyan-900/10" : ""}`}>
+                          <span className={`w-6 h-6 rounded-md flex items-center justify-center text-[11px] font-bold shrink-0 ${tileTone(row)}`}>{box}</span>
                           <div className="min-w-0 flex-1">
                             {row ? (
                               <>
@@ -347,14 +349,14 @@ export default function CompetitionLive() {
                 );
               })}
               {unassigned.length > 0 && (
-                <div className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border shadow-sm overflow-hidden">
-                  <div className="px-4 py-2 bg-slate-50 dark:bg-accent">
-                    <h3 className="text-sm font-semibold text-slate-700 dark:text-foreground">{drawn ? t("cl.unassigned") : t("cl.participants")}</h3>
+                <div className="rounded-xl bg-white border border-slate-100 dark:bg-card dark:border-border shadow-sm overflow-hidden">
+                  <div className="px-3 py-1 bg-slate-50 dark:bg-accent">
+                    <h3 className="text-xs font-semibold text-slate-700 dark:text-foreground">{drawn ? t("cl.unassigned") : t("cl.participants")}</h3>
                     {!drawn && <p className="text-[11px] text-slate-400">{t("cl.notDrawnHint")}</p>}
                   </div>
                   <div className="divide-y divide-slate-100 dark:divide-border">
                     {unassigned.map((r) => (
-                      <div key={r.id} className="flex items-center justify-between gap-2 px-4 py-2">
+                      <div key={r.id} className="flex items-center justify-between gap-2 px-3 py-1">
                         <RowName row={r} t={t} />
                         <TotalCell row={r} t={t} />
                       </div>
@@ -367,12 +369,12 @@ export default function CompetitionLive() {
 
           {/* ---- by catch */}
           {rows.length > 0 && view === "catch" && (
-            <div className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border shadow-sm overflow-hidden">
+            <div className="rounded-xl bg-white border border-slate-100 dark:bg-card dark:border-border shadow-sm overflow-hidden">
               {catchView.ranked.length === 0 && <p className="text-sm text-slate-400 text-center py-6">{t("cl.noCatchYet")}</p>}
-              <div className="divide-y divide-slate-100 dark:divide-border">
+              <div className="lg:columns-2 xl:columns-3 lg:gap-0">
                 {catchView.ranked.map((r) => (
-                  <div key={r.id} className={`flex items-center gap-3 px-4 py-2.5 ${r.mine ? "bg-cyan-50/70 dark:bg-cyan-900/10" : ""}`}>
-                    <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${r.rank === 1 ? "bg-amber-400 text-white" : r.rank === 2 ? "bg-slate-300 text-slate-700" : r.rank === 3 ? "bg-orange-300 text-orange-900" : "bg-slate-100 text-slate-500 dark:bg-accent dark:text-muted-foreground"}`}>
+                  <div key={r.id} className={`flex items-center gap-2 px-3 py-1 border-b border-slate-100 dark:border-border break-inside-avoid ${r.mine ? "bg-cyan-50/70 dark:bg-cyan-900/10" : ""}`}>
+                    <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${r.rank === 1 ? "bg-amber-400 text-white" : r.rank === 2 ? "bg-slate-300 text-slate-700" : r.rank === 3 ? "bg-orange-300 text-orange-900" : "bg-slate-100 text-slate-500 dark:bg-accent dark:text-muted-foreground"}`}>
                       {r.rank}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -389,7 +391,7 @@ export default function CompetitionLive() {
                 ))}
               </div>
               {catchView.without.length > 0 && (
-                <div className="px-4 py-2 bg-slate-50 dark:bg-accent">
+                <div className="px-3 py-1.5 bg-slate-50 dark:bg-accent">
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-muted-foreground mb-1">{t("cl.noCatchYet")} ({catchView.without.length})</p>
                   <p className="text-xs text-slate-500 dark:text-muted-foreground break-words">
                     {catchView.without.map((r) => `${r.name}${isAssigned(r) ? ` (${r.box})` : ""}`).join(", ")}

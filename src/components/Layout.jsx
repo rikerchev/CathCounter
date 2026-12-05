@@ -220,7 +220,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
         end={end}
         onClick={onNavigate}
         className={({ isActive }) =>
-          `flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors min-h-[48px] ${
+          `flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors min-h-[38px] ${
             isActive
               ? "bg-cyan-50 text-cyan-700 dark:bg-accent dark:text-cyan-400"
               : "text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-muted-foreground dark:hover:bg-accent dark:hover:text-foreground"
@@ -241,7 +241,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
       to={to}
       onClick={onNavigate}
       className={({ isActive }) =>
-        `flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm transition-colors min-h-[44px] ${
+        `flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-[13px] transition-colors min-h-[36px] ${
           isActive
             ? "bg-cyan-50 text-cyan-700 dark:bg-accent dark:text-cyan-400"
             : "text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-muted-foreground dark:hover:bg-accent dark:hover:text-foreground"
@@ -254,7 +254,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
   );
 
   const groupHeaderClass =
-    "flex items-center gap-3 px-4 py-3 w-full rounded-xl text-sm font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-muted-foreground dark:hover:bg-accent dark:hover:text-foreground transition-colors min-h-[48px]";
+    "flex items-center gap-2.5 px-3 py-2 w-full rounded-lg text-[13px] font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-muted-foreground dark:hover:bg-accent dark:hover:text-foreground transition-colors min-h-[38px]";
   const renderGroupBlock = (key, group) => (
     <div className="mt-1" key={key}>
       {group.to ? (
@@ -266,7 +266,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
             to={group.to}
             onClick={() => { group.setOpen(true); if (onNavigate) onNavigate(); }}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-4 py-3 flex-1 min-w-0 rounded-xl text-sm font-medium transition-colors min-h-[48px] ${
+              `flex items-center gap-2.5 px-3 py-2 flex-1 min-w-0 rounded-lg text-[13px] font-medium transition-colors min-h-[38px] ${
                 isActive
                   ? "bg-cyan-50 text-cyan-700 dark:bg-accent dark:text-cyan-400"
                   : "text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-muted-foreground dark:hover:bg-accent dark:hover:text-foreground"
@@ -280,7 +280,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
             type="button"
             onClick={() => group.setOpen(!group.open)}
             aria-label={group.label}
-            className="p-3 rounded-xl text-slate-500 hover:bg-slate-50 dark:text-muted-foreground dark:hover:bg-accent min-h-[48px]"
+            className="p-2.5 rounded-lg text-slate-500 hover:bg-slate-50 dark:text-muted-foreground dark:hover:bg-accent min-h-[38px]"
           >
             <ChevronDown className={`w-4 h-4 transition-transform ${group.open ? "rotate-180" : ""}`} />
           </button>
@@ -293,7 +293,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
         </button>
       )}
       {group.open && group.items.length > 0 && (
-        <div className="ml-4 mt-1 border-l border-slate-100 dark:border-border pl-3 space-y-1">
+        <div className="ml-4 mt-0.5 border-l border-slate-100 dark:border-border pl-2 space-y-0.5">
           {group.items.map((item) => group.itemRenderer(item))}
         </div>
       )}
@@ -349,7 +349,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
   const extraMainItems = mainItems.filter((item) => !orderedTopKeys.has(item.to));
 
   return (
-    <nav className="flex flex-col gap-1 px-3 py-4">
+    <nav className="flex flex-col gap-0.5 px-2.5 py-2">
       {order.top.map((key) => renderSlot(key))}
       {extraMainItems.map((item) => renderNavLink(item))}
 
@@ -365,7 +365,7 @@ function NavContent({ onNavigate, menuOrder, openGroup }) {
         target="_blank"
         rel="noopener"
         onClick={onNavigate}
-        className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors min-h-[48px] text-cyan-700 hover:bg-cyan-50 dark:text-cyan-400 dark:hover:bg-accent"
+        className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors min-h-[38px] text-cyan-700 hover:bg-cyan-50 dark:text-cyan-400 dark:hover:bg-accent"
       >
         <Globe className="w-4 h-4" />
         {t("nav.publicSite")}
@@ -454,13 +454,15 @@ export default function Layout() {
         <div className="flex-1 overflow-y-auto">
           <NavContent menuOrder={menuOrder} openGroup={openGroup} />
         </div>
-        <div className="px-3 py-3 border-t border-slate-100 dark:border-border flex items-center justify-between gap-2">
-           <div className="flex items-center gap-2">
+        {/* v6.015 — two rows: the icons and the language on top, the terms and the version below (in one row they were
+            wider than the 240 px sidebar and the terms link ran over the page) */}
+        <div className="px-3 py-2 border-t border-slate-100 dark:border-border flex flex-col gap-1">
+           <div className="flex items-center gap-2 min-w-0">
               <NotificationsBell />
               <ThemeToggle />
-              <LanguageSelector />
+              <LanguageSelector className="min-w-0 flex-1 !min-h-[36px] !py-1.5 !px-2 text-xs" />
             </div>
-            <div className="flex flex-col items-end gap-0.5">
+            <div className="flex items-center justify-between gap-2">
               {/* v2.98 — always-reachable link to the Общи условия, next to
                   the app version, on both the desktop sidebar and the mobile
                   menu footer below. See src/pages/Terms.jsx. */}

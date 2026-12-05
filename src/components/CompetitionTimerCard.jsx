@@ -158,10 +158,10 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged }) {
   };
 
   return (
-    <div className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-4 shadow-sm space-y-3" data-testid="timer-card">
+    <div className="rounded-xl bg-white border border-slate-100 dark:bg-card dark:border-border p-3 shadow-sm space-y-2" data-testid="timer-card">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-bold text-slate-800 dark:text-foreground flex items-center gap-2 text-sm">
-          <Timer className="w-4 h-4 text-cyan-600" /> {t("tm.title")}
+        <h2 className="font-bold text-slate-800 dark:text-foreground flex items-center gap-1.5 text-[13px]">
+          <Timer className="w-3.5 h-3.5 text-cyan-600" /> {t("tm.title")}
         </h2>
         {paused && (
           <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-600 text-white" data-testid="timer-paused-tag">{t("tm.phase.paused")}</span>
@@ -171,34 +171,34 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged }) {
       {st.phase === "none" ? (
         <p className="text-sm text-slate-400" data-testid="timer-none">{t("tm.noTimes")}</p>
       ) : (
-        <div className="text-center space-y-0.5">
-          <p className="text-xs font-semibold text-slate-500 dark:text-muted-foreground" data-testid="timer-phase">{t(PHASE_LABEL[st.phase])}</p>
+        <div className="text-center">
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-muted-foreground" data-testid="timer-phase">{t(PHASE_LABEL[st.phase])}</p>
           {st.ms != null && (
             <>
-              <p className={`text-3xl font-bold tabular-nums ${paused ? "text-slate-300 dark:text-muted-foreground" : "text-slate-800 dark:text-foreground"}`} data-testid="timer-clock">{fmtClock(st.ms)}</p>
-              <p className="text-[11px] text-slate-400">{t(UNTIL_LABEL[st.nextKey])} · {hm(st.nextTs)}</p>
+              <p className={`text-xl leading-tight font-bold tabular-nums ${paused ? "text-slate-300 dark:text-muted-foreground" : "text-slate-800 dark:text-foreground"}`} data-testid="timer-clock">{fmtClock(st.ms)}</p>
+              <p className="text-[10px] text-slate-400">{t(UNTIL_LABEL[st.nextKey])} · {hm(st.nextTs)}</p>
             </>
           )}
         </div>
       )}
 
       {paused && (
-        <div className="rounded-xl bg-red-50 border border-red-200 dark:bg-red-900/10 dark:border-red-900/40 p-3 text-center space-y-0.5" data-testid="timer-pause-box">
-          <p className="text-sm font-bold text-red-700 dark:text-red-400">{t("tm.paused")}</p>
-          <p className="text-2xl font-bold tabular-nums text-red-700 dark:text-red-400" data-testid="timer-pause-clock">{fmtClock(now - pause.since)}</p>
+        <div className="rounded-lg bg-red-50 border border-red-200 dark:bg-red-900/10 dark:border-red-900/40 p-2 text-center" data-testid="timer-pause-box">
+          <p className="text-xs font-bold text-red-700 dark:text-red-400">{t("tm.paused")}</p>
+          <p className="text-lg leading-tight font-bold tabular-nums text-red-700 dark:text-red-400" data-testid="timer-pause-clock">{fmtClock(now - pause.since)}</p>
           <p className="text-[11px] text-red-600 dark:text-red-400">{t("tm.pausedSince")} {hm(pause.since)}{pause.reason ? ` · ${pause.reason}` : ""}</p>
           {st.times.end != null && st.phase !== "ended" && <p className="text-[11px] text-red-600 dark:text-red-400">{t("tm.endStays")} {hm(st.times.end)}</p>}
         </div>
       )}
 
       {st.phase !== "none" && (
-        <div className="grid grid-cols-4 gap-1.5" data-testid="timer-times">
+        <div className="grid grid-cols-4 gap-1" data-testid="timer-times">
           {COMP_KEYS.map((k) => {
             const done = st.times[k] != null && st.times[k] <= now;
             return (
-              <div key={k} className={`rounded-lg px-1 py-1.5 text-center ${st.times[k] == null ? "bg-slate-50 text-slate-300 dark:bg-accent" : done ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400" : "bg-slate-50 text-slate-700 dark:bg-accent dark:text-foreground"}`}>
-                <p className="text-[9px] leading-tight text-slate-500 dark:text-muted-foreground break-words min-h-[22px]">{t(KEY_LABEL[k])}</p>
-                <p className="text-sm font-bold tabular-nums">{hm(st.times[k])}</p>
+              <div key={k} className={`rounded-md px-1 py-1 text-center ${st.times[k] == null ? "bg-slate-50 text-slate-300 dark:bg-accent" : done ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400" : "bg-slate-50 text-slate-700 dark:bg-accent dark:text-foreground"}`}>
+                <p className="text-[8px] leading-tight text-slate-500 dark:text-muted-foreground break-words min-h-[20px]">{t(KEY_LABEL[k])}</p>
+                <p className="text-xs font-bold tabular-nums">{hm(st.times[k])}</p>
               </div>
             );
           })}
@@ -212,32 +212,30 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged }) {
       )}
 
       {canManage && (
-        <div className="flex flex-wrap gap-2 pt-1" data-testid="timer-manage">
-          <Button type="button" variant="outline" className="min-h-[44px] flex-1" onClick={openEdit} data-testid="timer-edit">
-            <Pencil className="w-4 h-4 mr-1.5" /> {t("tm.edit")}
+        <div className="flex flex-wrap gap-1.5" data-testid="timer-manage">
+          <Button type="button" variant="outline" className="min-h-[34px] h-auto py-1 px-2 text-xs leading-tight whitespace-normal flex-1 min-w-[120px]" onClick={openEdit} data-testid="timer-edit">
+            <Pencil className="w-3.5 h-3.5 mr-1" /> {t("tm.edit")}
           </Button>
           {paused ? (
-            <Button type="button" className="min-h-[44px] flex-1 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => setPauseOpen(true)} data-testid="timer-resume">
-              <PlayCircle className="w-4 h-4 mr-1.5" /> {t("tm.resume")}
+            <Button type="button" className="min-h-[34px] h-auto py-1 px-2 text-xs leading-tight whitespace-normal flex-1 min-w-[120px] bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => setPauseOpen(true)} data-testid="timer-resume">
+              <PlayCircle className="w-3.5 h-3.5 mr-1" /> {t("tm.resume")}
             </Button>
           ) : (
-            <Button type="button" className="min-h-[44px] flex-1 bg-red-600 hover:bg-red-700 text-white" onClick={() => setPauseOpen(true)} disabled={st.phase === "ended"} data-testid="timer-pause">
-              <PauseCircle className="w-4 h-4 mr-1.5" /> {t("tm.pause")}
+            <Button type="button" className="min-h-[34px] h-auto py-1 px-2 text-xs leading-tight whitespace-normal flex-1 min-w-[120px] bg-red-600 hover:bg-red-700 text-white" onClick={() => setPauseOpen(true)} disabled={st.phase === "ended"} data-testid="timer-pause">
+              <PauseCircle className="w-3.5 h-3.5 mr-1" /> {t("tm.pause")}
             </Button>
           )}
+          <Button type="button" variant="outline" className="min-h-[34px] h-auto py-1 px-2 text-xs leading-tight whitespace-normal flex-1 min-w-[120px]" onClick={() => setMsgOpen(true)} data-testid="timer-notice">
+            <Megaphone className="w-3.5 h-3.5 mr-1" /> {t("nt.send")}
+          </Button>
         </div>
       )}
-      {canManage && (
-        <Button type="button" variant="outline" className="min-h-[44px] w-full" onClick={() => setMsgOpen(true)} data-testid="timer-notice">
-          <Megaphone className="w-4 h-4 mr-1.5" /> {t("nt.send")}
-        </Button>
-      )}
       {canManage && lastNotice && (
-        <p className="text-[11px] text-slate-500 dark:text-muted-foreground break-words" data-testid="timer-notice-last">
+        <p className="text-[10px] text-slate-500 dark:text-muted-foreground break-words" data-testid="timer-notice-last">
           {t("nt.last")}: {lastNotice.text}{lastNotice.at ? ` · ${hm(lastNotice.at)}` : ""}
         </p>
       )}
-      {canManage && <p className="text-[10px] leading-snug text-slate-400">{t("tm.endHint")}</p>}
+      {canManage && <p className="text-[9px] leading-snug text-slate-400">{t("tm.endHint")}</p>}
 
       {/* edit the times — the draw is not touched */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
