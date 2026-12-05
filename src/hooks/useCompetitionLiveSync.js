@@ -55,6 +55,10 @@ export function useCompetitionLiveSync() {
       if (hasPending(deps)) schedule(300);
       refreshLinkOnce(deps);
     };
+    // v6.012 — the service worker got a push message (the organizer paused / resumed the race): look at once
+    const onSwMessage = (e) => { if (e.data && e.data.type === "cc-comp-push") refreshLinkOnce(deps); };
+    const sw = typeof navigator !== "undefined" ? navigator.serviceWorker : null;
+    if (sw) sw.addEventListener("message", onSwMessage);
     window.addEventListener("online", onBack);
     document.addEventListener("visibilitychange", onBack);
     const refreshId = setInterval(() => {
@@ -69,6 +73,7 @@ export function useCompetitionLiveSync() {
       clearTimeout(timer);
       clearInterval(refreshId);
       unsub();
+      if (sw) sw.removeEventListener("message", onSwMessage);
       window.removeEventListener("online", onBack);
       document.removeEventListener("visibilitychange", onBack);
     };

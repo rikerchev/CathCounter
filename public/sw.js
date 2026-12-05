@@ -170,3 +170,53 @@ self.addEventListener("fetch", (event) => {
     }),
   );
 });
+
+// v6.012 — push messages (server/lib/webPush.ts): "the race is paused by the organizer" must reach a phone whose
+// screen is locked. The page cannot listen then; the push service wakes this worker, which shows the notification
+// with a long vibration (10 x 1.2 s) - the sound of the notification is the one of the phone. When the app is
+// open (also in the background) the page is told as well, and it plays its own 10 beeps (src/lib/beep.js).
+const PAUSE_VIBRATE = [];
+for (let i = 0; i < 10; i++) PAUSE_VIBRATE.push(1200, 300);
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+  const pause = data.kind !== "resume";
+  const title = data.title || "CatchCount";
+  const options = {
+    body: data.body || "",
+    tag: data.tag || "catchcount-comp-pause",
+    renotify: true,
+    requireInteraction: pause,
+    silent: false,
+    vibrate: pause ? PAUSE_VIBRATE : [400, 200, 400],
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    data: { url: data.url || "/" },
+  };
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(title, options),
+      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+        for (const client of list) client.postMessage({ type: "cc-comp-push", kind: pause ? "pause" : "resume" });
+      }),
+    ]),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if ("focus" in client) return client.focus();
+      }
+      return self.clients.openWindow ? self.clients.openWindow(url) : undefined;
+    }),
+  );
+});

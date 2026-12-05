@@ -280,6 +280,14 @@ export const base44 = {
     summary: (days) => apiFetch(`/api/analytics/summary?days=${days}`),
   },
 
+  // v6.012 — push notifications (the pause of a race reaches a locked phone), see server/routes/push.ts
+  push: {
+    key: () => apiFetch("/api/push/key"),
+    subscribe: (subscription) => apiFetch("/api/push/subscribe", { method: "POST", body: subscription }),
+    unsubscribe: (endpoint) => apiFetch("/api/push/unsubscribe", { method: "POST", body: { endpoint } }),
+    competitionPause: (competitionId) => apiFetch("/api/push/competition-pause", { method: "POST", body: { competition_id: competitionId } }),
+  },
+
   functions: {
     invoke: (name, payload) => apiFetch(`/api/functions/${name}`, { method: "POST", body: payload }),
   },

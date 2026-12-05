@@ -99,3 +99,23 @@ export function cancelScheduledBeeps(oscillators) {
     try { osc.stop(); } catch { /* already stopped */ }
   }
 }
+
+// v6.012 - the audio context of a phone can only be started by a touch. It is started at the FIRST touch anywhere in
+// the app, so that signals which come later (a pause of the race) can sound with no touch at all - also with the
+// screen locked (the audio clock is not stopped when the page is hidden, see scheduleBeeps).
+let unlockBound = false;
+export function unlockAudioOnFirstTouch() {
+  if (unlockBound || typeof document === "undefined") return;
+  unlockBound = true;
+  const unlock = () => {
+    try {
+      getAudioContext();
+    } catch {
+      // not supported
+    }
+    document.removeEventListener("pointerdown", unlock, true);
+    document.removeEventListener("keydown", unlock, true);
+  };
+  document.addEventListener("pointerdown", unlock, true);
+  document.addEventListener("keydown", unlock, true);
+}

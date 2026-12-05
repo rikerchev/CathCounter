@@ -10,6 +10,7 @@ import * as sessionStore from "@/lib/sessionStore";
 import { pickableCompetitions, matchRegistrations, makeLink, computeLiveCatch, liveSig, parseRaceTimes, autoCandidates } from "@/lib/competitionLink";
 import { useToast } from "@/components/ui/use-toast";
 import { pickDefault } from "@/lib/competitionLive";
+import PausePushRow from "@/components/PausePushRow";
 
 // v6.003 — Competition mode: the angler picks the announced competition he takes part in. The app looks for
 // him in the list of the participants (his registration - his own or one he made for somebody else) and links
@@ -290,6 +291,8 @@ export default function CompetitionLink({ competition }) {
           </button>
         </div>
       )}
+      {/* v6.012 — the notification of a pause, also with a locked screen */}
+      {link && !link.invalid && <PausePushRow />}
       <LinkDialog open={open} onOpenChange={setOpen} link={link} />
     </div>
   );

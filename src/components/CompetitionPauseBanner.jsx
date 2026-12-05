@@ -3,11 +3,15 @@ import { PauseCircle, PlayCircle, X } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import * as sessionStore from "@/lib/sessionStore";
 import { fireAlert } from "@/lib/compAlert";
+import { scheduleBeeps, cancelScheduledBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
+import { PAUSE_BEEPS, PAUSE_BEEP_SEC, PAUSE_VIBRATE } from "@/lib/competitionLink";
 
 // v6.011 — the organizer (or the administrator) paused the race (an incident, bad weather): the message is shown
 // at the top of EVERY page of every participant whose session is linked to the competition, with a vibration and a
 // notification, until the organizer resumes it. The pause comes with the link (competition.link.pause, read again
-// every 20 s by hooks/useCompetitionLiveSync). When it ends, a green message tells that the fishing may go on.
+// every 20 s by hooks/useCompetitionLiveSync, at once when the push notification arrives). The signal: 10 beeps of
+// 1.2 s and 10 vibrations of 1.2 s - the beeps are put on the audio clock, which keeps running with the screen locked.
+// When it ends, a green message tells that the fishing may go on.
 const hm = (ts) => new Date(ts).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" });
 const SEEN_KEY = "cc_pause_seen_v1";
 
@@ -32,6 +36,10 @@ export default function CompetitionPauseBanner() {
   const [resumedAt, setResumedAt] = useState(0);
   const [hidden, setHidden] = useState("");
   const prevPaused = useRef(null);
+  const beepsRef = useRef(null);
+
+  // the audio of the phone is started by the first touch in the app, so the beeps can sound later with no touch
+  useEffect(() => { unlockAudioOnFirstTouch(); }, []);
 
   useEffect(() => sessionStore.subscribe(() => force((n) => n + 1)), []);
 
@@ -51,11 +59,15 @@ export default function CompetitionPauseBanner() {
     if (paused) {
       if (seen.paused !== since) {
         writeSeen({ ...seen, paused: since });
-        fireAlert({ title: t("tm.banner.title"), body: pause.reason ? `${pause.reason} — ${t("tm.banner.body")}` : t("tm.banner.body"), tag: "catchcount-comp-pause" });
+        cancelScheduledBeeps(beepsRef.current);
+        beepsRef.current = scheduleBeeps(Date.now(), PAUSE_BEEPS, PAUSE_BEEP_SEC);
+        fireAlert({ title: t("tm.banner.title"), body: pause.reason ? `${pause.reason} — ${t("tm.banner.body")}` : t("tm.banner.body"), tag: "catchcount-comp-pause", vibrate: PAUSE_VIBRATE });
       }
       setResumedAt(0);
     } else if (prevPaused.current === true) {
       // from "paused" to "resumed" while this screen was open
+      cancelScheduledBeeps(beepsRef.current);
+      beepsRef.current = null;
       setResumedAt(Date.now());
       fireAlert({ title: t("tm.banner.resumedTitle"), body: t("tm.banner.resumed"), tag: "catchcount-comp-pause" });
     }

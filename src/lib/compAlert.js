@@ -39,9 +39,10 @@ async function showNotification(title, options) {
   }
 }
 
-export function fireAlert({ title, body, tag }) {
+export function fireAlert({ title, body, tag, vibrate }) {
+  const pattern = vibrate || VIBRATE;
   try {
-    if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(VIBRATE);
+    if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(pattern);
   } catch {
     // vibration needs a user gesture on some browsers
   }
@@ -50,7 +51,7 @@ export function fireAlert({ title, body, tag }) {
     tag,
     renotify: true,
     requireInteraction: true,
-    vibrate: VIBRATE,
+    vibrate: pattern,
     icon: "/icon-192.png",
     badge: "/icon-192.png",
   });

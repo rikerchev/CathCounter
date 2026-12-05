@@ -52,6 +52,18 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged }) {
     setEditOpen(true);
   };
 
+  // v6.012 — after the pause / resume is saved the server sends the notification to the phones of the participants
+  // (it reads the state from the database); a failure here never undoes the pause
+  const notifyPhones = async () => {
+    try {
+      const r = await base44.push.competitionPause(comp.id);
+      if (r && r.devices > 0) toast({ title: `${t("tm.push.sent")}: ${r.sent}/${r.devices}` });
+      if (r && r.devices > 0 && r.sent === 0) toast({ title: t("tm.push.fail"), variant: "destructive" });
+    } catch {
+      toast({ title: t("tm.push.fail"), variant: "destructive" });
+    }
+  };
+
   const fail = (err) => toast({ title: t("wb.errorSaving"), description: (err && err.message) || "", variant: "destructive" });
 
   const saveTimes = async (e) => {
@@ -85,6 +97,7 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged }) {
       setPauseOpen(false);
       setReason("");
       if (onChanged) await onChanged();
+      await notifyPhones();
     } catch (err) {
       fail(err);
     } finally {
@@ -106,6 +119,7 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged }) {
       toast({ title: t("tm.resumedToast") });
       setPauseOpen(false);
       if (onChanged) await onChanged();
+      await notifyPhones();
     } catch (err) {
       fail(err);
     } finally {

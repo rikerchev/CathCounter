@@ -79,6 +79,12 @@ export function stringifyPause(p) {
   return JSON.stringify({ paused: !!p.paused, since: p.paused ? p.since : null, reason: p.reason || "", segments: (p.segments || []).slice(-20), upd: p.upd || Date.now() });
 }
 
+// the signal of a pause: 10 beeps of 1.2 s (src/lib/beep.js scheduleBeeps) and the same 10 x 1.2 s of vibration
+// (the service worker, public/sw.js, uses the same pattern for the push notification)
+export const PAUSE_BEEPS = 10;
+export const PAUSE_BEEP_SEC = 1.2;
+export const PAUSE_VIBRATE = Array.from({ length: PAUSE_BEEPS }, () => [1200, 300]).flat();
+
 // the pause started now (a second press does not move the start)
 export function startPause(prev, reason, now = Date.now()) {
   const cur = parsePause(prev);
