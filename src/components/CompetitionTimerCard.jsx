@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Timer, Pencil, PauseCircle, PlayCircle, Loader2, Megaphone } from "lucide-react";
+import { Timer, Pencil, PauseCircle, PlayCircle, Loader2, Megaphone, CheckCheck } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -28,7 +28,7 @@ export function fmtClock(ms) {
 }
 const hm = (ts) => (ts == null ? "—" : new Date(ts).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" }));
 
-export default function CompetitionTimerCard({ comp, canManage, onChanged }) {
+export default function CompetitionTimerCard({ comp, canManage, onChanged, ackSummary = null }) {
   const { t } = useLanguage();
   const { toast } = useToast();
   const [now, setNow] = useState(Date.now());
@@ -96,14 +96,30 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged }) {
 
   const fail = (err) => toast({ title: t("wb.errorSaving"), description: (err && err.message) || "", variant: "destructive" });
 
+  // v6.018 — a change of the times is told to every participant by itself (a message with its own id, which each of
+  // them confirms with "Разбрах"): the new times are saved together with the message, then the phones are told
   const saveTimes = async (e) => {
     e.preventDefault();
     setBusy(true);
     try {
-      await base44.entities.Competition.update(comp.id, { race_times: stringifyRaceTimes(form) });
+      const next = stringifyRaceTimes(form);
+      const changed = next !== stringifyRaceTimes(parseRaceTimes(comp.race_times));
+      const parsed = parseRaceTimes(next);
+      const lines = parsed ? COMP_KEYS.filter((k) => parsed[k]).map((k) => `${t(KEY_LABEL[k])} ${parsed[k]}`).join(", ") : "";
+      const notice = changed && parsed ? makeNotice(`${t("nt.timesBody")} ${lines}`, Date.now(), { kind: "times", times: parsed }) : null;
+      await base44.entities.Competition.update(comp.id, notice ? { race_times: next, race_notice: stringifyNotice(notice) } : { race_times: next });
       toast({ title: t("ct.saved") });
       setEditOpen(false);
       if (onChanged) await onChanged();
+      if (notice) {
+        try {
+          const r = await base44.push.competitionMessage(comp.id);
+          if (r && r.devices > 0) toast({ title: `${t("tm.push.sent")}: ${r.sent}/${r.devices}` });
+        } catch {
+          // the message is in the competition anyway: the phones with the app open get it in 20 s
+          toast({ title: t("tm.push.fail"), variant: "destructive" });
+        }
+      }
     } catch (err) {
       fail(err);
     } finally {
@@ -234,6 +250,22 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged }) {
         <p className="text-[10px] text-slate-500 dark:text-muted-foreground break-words" data-testid="timer-notice-last">
           {t("nt.last")}: {lastNotice.text}{lastNotice.at ? ` · ${hm(lastNotice.at)}` : ""}
         </p>
+      )}
+      {canManage && ackSummary && (
+        <details className="rounded-lg bg-slate-50 dark:bg-accent px-2 py-1.5" data-testid="ack-summary">
+          <summary className="text-[11px] font-semibold text-slate-700 dark:text-foreground cursor-pointer select-none flex items-center gap-1">
+            <CheckCheck className={`w-3.5 h-3.5 shrink-0 ${ackSummary.missing.length === 0 ? "text-emerald-600" : "text-amber-500"}`} />
+            <span className="min-w-0 break-words">{t("nt.ack.summary")} „{t(`nt.ack.${ackSummary.kind}`)}“ ({hm(ackSummary.at)}): <span data-testid="ack-count">{ackSummary.acked}/{ackSummary.total}</span></span>
+          </summary>
+          {ackSummary.missing.length > 0 ? (
+            <div className="mt-1 text-[11px] text-amber-700 dark:text-amber-400" data-testid="ack-missing">
+              <p className="font-semibold">{t("nt.ack.missing")}:</p>
+              <p className="break-words">{ackSummary.missing.join(", ")}</p>
+            </div>
+          ) : (
+            <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400">{t("nt.ack.all")}</p>
+          )}
+        </details>
       )}
       {canManage && <p className="text-[9px] leading-snug text-slate-400">{t("tm.endHint")}</p>}
 

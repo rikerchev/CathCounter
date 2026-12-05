@@ -1,6 +1,6 @@
 // v6.012 — the text of the push notification about the pause of a race, in the language of the user (users.language;
 // bg when it is not known). Same words as the banner in the app (src/lib/translations/pause6.js).
-export interface PauseText { pauseTitle: string; pauseBody: string; resumeTitle: string; resumeBody: string; noticeTitle: string }
+export interface PauseText { pauseTitle: string; pauseBody: string; resumeTitle: string; resumeBody: string; noticeTitle: string; timesTitle: string }
 
 export const PAUSE_TEXT: Record<string, PauseText> = {
   bg: {
@@ -9,6 +9,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Състезанието е подновено",
     resumeBody: "Състезанието е подновено — може да продължите улова.",
     noticeTitle: "Съобщение от организатора",
+    timesTitle: "Промяна на часовете в състезанието",
   },
   en: {
     pauseTitle: "THE COMPETITION IS PAUSED",
@@ -16,6 +17,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Competition resumed",
     resumeBody: "The competition is resumed — you may fish again.",
     noticeTitle: "Message from the organizer",
+    timesTitle: "Race times changed",
   },
   cs: {
     pauseTitle: "SOUTĚŽ JE POZASTAVENA",
@@ -23,6 +25,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Soutěž obnovena",
     resumeBody: "Soutěž je obnovena — můžete lovit dál.",
     noticeTitle: "Zpráva od pořadatele",
+    timesTitle: "Změna časů závodu",
   },
   de: {
     pauseTitle: "DER WETTBEWERB IST PAUSIERT",
@@ -30,6 +33,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Wettbewerb fortgesetzt",
     resumeBody: "Der Wettbewerb wird fortgesetzt — Sie dürfen wieder angeln.",
     noticeTitle: "Nachricht des Veranstalters",
+    timesTitle: "Wettkampfzeiten geändert",
   },
   es: {
     pauseTitle: "LA COMPETICIÓN ESTÁ EN PAUSA",
@@ -37,6 +41,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Competición reanudada",
     resumeBody: "La competición se ha reanudado: puede volver a pescar.",
     noticeTitle: "Mensaje del organizador",
+    timesTitle: "Cambio de horarios de la competición",
   },
   fr: {
     pauseTitle: "LA COMPÉTITION EST EN PAUSE",
@@ -44,6 +49,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Compétition reprise",
     resumeBody: "La compétition a repris : vous pouvez pêcher de nouveau.",
     noticeTitle: "Message de l'organisateur",
+    timesTitle: "Horaires de la compétition modifiés",
   },
   hu: {
     pauseTitle: "A VERSENY SZÜNETEL",
@@ -51,6 +57,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Verseny folytatva",
     resumeBody: "A verseny folytatódik — újra horgászhat.",
     noticeTitle: "Üzenet a szervezőtől",
+    timesTitle: "A verseny időpontjai megváltoztak",
   },
   it: {
     pauseTitle: "LA GARA È IN PAUSA",
@@ -58,6 +65,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Gara ripresa",
     resumeBody: "La gara è ripresa: puoi tornare a pescare.",
     noticeTitle: "Messaggio dell'organizzatore",
+    timesTitle: "Orari della gara modificati",
   },
   mk: {
     pauseTitle: "НАТПРЕВАРОТ Е ПАУЗИРАН",
@@ -65,6 +73,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Натпреварот е продолжен",
     resumeBody: "Натпреварот е продолжен — можете да продолжите со риболов.",
     noticeTitle: "Порака од организаторот",
+    timesTitle: "Промена на часовите на натпреварот",
   },
   nl: {
     pauseTitle: "DE WEDSTRIJD IS GEPAUZEERD",
@@ -72,6 +81,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Wedstrijd hervat",
     resumeBody: "De wedstrijd is hervat — u mag weer vissen.",
     noticeTitle: "Bericht van de organisator",
+    timesTitle: "Wedstrijdtijden gewijzigd",
   },
   pl: {
     pauseTitle: "ZAWODY SĄ WSTRZYMANE",
@@ -79,6 +89,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Zawody wznowione",
     resumeBody: "Zawody zostały wznowione — możesz łowić dalej.",
     noticeTitle: "Wiadomość od organizatora",
+    timesTitle: "Zmiana godzin zawodów",
   },
   ro: {
     pauseTitle: "COMPETIȚIA ESTE PE PAUZĂ",
@@ -86,6 +97,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Competiție reluată",
     resumeBody: "Competiția a fost reluată — puteți pescui din nou.",
     noticeTitle: "Mesaj de la organizator",
+    timesTitle: "Orele concursului s-au schimbat",
   },
   ru: {
     pauseTitle: "СОРЕВНОВАНИЕ НА ПАУЗЕ",
@@ -93,6 +105,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Соревнование возобновлено",
     resumeBody: "Соревнование возобновлено — можно продолжать ловлю.",
     noticeTitle: "Сообщение организатора",
+    timesTitle: "Изменено время соревнования",
   },
   sk: {
     pauseTitle: "SÚŤAŽ JE POZASTAVENÁ",
@@ -100,6 +113,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Súťaž obnovená",
     resumeBody: "Súťaž je obnovená — môžete loviť ďalej.",
     noticeTitle: "Správa od organizátora",
+    timesTitle: "Zmena časov súťaže",
   },
   sr: {
     pauseTitle: "ТАКМИЧЕЊЕ ЈЕ ПАУЗИРАНО",
@@ -107,6 +121,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Такмичење настављено",
     resumeBody: "Такмичење је настављено — можете да наставите са пецањем.",
     noticeTitle: "Порука организатора",
+    timesTitle: "Promena vremena takmičenja",
   },
   tr: {
     pauseTitle: "YARIŞMA DURAKLATILDI",
@@ -114,6 +129,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Yarışma sürdürüldü",
     resumeBody: "Yarışma sürdürüldü — yeniden avlanabilirsiniz.",
     noticeTitle: "Organizatörden mesaj",
+    timesTitle: "Yarış saatleri değişti",
   },
   uk: {
     pauseTitle: "ЗМАГАННЯ НА ПАУЗІ",
@@ -121,6 +137,7 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeTitle: "Змагання відновлено",
     resumeBody: "Змагання відновлено — можна продовжувати ловлю.",
     noticeTitle: "Повідомлення організатора",
+    timesTitle: "Змінено час змагання",
   },
 };
 

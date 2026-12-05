@@ -329,6 +329,9 @@ export const ENTITIES: Record<string, EntityDef> = {
       // rest of the registration (the registrant, the organizer, admins); catch_results - the official
       // result - stays organizer-only (see server/routes/entities.ts). The column is added on first use.
       { name: "live_catch", type: "string", required: false },
+      // v6.018 — which messages of the organizer (pause, resume, message, new times) the participant confirmed with
+      // "Разбрах" (JSON text, see parseAck in src/lib/competitionLink.js). Same `update` rule as live_catch.
+      { name: "ack_state", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

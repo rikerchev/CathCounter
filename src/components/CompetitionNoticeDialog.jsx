@@ -5,6 +5,9 @@ import * as sessionStore from "@/lib/sessionStore";
 import { fireAlert, clearAlert } from "@/lib/compAlert";
 import { scheduleBeeps, cancelScheduledBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
 import { PAUSE_BEEPS, PAUSE_BEEP_SEC, PAUSE_VIBRATE } from "@/lib/competitionLink";
+import { COMP_KEYS } from "@/lib/competition";
+import { acknowledge } from "@/lib/eventAck";
+import { liveSyncDeps } from "@/hooks/useCompetitionLiveSync";
 
 // v6.013 — the message of the organizer / the administrator to the participants: it pops up OVER whatever page the
 // angler is on (Layout mounts this once), with the same signal as a pause (10 beeps of 1.2 s + 10 vibrations of 1.2 s) and a notification, and stays until the
@@ -15,6 +18,8 @@ import { PAUSE_BEEPS, PAUSE_BEEP_SEC, PAUSE_VIBRATE } from "@/lib/competitionLin
 const ACK_KEY = "cc_notice_acked_v1";
 const ALERTED_KEY = "cc_notice_alerted_v1";
 const OLD_MS = 6 * 3600 * 1000;
+// v6.018 — the message "the times changed" (kind "times") is shown in the language of the participant, one time per line
+const KEY_LABEL = { settle: "sesscomp.inputSettle", heavy: "sesscomp.inputHeavy", start: "sesscomp.inputStart", end: "sesscomp.inputEnd" };
 
 function readList(key) {
   try {
@@ -58,15 +63,17 @@ export default function CompetitionNoticeDialog() {
     } catch {
       // no audio here
     }
-    fireAlert({ title: t("nt.title"), body: notice.text, tag: `catchcount-comp-notice-${notice.id}`, vibrate: PAUSE_VIBRATE });
+    fireAlert({ title: notice.kind === "times" ? t("nt.timesTitle") : t("nt.title"), body: notice.text, tag: `catchcount-comp-notice-${notice.id}`, vibrate: PAUSE_VIBRATE });
   }, [open, notice ? notice.id : ""]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open) return null;
+  const isTimes = notice.kind === "times" && notice.times;
   const ok = () => {
     cancelScheduledBeeps(beepsRef.current);
     beepsRef.current = null;
     try { if (navigator.vibrate) navigator.vibrate(0); } catch { /* ignore */ }
     addToList(ACK_KEY, notice.id);
+    acknowledge(liveSyncDeps, notice.id); // tells the organizer that the message has been read (lib/eventAck.js)
     clearAlert(`catchcount-comp-notice-${notice.id}`);
     force((n) => n + 1);
   };
@@ -75,10 +82,24 @@ export default function CompetitionNoticeDialog() {
       <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-card shadow-2xl border-2 border-amber-400 overflow-hidden">
         <div className="bg-amber-500 text-white px-4 py-3 flex items-center gap-2">
           <Megaphone className="w-6 h-6 shrink-0" />
-          <p id="notice-title" className="font-extrabold text-base leading-tight">{t("nt.title")}</p>
+          <p id="notice-title" className="font-extrabold text-base leading-tight">{isTimes ? t("nt.timesTitle") : t("nt.title")}</p>
         </div>
         <div className="px-4 py-4 space-y-3">
-          <p className="text-base leading-snug text-slate-800 dark:text-foreground whitespace-pre-wrap break-words" data-testid="notice-text">{notice.text}</p>
+          {isTimes ? (
+            <div data-testid="notice-times">
+              <p className="text-sm text-slate-600 dark:text-muted-foreground mb-2">{t("nt.timesBody")}</p>
+              <div className="grid grid-cols-2 gap-2">
+                {COMP_KEYS.filter((k) => notice.times[k]).map((k) => (
+                  <div key={k} className="rounded-lg bg-amber-50 dark:bg-amber-900/10 px-2 py-1.5 text-center">
+                    <p className="text-[11px] leading-tight text-slate-600 dark:text-muted-foreground">{t(KEY_LABEL[k])}</p>
+                    <p className="text-xl font-bold tabular-nums text-slate-800 dark:text-foreground">{notice.times[k]}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="text-base leading-snug text-slate-800 dark:text-foreground whitespace-pre-wrap break-words" data-testid="notice-text">{notice.text}</p>
+          )}
           {notice.at && (
             <p className="text-[11px] text-slate-400">{new Date(notice.at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</p>
           )}

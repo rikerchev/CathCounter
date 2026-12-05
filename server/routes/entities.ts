@@ -98,7 +98,8 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   // v5.007 — the optional brand of an inventory item (Инвентар), also a way to sort it
   baits: ["brand"],
   // v6.003 — live_catch: the unofficial catch a participant reports from Competition mode (JSON, see src/lib/competitionLink.js)
-  competition_registrations: ["live_catch"],
+  // v6.018 — ack_state: which messages (pause, resume, message, new times) the participant confirmed with "Разбрах" (JSON, see parseAck)
+  competition_registrations: ["live_catch", "ack_state"],
   // v6.005 — race_times: the times of the race the organizer sets (JSON, see src/lib/competitionLink.js)
   // v6.011 — race_pause: the pause of the race set by the organizer (JSON, see src/lib/competitionLink.js)
   // v6.013 — race_notice: the pop-up message of the organizer to the participants (JSON, see parseNotice)

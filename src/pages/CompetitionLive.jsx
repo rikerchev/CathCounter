@@ -4,13 +4,14 @@ import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/i18n";
-import { Radio, RefreshCw, Calendar, Users, Trophy, Map as MapIcon, LayoutGrid, Scale } from "lucide-react";
+import { Radio, RefreshCw, Calendar, Users, Trophy, Map as MapIcon, LayoutGrid, Scale, CheckCheck, Clock } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import BoxMapView from "@/components/BoxMapView";
 import CompetitionTimerCard from "@/components/CompetitionTimerCard";
 import { hasAnyResult, combinedResults } from "@/lib/competitionResults";
 import { parseBoxMap, normLabel } from "@/lib/boxMap";
 import { hasRole } from "@/lib/roles";
+import { latestEvent } from "@/lib/competitionLink";
 import { canFollow, buildRows, isDrawn, isAssigned, groupBySector, byCatch, rowsByPin, pickDefault, fmtKg } from "@/lib/competitionLive";
 
 // v6.001 — "Състезание в реално време": the results of the participants of an announced competition, live
@@ -53,10 +54,28 @@ function PauseNote({ row, t }) {
   );
 }
 
+// v6.018 — for the organizer / the administrator: did the participant confirm the last message (a pause, its end, a
+// message, new times) with "Разбрах"? A green double tick with the time, or an amber clock.
+function AckMark({ row, t }) {
+  if (!row.ackOn) return null;
+  const at = row.ackAt || 0;
+  const time = at ? new Date(at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" }) : "";
+  return at ? (
+    <span className="ml-1 inline-flex items-center gap-0.5 text-[9px] leading-none text-emerald-700 dark:text-emerald-400 align-middle" title={`${t("nt.ack.read")} ${time}`} data-testid="ack-read">
+      <CheckCheck className="w-3 h-3" />{time}
+    </span>
+  ) : (
+    <span className="ml-1 inline-flex items-center gap-0.5 text-[9px] leading-none text-amber-600 dark:text-amber-400 align-middle" title={t("nt.ack.unread")} data-testid="ack-unread">
+      <Clock className="w-3 h-3" />
+    </span>
+  );
+}
+
 function RowName({ row, t }) {
   return (
     <span className="text-[13px] leading-tight font-medium text-slate-800 dark:text-foreground break-words">
       {row.name}
+      <AckMark row={row} t={t} />
       {row.mine && <span className="ml-1 text-[9px] px-1 py-px rounded bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400 align-middle">{t("cl.you")}</span>}
       {row.reserve && <span className="ml-1 text-[9px] px-1 py-px rounded bg-slate-100 text-slate-500 dark:bg-accent dark:text-muted-foreground align-middle">{t("cl.reserve")}</span>}
     </span>
@@ -180,7 +199,25 @@ export default function CompetitionLive() {
   );
   const wb = comp ? waterBodies.find((w) => w.id === comp.water_body_id) : null;
   const boxMap = useMemo(() => parseBoxMap(wb?.box_map), [wb?.box_map]);
-  const rows = useMemo(() => buildRows(comp, registrations, user?.id), [comp, registrations, user?.id]);
+  const canManage = !!comp && (isAdmin || (!!user?.id && (comp.created_by_id === user.id || wb?.created_by_id === user.id)));
+  // v6.018 — the last message of the organizer (pause / resume / message / new times) and who has confirmed it
+  const ackEvent = useMemo(() => (canManage ? latestEvent(comp) : null), [canManage, comp]);
+  const rows = useMemo(() => {
+    const list = buildRows(comp, registrations, user?.id);
+    return ackEvent ? list.map((r) => ({ ...r, ackOn: !r.reserve, ackAt: r.ack[ackEvent.id] || 0 })) : list;
+  }, [comp, registrations, user?.id, ackEvent]);
+  const ackSummary = useMemo(() => {
+    if (!ackEvent) return null;
+    const list = rows.filter((r) => r.ackOn);
+    if (list.length === 0) return null;
+    return {
+      kind: ackEvent.kind,
+      at: ackEvent.at,
+      total: list.length,
+      acked: list.filter((r) => r.ackAt).length,
+      missing: list.filter((r) => !r.ackAt).map((r) => r.name),
+    };
+  }, [ackEvent, rows]);
   const drawn = isDrawn(rows);
   const groups = useMemo(() => groupBySector(comp, rows), [comp, rows]);
   const catchView = useMemo(() => byCatch(rows), [rows]);
@@ -331,7 +368,8 @@ export default function CompetitionLive() {
           {/* v6.011 — the timer of the race; the organizer / the administrator edit the times and pause it */}
           <CompetitionTimerCard
             comp={comp}
-            canManage={isAdmin || (!!user?.id && (comp.created_by_id === user.id || wb?.created_by_id === user.id))}
+            canManage={canManage}
+            ackSummary={ackSummary}
             onChanged={() => load(true)}
           />
           </div>

@@ -24,14 +24,15 @@ function json(body: unknown, status = 200): Response {
 //        organizer (Competition.race_notice) the same way
 
 // v6.013 — Competition.race_notice: {"id","text","at"}
-function parseRaceNotice(raw: unknown): { id: string; text: string } | null {
+// v6.018 — kind "times": the message the app writes by itself when the organizer changes the times of the race
+function parseRaceNotice(raw: unknown): { id: string; text: string; kind: string } | null {
   try {
     const v = typeof raw === "string" ? JSON.parse(raw) : raw;
     if (v && typeof v === "object") {
-      const o = v as { id?: unknown; text?: unknown };
+      const o = v as { id?: unknown; text?: unknown; kind?: unknown };
       const text = String(o.text || "").trim().slice(0, 500);
       const id = String(o.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
-      if (text && id) return { id, text };
+      if (text && id) return { id, text, kind: o.kind === "times" ? "times" : "notice" };
     }
   } catch {
     // no message
@@ -119,7 +120,7 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     } else {
       const notice = parseRaceNotice(comp.race_notice);
       if (!notice) return json({ error: "No message" }, 400);
-      build = (text) => ({ kind: "notice", title: text.noticeTitle, body: notice.text, tag: `catchcount-comp-notice-${notice.id}`, competitionId, url: "/active-session" });
+      build = (text) => ({ kind: "notice", title: notice.kind === "times" ? text.timesTitle : text.noticeTitle, body: notice.text, tag: `catchcount-comp-notice-${notice.id}`, competitionId, url: "/active-session" });
     }
 
     await ensurePushTables();

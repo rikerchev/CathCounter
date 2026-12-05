@@ -3,6 +3,7 @@
 // hooks/useCompetitionLiveSync.js runs it.
 import { computeLiveCatch, computeOwnCatch, sessionKey, liveSig, buildLiveJson, mergeLiveJson, refreshLink, parseRaceTimes, parsePause, parseNotice } from "./competitionLink";
 import { computeStanding } from "./competitionLive";
+import { flushAcks, pendingAcks } from "./eventAck";
 
 // v6.010 — NO FISH MAY BE MISSING from the overall ranking: every change of the live catch is first written to a
 // small outbox in the device (it survives a closed session, a closed app and no signal) and is sent until the
@@ -139,6 +140,8 @@ export async function refreshLinkOnce(deps) {
   const link = comp && comp.link;
   if (!comp.enabled || !link) return "none";
   try {
+    // v6.018 — the confirmations ("Разбрах") that could not be sent are sent now
+    if (pendingAcks(deps).length > 0) flushAcks(deps);
     const row = await api.get(link.regId);
     if (!row || row.id !== link.regId) return "none";
     store.patchCompetitionLink(refreshLink(store.getCompetition().link || link, row));

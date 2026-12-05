@@ -91,20 +91,86 @@ export function parseNotice(json) {
     const id = String(raw.id || "").slice(0, 40);
     if (!text || !id) return null;
     const at = Number(raw.at);
-    return { id, text, at: Number.isFinite(at) && at > 0 ? at : null };
+    const out = { id, text, at: Number.isFinite(at) && at > 0 ? at : null };
+    // v6.018 — kind "times": the organizer changed the times of the race (shown in the language of the reader from
+    // the times themselves, the text is for the push notification)
+    if (raw.kind === "times") {
+      const times = parseRaceTimes(raw.times);
+      if (times) { out.kind = "times"; out.times = times; }
+    }
+    return out;
   } catch {
     return null;
   }
 }
 
-export function makeNotice(text, now = Date.now()) {
+export function makeNotice(text, now = Date.now(), extra = null) {
   const t = String(text || "").trim().slice(0, 500);
   if (!t) return null;
-  return { id: `n${now}`, text: t, at: now };
+  const n = { id: `n${now}`, text: t, at: now };
+  if (extra && extra.kind === "times" && parseRaceTimes(extra.times)) { n.kind = "times"; n.times = parseRaceTimes(extra.times); }
+  return n;
 }
 
 export function stringifyNotice(n) {
-  return n ? JSON.stringify({ id: n.id, text: n.text, at: n.at }) : "";
+  if (!n) return "";
+  const o = { id: n.id, text: n.text, at: n.at };
+  if (n.kind === "times" && n.times) { o.kind = "times"; o.times = n.times; }
+  return JSON.stringify(o);
+}
+
+// ---- v6.018 — "Разбрах": who has confirmed what ---------------------------------------------------------------
+// Every message of the organizer is an EVENT with an id: a pause "p<since>", its end "r<to>", a message / a change of
+// the times "n<time>". The participant confirms it with "Разбрах"; the confirmation is written to HIS registration
+// (CompetitionRegistration.ack_state = {"v":1,"acks":{"<event id>": <time>}}, the last 12), so the organizer sees on
+// "Състезание в реално време" who has read it.
+export function parseAck(json) {
+  if (!json) return {};
+  try {
+    const raw = typeof json === "string" ? JSON.parse(json) : json;
+    const acks = raw && typeof raw === "object" && raw.acks && typeof raw.acks === "object" ? raw.acks : {};
+    const out = {};
+    for (const [id, ts] of Object.entries(acks)) {
+      const n = Number(ts);
+      if (/^[a-z][0-9]{6,15}$/.test(id) && Number.isFinite(n) && n > 0) out[id] = n;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+// the confirmations of the server plus new ones ({id: time}); the last 12 by time
+export function mergeAck(serverJson, add) {
+  const all = { ...parseAck(serverJson) };
+  for (const [id, ts] of Object.entries(add || {})) if (!all[id] || ts < all[id]) all[id] = ts; // the first confirmation counts
+  const keep = Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, 12);
+  return JSON.stringify({ v: 1, acks: Object.fromEntries(keep) });
+}
+
+// the events of the race, newest last: pauses ("p"), their ends ("r") and messages ("n")
+export function competitionEvents(comp) {
+  const out = [];
+  if (!comp) return out;
+  const pause = parsePause(comp.race_pause);
+  if (pause) {
+    const last = (pause.segments || [])[(pause.segments || []).length - 1];
+    if (last) {
+      out.push({ id: `p${last.from}`, kind: "pause", at: last.from });
+      out.push({ id: `r${last.to}`, kind: "resume", at: last.to });
+    }
+    if (pause.paused) out.push({ id: `p${pause.since}`, kind: "pause", at: pause.since });
+  }
+  const notice = parseNotice(comp.race_notice);
+  if (notice && notice.at) out.push({ id: notice.id, kind: notice.kind === "times" ? "times" : "notice", at: notice.at });
+  return out.sort((a, b) => a.at - b.at);
+}
+
+// the latest event that is not older than `maxAgeMs` (null when there is none)
+export function latestEvent(comp, now = Date.now(), maxAgeMs = 6 * 3600 * 1000) {
+  const ev = competitionEvents(comp);
+  const last = ev[ev.length - 1];
+  return last && now - last.at <= maxAgeMs ? last : null;
 }
 
 // the signal of a pause: 10 beeps of 1.2 s (src/lib/beep.js scheduleBeeps) and the same 10 x 1.2 s of vibration

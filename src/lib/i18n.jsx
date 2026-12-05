@@ -30,6 +30,7 @@ import { geo6Translations } from "./translations/geo6";
 import { link6Translations } from "./translations/link6";
 import { pause6Translations } from "./translations/pause6";
 import { notice6Translations } from "./translations/notice6";
+import { ack6Translations } from "./translations/ack6";
 
 const baseTranslations = {
   en,
@@ -40,7 +41,7 @@ const baseTranslations = {
 // v4.039 — the sign-up / password-recovery / demo strings ("auth.*", see
 // translations/authTranslations.js) are merged into every language here.
 export const translations = Object.fromEntries(
-  Object.entries(baseTranslations).map(([code, dict]) => [code, { ...dict, ...(authTranslations[code] || {}), ...(spots5Translations[code] || {}), ...(links5Translations[code] || {}), ...(inv7Translations[code] || {}), ...(keepnet8Translations[code] || {}), ...(scale9Translations[code] || {}), ...(map6Translations[code] || {}), ...(geo6Translations[code] || {}), ...(link6Translations[code] || {}), ...(pause6Translations[code] || {}), ...(notice6Translations[code] || {}) }])
+  Object.entries(baseTranslations).map(([code, dict]) => [code, { ...dict, ...(authTranslations[code] || {}), ...(spots5Translations[code] || {}), ...(links5Translations[code] || {}), ...(inv7Translations[code] || {}), ...(keepnet8Translations[code] || {}), ...(scale9Translations[code] || {}), ...(map6Translations[code] || {}), ...(geo6Translations[code] || {}), ...(link6Translations[code] || {}), ...(pause6Translations[code] || {}), ...(notice6Translations[code] || {}), ...(ack6Translations[code] || {}) }])
 );
 
 const LanguageContext = createContext();

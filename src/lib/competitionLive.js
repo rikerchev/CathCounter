@@ -6,7 +6,7 @@ import {
   combinedResults, totalCatchWeight, hasAnyResult, rankByPenaltyAndWeight, totalPenaltyPoints,
 } from "./competitionResults";
 import { findPin, normLabel } from "./boxMap";
-import { parseLiveCatch, matchRegistrations } from "./competitionLink";
+import { parseLiveCatch, parseAck, matchRegistrations } from "./competitionLink";
 
 export function fmtKg(n) {
   const v = Math.round((Number(n) || 0) * 100) / 100;
@@ -44,6 +44,8 @@ export function buildRows(comp, regs, userId) {
       penalty: penalty.has(r.id) ? penalty.get(r.id) : null,
       place: place.get(r.id) || null,
       reserve: r.slot_type === "reserve",
+      // v6.018 — which messages of the organizer the participant confirmed with "Разбрах" ({id: time})
+      ack: parseAck(r.ack_state),
       mine: !!userId && r.created_by_id === userId,
       order: i,
     };
