@@ -1106,6 +1106,19 @@ export function setCompetitionEnabled(on) {
   persist();
 }
 
+// v6.003 — the competition of the angler (from the list of the announced ones) and his place in it.
+// link = null removes it. The live catch is written to the registration by hooks/useCompetitionLiveSync.
+export function setCompetitionLink(link) {
+  setComp({ ...getCompetition(), link: link || null });
+}
+
+// changes a few fields of the link (the sector / box refreshed from the server, what was synced)
+export function patchCompetitionLink(patch) {
+  const cur = getCompetition();
+  if (!cur.link) return;
+  setComp({ ...cur, link: { ...cur.link, ...patch } });
+}
+
 export function setCompetitionTime(key, hm) {
   const cur = getCompetition();
   const next = { ...cur, hm: { ...cur.hm, [key]: hm || "" } };

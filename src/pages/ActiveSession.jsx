@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { base44 } from "@/api/base44Client";
 import CompetitionPanel from "@/components/CompetitionPanel";
+import CompetitionLink from "@/components/CompetitionLink";
 import CompetitionSession from "@/components/CompetitionSession";
 import SpotSession from "@/components/SpotSession";
 import SpotSetup from "@/components/SpotSetup";
@@ -721,6 +722,9 @@ export default function ActiveSession() {
         {competition.enabled && <CompetitionPanel competition={competition} />}
         {adviceButton}
       </div>
+
+      {/* v6.003 — Competition mode: the competition the angler takes part in; his catch goes to it by itself */}
+      {competition.enabled && <CompetitionLink competition={competition} />}
 
       {/* v5.008 — the reminder to change the keepnet (20 kg by default), in both modes */}
       <KeepNetReminder />

@@ -53,6 +53,8 @@ export function defaultCompetition() {
     cd: defaultCountdown(),
     casts: [],
     nextCast: 1,
+    // v6.003 — the announced competition this session is linked to (see src/lib/competitionLink.js), or null
+    link: null,
   };
 }
 

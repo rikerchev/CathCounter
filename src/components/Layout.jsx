@@ -53,6 +53,7 @@ import { publicSiteUrl } from "@/lib/publicSite";
 import { hasRole, hasAnyRole } from "@/lib/roles";
 import { useRodTimerMonitor } from "@/hooks/useRodTimerMonitor";
 import { useCompetitionAlerts } from "@/hooks/useCompetitionAlerts";
+import { useCompetitionLiveSync } from "@/hooks/useCompetitionLiveSync";
 import { useLanguageSync } from "@/hooks/useLanguageSync";
 import { ALL_MENU_ITEMS, parseMenuItems, isMenuItemAllowed } from "@/lib/menuItems";
 import { DEFAULT_MENU_ORDER, normalizeMenuOrder, applyOrder } from "@/lib/menuOrder";
@@ -401,6 +402,7 @@ export default function Layout() {
   }, []);
   useRodTimerMonitor();
   useCompetitionAlerts();
+  useCompetitionLiveSync();
   useLanguageSync();
 
   useEffect(() => {

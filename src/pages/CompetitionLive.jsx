@@ -53,7 +53,10 @@ function RowName({ row, t }) {
 
 function TotalCell({ row, t }) {
   return row.hasCatch ? (
-    <span className="text-sm font-bold text-amber-700 dark:text-amber-400 whitespace-nowrap">{fmtKg(row.total)} {t("comp.kg")}</span>
+    <span className="text-right whitespace-nowrap">
+      <span className="text-sm font-bold text-amber-700 dark:text-amber-400">{fmtKg(row.total)} {t("comp.kg")}</span>
+      {row.liveOnly && <span className="block text-[9px] leading-none font-medium uppercase tracking-wide text-rose-600 dark:text-rose-400" data-testid="live-badge">{t("cl.liveBadge")}</span>}
+    </span>
   ) : (
     <span className="text-xs text-slate-300 dark:text-muted-foreground whitespace-nowrap">—</span>
   );
@@ -82,6 +85,13 @@ function DetailCard({ row, boxLabel, t }) {
       {(row.place || row.penalty != null) && (
         <p className="text-[11px] text-indigo-700 dark:text-indigo-400">
           {t("comp.standings")}{row.place ? ` #${row.place}` : ""}{row.penalty != null ? ` · ${row.penalty} ${t("comp.pointsUnit")}` : ""}
+        </p>
+      )}
+      {row.liveOnly && (
+        <p className="text-[11px] text-rose-700 dark:text-rose-400" data-testid="live-note">
+          {t("cl.liveNote")} · {row.live.fish} {t("cmpl.fish")}
+          {row.live.big > 0 ? ` · ${t("cl.liveBig")} ${fmtKg(row.live.big)} ${t("comp.kg")}` : ""}
+          {row.live.upd ? ` · ${new Date(row.live.upd).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}` : ""}
         </p>
       )}
       {!row.hasCatch && <p className="text-xs text-slate-400">{t("cl.noCatch")}</p>}
@@ -176,7 +186,7 @@ export default function CompetitionLive() {
       marks[key] = row
         ? {
             tone: row.mine ? "mine" : row.hasCatch ? "caught" : "assigned",
-            bubble: `${row.name} · ${row.hasCatch ? `${fmtKg(row.total)} ${t("comp.kg")}` : t("cl.noCatch")}`,
+            bubble: `${row.name} · ${row.hasCatch ? `${fmtKg(row.total)} ${t("comp.kg")}${row.liveOnly ? ` (${t("cl.liveBadge")})` : ""}` : t("cl.noCatch")}`,
           }
         : { tone: "empty", bubble: `${t("cl.freeBox")} ${p.label}` };
     }
@@ -251,6 +261,7 @@ export default function CompetitionLive() {
               <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {t("cl.participants")}: {rows.length}</span>
               <span className="inline-flex items-center gap-1"><Scale className="w-3.5 h-3.5" /> {weighed} · {fmtKg(totalKg)} {t("comp.kg")}</span>
             </div>
+            {rows.some((r) => r.liveOnly) && <p className="text-[10px] leading-snug text-rose-600 dark:text-rose-400" data-testid="live-legend">{t("cl.liveLegend")}</p>}
             <div className="flex items-center justify-between gap-2 pt-1">
               <span className={`text-[11px] px-2 py-0.5 rounded-full ${drawn ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" : "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"}`}>
                 {drawn ? t("cl.drawn") : t("cl.notDrawn")}

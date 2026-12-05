@@ -97,6 +97,8 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   venues: ["banner_bg", "merchant_kind"],
   // v5.007 — the optional brand of an inventory item (Инвентар), also a way to sort it
   baits: ["brand"],
+  // v6.003 — live_catch: the unofficial catch a participant reports from Competition mode (JSON, see src/lib/competitionLink.js)
+  competition_registrations: ["live_catch"],
 };
 const merchantBannerEnsured = new Map<string, Promise<void>>();
 function ensureMerchantBannerColumns(table: string): Promise<void> {

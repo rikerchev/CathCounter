@@ -1,0 +1,247 @@
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { Link2, Loader2, RefreshCw, X, CheckCircle2, AlertTriangle, Pencil } from "lucide-react";
+import { base44 } from "@/api/base44Client";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useAuth } from "@/lib/AuthContext";
+import { useLanguage } from "@/lib/i18n";
+import * as sessionStore from "@/lib/sessionStore";
+import { pickableCompetitions, matchRegistrations, makeLink, computeLiveCatch, liveSig } from "@/lib/competitionLink";
+import { pickDefault } from "@/lib/competitionLive";
+
+// v6.003 — Competition mode: the angler picks the announced competition he takes part in. The app looks for
+// him in the list of the participants (his registration - his own or one he made for somebody else) and links
+// the session to that registration, with the sector and the box drawn for him. From then on every fish landed
+// in the race is reported to the competition by itself (see hooks/useCompetitionLiveSync.js).
+const CACHE_KEY = "cc_link_cache_v1";
+
+function readCache() {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+function writeCache(v) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(v));
+  } catch {
+    // ignore
+  }
+}
+
+function fmtDate(d, lang) {
+  if (!d) return "";
+  const x = new Date(d);
+  if (Number.isNaN(x.getTime())) return "";
+  return x.toLocaleDateString(lang === "bg" ? "bg-BG" : "en-GB", { day: "2-digit", month: "2-digit" });
+}
+
+const kg = (n) => (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
+
+// "Сектор А · бокс 5" / "бокс 5" / "жребият още не е теглен"
+export function placeText(t, sector, box) {
+  if (!box) return t("cmpl.noDraw");
+  return `${sector ? `${t("cl.sector")} ${sector} · ` : ""}${t("cl.box")} ${box}`;
+}
+
+function LinkDialog({ open, onOpenChange, link }) {
+  const { t, lang } = useLanguage();
+  const { user } = useAuth();
+  const userRef = useRef(user);
+  userRef.current = user;
+  const [state, setState] = useState("loading"); // loading | ready | offline
+  const [comps, setComps] = useState([]);
+  const [regs, setRegs] = useState([]);
+  const [compId, setCompId] = useState("");
+  const [regId, setRegId] = useState("");
+
+  const load = useCallback(async () => {
+    setState("loading");
+    try {
+      const [all, rs] = await Promise.all([
+        base44.entities.Competition.list("-date", 100),
+        base44.entities.CompetitionRegistration.list(),
+      ]);
+      const mine = (rs || []).filter((r) => matchRegistrations([r], r.competition_id, userRef.current).length > 0);
+      writeCache({ at: Date.now(), comps: all || [], regs: mine });
+      setComps(all || []);
+      setRegs(mine);
+      setState("ready");
+    } catch {
+      // no signal on the water: the last list that was loaded (when there is one)
+      const cache = readCache();
+      if (cache && Array.isArray(cache.comps)) {
+        setComps(cache.comps);
+        setRegs(cache.regs || []);
+        setState("ready");
+      } else {
+        setState("offline");
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open) load();
+  }, [open, load]);
+
+  const list = pickableCompetitions(comps);
+  // the competition shown first: the one already linked, else the one of the angler that is closest in time
+  useEffect(() => {
+    if (!open || state !== "ready" || compId) return;
+    const first = (link && list.find((c) => c.id === link.competitionId)) || pickDefault(list, regs, user && user.id) || null;
+    if (first) setCompId(first.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, state, list.length]);
+
+  const mine = compId ? matchRegistrations(regs, compId, user) : [];
+  useEffect(() => {
+    if (mine.length === 0) {
+      if (regId) setRegId("");
+      return;
+    }
+    if (!mine.some((r) => r.id === regId)) {
+      setRegId((link && mine.find((r) => r.id === link.regId)) ? link.regId : mine[0].id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compId, mine.length]);
+
+  const comp = list.find((c) => c.id === compId) || null;
+  const reg = mine.find((r) => r.id === regId) || null;
+
+  const confirm = () => {
+    if (!comp || !reg) return;
+    sessionStore.setCompetitionLink(makeLink(comp, reg));
+    onOpenChange(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t("cmpl.title")}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          {state === "loading" && (
+            <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="w-4 h-4 animate-spin" />{t("cmpl.loading")}</p>
+          )}
+          {state === "offline" && (
+            <div className="space-y-2">
+              <p className="text-sm text-slate-600 dark:text-muted-foreground">{t("cmpl.needNet")}</p>
+              <Button variant="outline" onClick={load} className="h-10"><RefreshCw className="w-4 h-4 mr-1.5" />{t("cmpl.retry")}</Button>
+            </div>
+          )}
+          {state === "ready" && list.length === 0 && <p className="text-sm text-slate-600 dark:text-muted-foreground">{t("cmpl.noComps")}</p>}
+          {state === "ready" && list.length > 0 && (
+            <>
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-slate-600 dark:text-muted-foreground">{t("cmpl.pick")}</p>
+                <Select value={compId} onValueChange={(v) => { setCompId(v); setRegId(""); }}>
+                  <SelectTrigger className="h-11" data-testid="cmpl-select"><SelectValue placeholder={t("cmpl.pick")} /></SelectTrigger>
+                  <SelectContent>
+                    {list.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.title}{c.date ? ` · ${fmtDate(c.date, lang)}` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {comp && mine.length === 0 && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-900/10 dark:border-amber-900/40 p-3 space-y-1" data-testid="cmpl-notlisted">
+                  <p className="flex items-center gap-1.5 text-sm font-medium text-amber-800 dark:text-amber-400"><AlertTriangle className="w-4 h-4 flex-shrink-0" />{t("cmpl.notListed")}</p>
+                  <p className="text-xs text-amber-700 dark:text-amber-500">{t("cmpl.notListedHelp")}</p>
+                </div>
+              )}
+              {comp && mine.length > 0 && (
+                <div className="space-y-1.5" data-testid="cmpl-listed">
+                  <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="w-4 h-4 flex-shrink-0" />{t("cmpl.listed")}</p>
+                  {mine.map((r) => {
+                    const on = r.id === regId;
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => setRegId(r.id)}
+                        className={`w-full text-left rounded-xl border p-2.5 ${on ? "border-cyan-500 bg-cyan-50 dark:bg-cyan-900/20" : "border-slate-200 dark:border-border bg-white dark:bg-card"}`}
+                      >
+                        <span className="block text-sm font-medium text-slate-800 dark:text-foreground break-words">
+                          {r.participant_name}
+                          {r.slot_type === "reserve" && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 dark:bg-accent align-middle">{t("cl.reserve")}</span>}
+                        </span>
+                        <span className="block text-xs text-slate-500 dark:text-muted-foreground">{placeText(t, String(r.assigned_sector || "").trim(), r.assigned_box == null ? "" : String(r.assigned_box).trim())}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        <DialogFooter className="gap-2 sm:gap-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)} className="h-11">{t("cmpl.cancel")}</Button>
+          <Button onClick={confirm} disabled={!comp || !reg} className="h-11 bg-cyan-600 hover:bg-cyan-700" data-testid="cmpl-confirm">
+            <Link2 className="w-4 h-4 mr-1.5" />{t("cmpl.link")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// the strip in the active session (Competition mode only)
+export default function CompetitionLink({ competition }) {
+  const { t, lang } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const link = competition.link || null;
+  const live = computeLiveCatch(competition);
+  const waiting = !!link && !link.invalid && link.syncedSig !== liveSig(live);
+
+  const unlink = () => {
+    if (!window.confirm(t("cmpl.unlinkConfirm"))) return;
+    sessionStore.setCompetitionLink(null);
+  };
+
+  return (
+    <div className="rounded-xl bg-white dark:bg-card border border-slate-100 dark:border-border shadow-sm px-2.5 py-1.5" data-testid="comp-link">
+      {!link ? (
+        <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-2 text-left" data-testid="cmpl-open">
+          <Link2 className="w-4 h-4 text-cyan-600 flex-shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-medium text-slate-700 dark:text-foreground">{t("cmpl.btn")}</span>
+            <span className="block text-[10px] leading-tight text-slate-500 dark:text-muted-foreground">{t("cmpl.hint")}</span>
+          </span>
+        </button>
+      ) : (
+        <div className="flex items-start gap-2">
+          <Link2 className={`w-4 h-4 flex-shrink-0 mt-0.5 ${link.invalid ? "text-red-500" : "text-cyan-600"}`} />
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate text-xs font-semibold text-slate-800 dark:text-foreground">
+              {link.title}{link.date ? ` · ${fmtDate(link.date, lang)}` : ""}
+            </p>
+            <p className="truncate text-[11px] text-slate-600 dark:text-muted-foreground">
+              {link.name} · {placeText(t, link.sector, link.box)}
+            </p>
+            {link.invalid ? (
+              <p className="text-[11px] text-red-600 dark:text-red-400 mt-0.5">{t("cmpl.invalid")}</p>
+            ) : (
+              <p className="text-[11px] text-slate-500 dark:text-muted-foreground mt-0.5" data-testid="cmpl-live">
+                {t("cmpl.live")}: <span className="font-semibold text-amber-700 dark:text-amber-400">{kg(live.total)} {t("comp.kg")}</span> · {live.fish} {t("cmpl.fish")}
+                {" · "}
+                <span className={waiting ? "text-amber-600" : "text-emerald-600"}>{waiting ? t("cmpl.waiting") : t("cmpl.synced")}</span>
+              </p>
+            )}
+          </div>
+          <button type="button" onClick={() => setOpen(true)} aria-label={t("cmpl.change")} title={t("cmpl.change")} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-accent">
+            <Pencil className="w-4 h-4" />
+          </button>
+          <button type="button" onClick={unlink} aria-label={t("cmpl.unlink")} title={t("cmpl.unlink")} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-accent">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+      <LinkDialog open={open} onOpenChange={setOpen} link={link} />
+    </div>
+  );
+}

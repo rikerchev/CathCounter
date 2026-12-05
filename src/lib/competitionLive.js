@@ -6,6 +6,7 @@ import {
   combinedResults, totalCatchWeight, hasAnyResult, rankByPenaltyAndWeight, totalPenaltyPoints,
 } from "./competitionResults";
 import { findPin, normLabel } from "./boxMap";
+import { parseLiveCatch } from "./competitionLink";
 
 export function fmtKg(n) {
   const v = Math.round((Number(n) || 0) * 100) / 100;
@@ -21,14 +22,22 @@ export function buildRows(comp, regs, userId) {
   const place = new Map(rankByPenaltyAndWeight(active, roundsCount).map((r) => [r.id, r.rank]));
   return active.map((r, i) => {
     const results = combinedResults(r);
+    // v6.003 — the catch the participant reports from Competition mode (unofficial). The official result of the
+    // organizer is what counts as soon as there is one; until then the live one is shown (marked as live).
+    const official = hasAnyResult(results);
+    const live = parseLiveCatch(r.live_catch);
+    const liveOnly = !official && !!live && live.fish > 0;
     return {
       id: r.id,
       name: String(r.participant_name || "").trim() || "—",
       sector: String(r.assigned_sector || "").trim(),
       box: r.assigned_box == null ? "" : String(r.assigned_box).trim(),
       results,
-      total: totalCatchWeight(results),
-      hasCatch: hasAnyResult(results),
+      total: official ? totalCatchWeight(results) : liveOnly ? live.total : 0,
+      hasCatch: official || liveOnly,
+      official,
+      live,
+      liveOnly,
       penalty: penalty.has(r.id) ? penalty.get(r.id) : null,
       place: place.get(r.id) || null,
       reserve: r.slot_type === "reserve",

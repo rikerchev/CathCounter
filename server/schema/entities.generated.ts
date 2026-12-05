@@ -316,6 +316,11 @@ export const ENTITIES: Record<string, EntityDef> = {
       // them to the end of the list. Purely cosmetic ordering — never read
       // by src/lib/competitionResults.js's standings/ranking.
       { name: "list_order_at", type: "string", required: false },
+      // v6.003 — the UNOFFICIAL catch the participant reports by himself from Competition mode of the active
+      // session (JSON text, see src/lib/competitionLink.js). Written through the same `update` rule as the
+      // rest of the registration (the registrant, the organizer, admins); catch_results - the official
+      // result - stays organizer-only (see server/routes/entities.ts). The column is added on first use.
+      { name: "live_catch", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },
