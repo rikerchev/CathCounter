@@ -8,6 +8,9 @@ import { Radio, RefreshCw, Calendar, Users, Trophy, Map as MapIcon, LayoutGrid, 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import BoxMapView from "@/components/BoxMapView";
 import CompetitionTimerCard from "@/components/CompetitionTimerCard";
+import CompetitionInboxCard, { pendingInbox } from "@/components/CompetitionInboxCard";
+import { markOutDone } from "@/lib/compInbox";
+import { scheduleBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
 import { hasAnyResult, combinedResults } from "@/lib/competitionResults";
 import { parseBoxMap, normLabel } from "@/lib/boxMap";
 import { hasRole } from "@/lib/roles";
@@ -204,8 +207,54 @@ export default function CompetitionLive() {
   const ackEvent = useMemo(() => (canManage ? latestEvent(comp) : null), [canManage, comp]);
   const rows = useMemo(() => {
     const list = buildRows(comp, registrations, user?.id);
-    return ackEvent ? list.map((r) => ({ ...r, ackOn: !r.reserve, ackAt: r.ack[ackEvent.id] || 0 })) : list;
+    // a private message has to be confirmed only by the ones it was sent to
+    return ackEvent ? list.map((r) => ({ ...r, ackOn: !r.reserve && (!ackEvent.to || ackEvent.to.includes(r.id)), ackAt: r.ack[ackEvent.id] || 0 })) : list;
   }, [comp, registrations, user?.id, ackEvent]);
+  // v6.020 - the participants the organizer can choose as recipients of a private message
+  const participants = useMemo(
+    () => rows.map((r) => ({ id: r.id, name: r.name, place: [r.sector, r.box].filter(Boolean).join("·") })).sort((a, b) => a.name.localeCompare(b.name)),
+    [rows],
+  );
+  const [replyTo, setReplyTo] = useState(null);
+  const [doneBusy, setDoneBusy] = useState("");
+  const inboxApi = useMemo(() => ({ get: (id) => base44.entities.CompetitionRegistration.get(id), update: (id, d) => base44.entities.CompetitionRegistration.update(id, d) }), []);
+  const markDone = async (it) => {
+    setDoneBusy(it.id);
+    try {
+      await markOutDone(inboxApi, it.regId, [it.id]);
+      await load(true);
+    } catch (e) {
+      toast({ title: t("wb.errorSaving"), description: (e && e.message) || "", variant: "destructive" });
+    } finally {
+      setDoneBusy("");
+    }
+  };
+  // a new message / a "scale fish" alert while the page is open: a toast and a short sound (the first load only
+  // remembers what is already there)
+  const seenInbox = useRef(null);
+  useEffect(() => { unlockAudioOnFirstTouch(); }, []);
+  useEffect(() => {
+    if (!canManage) return;
+    const items = pendingInbox(rows);
+    if (seenInbox.current === null) {
+      seenInbox.current = new Set(items.map((i) => i.id));
+      return;
+    }
+    const fresh = items.filter((i) => !seenInbox.current.has(i.id));
+    fresh.forEach((i) => seenInbox.current.add(i.id));
+    if (fresh.length === 0) return;
+    const scale = fresh.some((i) => i.k === "scale");
+    toast({ title: scale ? t("ib.newScale") : t("ib.newMsg"), description: fresh.map((i) => i.name).join(", "), variant: scale ? "destructive" : undefined });
+    try { scheduleBeeps(Date.now(), scale ? 5 : 2, scale ? 0.8 : 0.5); } catch { /* no audio */ }
+  }, [rows, canManage]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the push notification of a participant's message wakes the page: read the registrations at once
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return undefined;
+    const onMsg = (e) => { if (e.data && e.data.type === "cc-comp-push" && e.data.kind === "inbox") load(true); };
+    navigator.serviceWorker.addEventListener("message", onMsg);
+    return () => navigator.serviceWorker.removeEventListener("message", onMsg);
+  }, [load]);
+
   const ackSummary = useMemo(() => {
     if (!ackEvent) return null;
     const list = rows.filter((r) => r.ackOn);
@@ -339,6 +388,9 @@ export default function CompetitionLive() {
             </Select>
           )}
 
+          {/* v6.020 — what the participants wrote to the organizer and the "scale fish" alerts */}
+          {canManage && <CompetitionInboxCard rows={rows} t={t} busyId={doneBusy} onDone={markDone} onReply={(it) => setReplyTo({ regId: it.regId, n: Date.now() })} />}
+
           <div className="grid gap-2.5 lg:grid-cols-2 items-start">
           <div className="rounded-xl bg-white border border-slate-100 dark:bg-card dark:border-border p-3 shadow-sm space-y-1">
             <h2 className="font-bold text-sm text-slate-800 dark:text-foreground">{comp.title}</h2>
@@ -370,6 +422,9 @@ export default function CompetitionLive() {
             comp={comp}
             canManage={canManage}
             ackSummary={ackSummary}
+            participants={participants}
+            replyTo={replyTo}
+            onReplyHandled={() => setReplyTo(null)}
             onChanged={() => load(true)}
           />
           </div>

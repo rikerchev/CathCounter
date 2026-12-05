@@ -4,6 +4,7 @@
 import { computeLiveCatch, computeOwnCatch, sessionKey, liveSig, buildLiveJson, mergeLiveJson, refreshLink, parseRaceTimes, parsePause, parseNotice } from "./competitionLink";
 import { computeStanding } from "./competitionLive";
 import { flushAcks, pendingAcks } from "./eventAck";
+import { parseMsgs, msgsFor, flushOut, pendingOut } from "./compInbox";
 
 // v6.010 — NO FISH MAY BE MISSING from the overall ranking: every change of the live catch is first written to a
 // small outbox in the device (it survives a closed session, a closed app and no signal) and is sent until the
@@ -142,6 +143,8 @@ export async function refreshLinkOnce(deps) {
   try {
     // v6.018 — the confirmations ("Разбрах") that could not be sent are sent now
     if (pendingAcks(deps).length > 0) flushAcks(deps);
+    // v6.020 — the messages / "scale fish" alerts for the organizer that could not be sent are sent now
+    if (pendingOut(deps).length > 0) flushOut(deps);
     const row = await api.get(link.regId);
     if (!row || row.id !== link.regId) return "none";
     store.patchCompetitionLink(refreshLink(store.getCompetition().link || link, row));
@@ -158,6 +161,9 @@ export async function refreshLinkOnce(deps) {
           // v6.013 — the pop-up message of the organizer (a new id = a new message)
           const notice = parseNotice(comp.race_notice);
           if (JSON.stringify(notice) !== JSON.stringify(curLink.notice || null)) store.patchCompetitionLink({ notice });
+          // v6.020 — the private messages of the organizer for this registration
+          const msgs = msgsFor(parseMsgs(comp.race_msgs), link.regId);
+          if (JSON.stringify(msgs) !== JSON.stringify(curLink.msgs || [])) store.patchCompetitionLink({ msgs });
         }
         // v6.013 — the provisional place in the overall ranking (the registrations are read about every 30 s)
         if (comp && comp.id === link.competitionId && api.listRegistrations && store.getCompetition().link) {

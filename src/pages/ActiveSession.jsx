@@ -26,6 +26,8 @@ import { getAllCatches, getAllPendingPhotos } from "@/lib/localDb";
 import { uploadAllPendingPhotos } from "@/lib/pendingPhotos";
 import { pushOnly, getOnlineStatus } from "@/lib/syncEngine";
 import * as sessionStore from "@/lib/sessionStore";
+import { sendToOrganizer } from "@/lib/compInbox";
+import { liveSyncDeps } from "@/hooks/useCompetitionLiveSync";
 import GroundbaitMixer from "@/components/GroundbaitMixer";
 import AppLockPrompt from "@/components/AppLockPrompt";
 import { useAppLockPrompt } from "@/hooks/useAppLockPrompt";
@@ -526,7 +528,12 @@ export default function ActiveSession() {
         landingRef.current = false;
         const fish = { weight: data.weight, species: data.species, duration: data.duration, scale: !!data.scale_fish };
         if (l.spot != null) sessionStore.commitSpotFish(l.spot, fish);
-        else sessionStore.commitCompetitionFish(fish);
+        else {
+          // v6.020 - a "кантарна риба" has to be weighed and released by the organizer: he is told at once
+          const cdSpot = sessionStore.getCompetition().cd ? sessionStore.getCompetition().cd.spot : null;
+          sessionStore.commitCompetitionFish(fish);
+          if (fish.scale) sendToOrganizer(liveSyncDeps, "scale", { weight: fish.weight, spot: cdSpot }).catch(() => {});
+        }
       }
       sessionStore.recordCatchTime();
       toast({ title: `${t("saveCatch.catchLogged")} — ${formatDuration(data.duration || 0)}` });

@@ -40,6 +40,45 @@ function parseRaceNotice(raw: unknown): { id: string; text: string; kind: string
   return null;
 }
 
+// v6.020 — Competition.race_msgs: the private messages of the organizer, [{id,text,at,to:[registration ids]}]
+function parseRaceMsgs(raw: unknown): { id: string; text: string; to: string[] }[] {
+  try {
+    const v = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!Array.isArray(v)) return [];
+    const out: { id: string; text: string; to: string[] }[] = [];
+    for (const m of v) {
+      if (!m || typeof m !== "object") continue;
+      const o = m as { id?: unknown; text?: unknown; to?: unknown };
+      const id = String(o.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+      const text = String(o.text || "").trim().slice(0, 500);
+      const to = Array.isArray(o.to) ? o.to.map((x) => String(x)).filter((x) => /^[A-Za-z0-9_-]{1,64}$/.test(x)).slice(0, 300) : [];
+      if (id && text && to.length > 0) out.push({ id, text, to });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+// v6.020 — CompetitionRegistration.msg_out: {"v":1,"items":[{id,k:"msg"|"scale",t,w,at,done}]}
+function parseOutItems(raw: unknown): { id: string; k: string; t: string; w: number; at: number; done: number }[] {
+  try {
+    const v = typeof raw === "string" ? JSON.parse(raw) : raw;
+    const items = v && typeof v === "object" && Array.isArray((v as { items?: unknown }).items) ? (v as { items: unknown[] }).items : [];
+    const out: { id: string; k: string; t: string; w: number; at: number; done: number }[] = [];
+    for (const m of items) {
+      if (!m || typeof m !== "object") continue;
+      const o = m as { id?: unknown; k?: unknown; t?: unknown; w?: unknown; at?: unknown; done?: unknown };
+      const id = String(o.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+      if (!id) continue;
+      out.push({ id, k: o.k === "scale" ? "scale" : "msg", t: String(o.t || "").slice(0, 500), w: Number(o.w) || 0, at: Number(o.at) || 0, done: Number(o.done) || 0 });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 function parseRacePause(raw: unknown): { paused: boolean; reason: string } {
   try {
     const v = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -88,12 +127,75 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     return json({ ok: true });
   }
 
+  // v6.020 — a participant tells the organizer (a message, or a "scale fish" alert): the item is read from HIS
+  // registration in the database (never taken from the caller) and sent to the phones of the organizer
+  if (action === "competition-inbox" && req.method === "POST") {
+    const body = await req.json().catch(() => ({}));
+    const competitionId = typeof body.competition_id === "string" ? body.competition_id : "";
+    const registrationId = typeof body.registration_id === "string" ? body.registration_id : "";
+    const itemId = typeof body.item_id === "string" ? body.item_id : "";
+    if (!competitionId || !registrationId || !itemId) return json({ error: "competition_id, registration_id and item_id are required" }, 400);
+    const regs = await sql<{ id: string; competition_id: string; participant_name: string | null; created_by_id: string | null; registered_by_email: string | null; assigned_sector: string | null; assigned_box: string | number | null; msg_out?: string | null }[]>`
+      SELECT * FROM competition_registrations WHERE id = ${registrationId} AND competition_id = ${competitionId}
+    `;
+    const reg = regs[0];
+    if (!reg) return json({ error: "Not found" }, 404);
+    const mine = reg.created_by_id === user.id || (!!reg.registered_by_email && reg.registered_by_email.toLowerCase() === String(user.email || "").toLowerCase());
+    if (!isAdmin(user) && !mine) return json({ error: "Forbidden" }, 403);
+    const item = parseOutItems(reg.msg_out).find((x) => x.id === itemId);
+    if (!item || item.done || (item.at && Date.now() - item.at > 2 * 3600 * 1000)) return json({ error: "No message" }, 400);
+    const comps = await sql<{ id: string; created_by_id: string | null; water_body_id: string | null }[]>`SELECT id, created_by_id, water_body_id FROM competitions WHERE id = ${competitionId}`;
+    const comp = comps[0];
+    if (!comp) return json({ error: "Not found" }, 404);
+    const organizers: string[] = [];
+    if (comp.created_by_id) organizers.push(comp.created_by_id);
+    if (comp.water_body_id) {
+      const wbs = await sql<{ created_by_id: string | null }[]>`SELECT created_by_id FROM water_bodies WHERE id = ${comp.water_body_id}`;
+      if (wbs[0] && wbs[0].created_by_id && !organizers.includes(wbs[0].created_by_id)) organizers.push(wbs[0].created_by_id);
+    }
+    if (organizers.length === 0) return json({ devices: 0, sent: 0, failed: 0, removed: 0 });
+    await ensurePushTables();
+    await ensureNotifyColumn();
+    const keys = await getVapidKeys();
+    const devices = await sql<{ endpoint: string; p256dh: string; auth: string; language: string | null }[]>`
+      SELECT s.endpoint, s.p256dh, s.auth, u.language
+      FROM push_subscriptions s JOIN users u ON u.id = s.user_id
+      WHERE s.user_id IN ${sql(organizers)}
+    `;
+    const who = String(reg.participant_name || "").trim() || "—";
+    const place = [reg.assigned_sector ? String(reg.assigned_sector).trim() : "", reg.assigned_box != null && String(reg.assigned_box).trim() ? String(reg.assigned_box).trim() : ""].filter(Boolean).join("·");
+    let sent = 0;
+    let failed = 0;
+    let removed = 0;
+    await Promise.all(
+      devices.map(async (d: { endpoint: string; p256dh: string; auth: string; language: string | null }) => {
+        const text = pauseText(d.language);
+        const message =
+          item.k === "scale"
+            ? { kind: "inbox", title: text.scaleTitle, body: `${who}${place ? ` (${place})` : ""}${item.w > 0 ? ` — ${item.w} kg` : ""}`, tag: `catchcount-inbox-${item.id}`, competitionId, url: "/competition-live" }
+            : { kind: "inbox", title: text.inboxTitle, body: `${who}: ${item.t}`.slice(0, 300), tag: `catchcount-inbox-${item.id}`, competitionId, url: "/competition-live" };
+        try {
+          const status = await sendWebPush(d, message, keys);
+          if (status >= 200 && status < 300) sent += 1;
+          else if (status === 404 || status === 410) {
+            removed += 1;
+            await sql`DELETE FROM push_subscriptions WHERE endpoint = ${d.endpoint}`;
+          } else failed += 1;
+        } catch (e) {
+          console.warn("[push] inbox send failed:", e);
+          failed += 1;
+        }
+      }),
+    );
+    return json({ devices: devices.length, sent, failed, removed });
+  }
+
   if ((action === "competition-pause" || action === "competition-message") && req.method === "POST") {
     const body = await req.json().catch(() => ({}));
     const competitionId = typeof body.competition_id === "string" ? body.competition_id : "";
     if (!competitionId) return json({ error: "competition_id is required" }, 400);
 
-    const comps = await sql<{ id: string; title: string | null; created_by_id: string | null; water_body_id: string | null; race_pause: string | null; race_notice?: string | null }[]>`
+    const comps = await sql<{ id: string; title: string | null; created_by_id: string | null; water_body_id: string | null; race_pause: string | null; race_notice?: string | null; race_msgs?: string | null }[]>`
       SELECT * FROM competitions WHERE id = ${competitionId}
     `;
     const comp = comps[0];
@@ -110,6 +212,8 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     // v6.013 — what is sent comes from the database (the organizer saved it in the competition first), never from the caller
     let build: (text: ReturnType<typeof pauseText>) => Record<string, unknown>;
     let paused = false;
+    // v6.020 — a private message goes only to the registrations it is for (null = everybody registered)
+    let onlyTo: string[] | null = null;
     if (action === "competition-pause") {
       const state = parseRacePause(comp.race_pause);
       paused = state.paused;
@@ -118,9 +222,17 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
           ? { kind: "pause", title: text.pauseTitle, body: state.reason ? `${state.reason} — ${text.pauseBody}` : text.pauseBody, tag: "catchcount-comp-pause", competitionId, url: "/active-session" }
           : { kind: "resume", title: text.resumeTitle, body: text.resumeBody, tag: "catchcount-comp-pause", competitionId, url: "/active-session" };
     } else {
-      const notice = parseRaceNotice(comp.race_notice);
-      if (!notice) return json({ error: "No message" }, 400);
-      build = (text) => ({ kind: "notice", title: notice.kind === "times" ? text.timesTitle : text.noticeTitle, body: notice.text, tag: `catchcount-comp-notice-${notice.id}`, competitionId, url: "/active-session" });
+      const messageId = typeof body.message_id === "string" ? body.message_id : "";
+      if (messageId) {
+        const msg = parseRaceMsgs(comp.race_msgs).find((m) => m.id === messageId);
+        if (!msg) return json({ error: "No message" }, 400);
+        onlyTo = msg.to;
+        build = (text) => ({ kind: "notice", title: text.privateTitle, body: msg.text, tag: `catchcount-comp-notice-${msg.id}`, competitionId, url: "/active-session" });
+      } else {
+        const notice = parseRaceNotice(comp.race_notice);
+        if (!notice) return json({ error: "No message" }, 400);
+        build = (text) => ({ kind: "notice", title: notice.kind === "times" ? text.timesTitle : text.noticeTitle, body: notice.text, tag: `catchcount-comp-notice-${notice.id}`, competitionId, url: "/active-session" });
+      }
     }
 
     await ensurePushTables();
@@ -128,17 +240,19 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     const keys = await getVapidKeys();
 
     // the devices of the people registered in the competition (their own registration, or one made for them)
+    const only1 = onlyTo ? sql`AND r.id IN ${sql(onlyTo)}` : sql``;
+    const only2 = onlyTo ? sql`AND r2.id IN ${sql(onlyTo)}` : sql``;
     const devices = await sql<{ endpoint: string; p256dh: string; auth: string; language: string | null }[]>`
       SELECT s.endpoint, s.p256dh, s.auth, u.language
       FROM push_subscriptions s
       JOIN users u ON u.id = s.user_id
       WHERE s.user_id IN (
         SELECT r.created_by_id FROM competition_registrations r
-        WHERE r.competition_id = ${competitionId} AND r.status <> 'cancelled' AND r.created_by_id IS NOT NULL
+        WHERE r.competition_id = ${competitionId} AND r.status <> 'cancelled' AND r.created_by_id IS NOT NULL ${only1}
         UNION
         SELECT u2.id FROM users u2
         JOIN competition_registrations r2 ON lower(u2.email) = lower(r2.registered_by_email)
-        WHERE r2.competition_id = ${competitionId} AND r2.status <> 'cancelled'
+        WHERE r2.competition_id = ${competitionId} AND r2.status <> 'cancelled' ${only2}
       )
     `;
 

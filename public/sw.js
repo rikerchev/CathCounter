@@ -188,14 +188,15 @@ self.addEventListener("push", (event) => {
     data = {};
   }
   // v6.013 — kind: "pause" | "resume" | "notice" (the message of the organizer, same signal as a pause)
-  const kind = data.kind === "resume" ? "resume" : data.kind === "notice" ? "notice" : "pause";
-  const pause = kind !== "resume";
+  // v6.020 — "inbox": a message / a scale fish alert of a participant, for the organizer (3 x 1.2 s, stays until touched)
+  const kind = data.kind === "resume" ? "resume" : data.kind === "notice" ? "notice" : data.kind === "inbox" ? "inbox" : "pause";
+  const pause = kind !== "resume" && kind !== "inbox";
   const title = data.title || "CatchCount";
   const options = {
     body: data.body || "",
     tag: data.tag || "catchcount-comp-pause",
     renotify: true,
-    requireInteraction: pause,
+    requireInteraction: pause || kind === "inbox",
     silent: false,
     vibrate: pause ? PAUSE_VIBRATE : RESUME_VIBRATE,
     icon: "/icon-192.png",

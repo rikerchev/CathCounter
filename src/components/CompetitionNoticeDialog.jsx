@@ -48,9 +48,17 @@ export default function CompetitionNoticeDialog() {
 
   const comp = sessionStore.getCompetition();
   const link = comp && comp.enabled ? comp.link : null;
-  const notice = link && !link.invalid ? link.notice : null;
-  const fresh = !!notice && (!notice.at || Date.now() - notice.at < OLD_MS);
-  const open = !!notice && fresh && !readList(ACK_KEY).includes(notice.id);
+  // v6.020 — the message to everybody and the private messages for this angler; the oldest one not confirmed yet is shown
+  const cands = [];
+  if (link && !link.invalid) {
+    if (link.notice) cands.push(link.notice);
+    for (const m of link.msgs || []) cands.push({ ...m, priv: true });
+  }
+  const acked = readList(ACK_KEY);
+  const notice = cands
+    .filter((n) => (!n.at || Date.now() - n.at < OLD_MS) && !acked.includes(n.id))
+    .sort((a, b) => (a.at || 0) - (b.at || 0))[0] || null;
+  const open = !!notice;
 
   // the signal: once for every message (also when the page is opened again with the message still waiting)
   useEffect(() => {
@@ -63,7 +71,7 @@ export default function CompetitionNoticeDialog() {
     } catch {
       // no audio here
     }
-    fireAlert({ title: notice.kind === "times" ? t("nt.timesTitle") : t("nt.title"), body: notice.text, tag: `catchcount-comp-notice-${notice.id}`, vibrate: PAUSE_VIBRATE });
+    fireAlert({ title: notice.priv ? t("nt.privateTitle") : notice.kind === "times" ? t("nt.timesTitle") : t("nt.title"), body: notice.text, tag: `catchcount-comp-notice-${notice.id}`, vibrate: PAUSE_VIBRATE });
   }, [open, notice ? notice.id : ""]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open) return null;
@@ -82,7 +90,7 @@ export default function CompetitionNoticeDialog() {
       <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-card shadow-2xl border-2 border-amber-400 overflow-hidden">
         <div className="bg-amber-500 text-white px-4 py-3 flex items-center gap-2">
           <Megaphone className="w-6 h-6 shrink-0" />
-          <p id="notice-title" className="font-extrabold text-base leading-tight">{isTimes ? t("nt.timesTitle") : t("nt.title")}</p>
+          <p id="notice-title" className="font-extrabold text-base leading-tight">{notice.priv ? t("nt.privateTitle") : isTimes ? t("nt.timesTitle") : t("nt.title")}</p>
         </div>
         <div className="px-4 py-4 space-y-3">
           {isTimes ? (

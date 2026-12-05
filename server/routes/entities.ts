@@ -99,11 +99,13 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   baits: ["brand"],
   // v6.003 — live_catch: the unofficial catch a participant reports from Competition mode (JSON, see src/lib/competitionLink.js)
   // v6.018 — ack_state: which messages (pause, resume, message, new times) the participant confirmed with "Разбрах" (JSON, see parseAck)
-  competition_registrations: ["live_catch", "ack_state"],
+  competition_registrations: ["live_catch", "ack_state", "msg_out"],
   // v6.005 — race_times: the times of the race the organizer sets (JSON, see src/lib/competitionLink.js)
   // v6.011 — race_pause: the pause of the race set by the organizer (JSON, see src/lib/competitionLink.js)
   // v6.013 — race_notice: the pop-up message of the organizer to the participants (JSON, see parseNotice)
-  competitions: ["race_times", "race_pause", "race_notice"],
+  // v6.020 — race_msgs: the private messages of the organizer to chosen participants (JSON list, see src/lib/compInbox.js);
+  // msg_out (registration): what the participant sends to the organizer - his messages and the scale fish alerts
+  competitions: ["race_times", "race_pause", "race_notice", "race_msgs"],
 };
 const merchantBannerEnsured = new Map<string, Promise<void>>();
 function ensureMerchantBannerColumns(table: string): Promise<void> {

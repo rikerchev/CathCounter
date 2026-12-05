@@ -287,7 +287,10 @@ export const base44 = {
     unsubscribe: (endpoint) => apiFetch("/api/push/unsubscribe", { method: "POST", body: { endpoint } }),
     competitionPause: (competitionId) => apiFetch("/api/push/competition-pause", { method: "POST", body: { competition_id: competitionId } }),
     // v6.013 — the message of the organizer (saved in Competition.race_notice first)
-    competitionMessage: (competitionId) => apiFetch("/api/push/competition-message", { method: "POST", body: { competition_id: competitionId } }),
+    // v6.020 — messageId: a private message (Competition.race_msgs) goes only to the participants it is for
+    competitionMessage: (competitionId, messageId) => apiFetch("/api/push/competition-message", { method: "POST", body: messageId ? { competition_id: competitionId, message_id: messageId } : { competition_id: competitionId } }),
+    // v6.020 — a participant tells the organizer (his registration's msg_out item): the organizer's phones get the notification
+    competitionInbox: (competitionId, registrationId, itemId) => apiFetch("/api/push/competition-inbox", { method: "POST", body: { competition_id: competitionId, registration_id: registrationId, item_id: itemId } }),
   },
 
   functions: {

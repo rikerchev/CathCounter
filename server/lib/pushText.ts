@@ -1,6 +1,6 @@
 // v6.012 — the text of the push notification about the pause of a race, in the language of the user (users.language;
 // bg when it is not known). Same words as the banner in the app (src/lib/translations/pause6.js).
-export interface PauseText { pauseTitle: string; pauseBody: string; resumeTitle: string; resumeBody: string; noticeTitle: string; timesTitle: string }
+export interface PauseText { pauseTitle: string; pauseBody: string; resumeTitle: string; resumeBody: string; noticeTitle: string; timesTitle: string; privateTitle: string; inboxTitle: string; scaleTitle: string }
 
 export const PAUSE_TEXT: Record<string, PauseText> = {
   bg: {
@@ -10,6 +10,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "Състезанието е подновено — може да продължите улова.",
     noticeTitle: "Съобщение от организатора",
     timesTitle: "Промяна на часовете в състезанието",
+    privateTitle: "Лично съобщение от организатора",
+    inboxTitle: "Съобщение от участник",
+    scaleTitle: "Кантарна риба — да се изтегли и освободи",
   },
   en: {
     pauseTitle: "THE COMPETITION IS PAUSED",
@@ -18,6 +21,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "The competition is resumed — you may fish again.",
     noticeTitle: "Message from the organizer",
     timesTitle: "Race times changed",
+    privateTitle: "Private message from the organizer",
+    inboxTitle: "Message from a participant",
+    scaleTitle: "Scale fish — weigh and release",
   },
   cs: {
     pauseTitle: "SOUTĚŽ JE POZASTAVENA",
@@ -26,6 +32,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "Soutěž je obnovena — můžete lovit dál.",
     noticeTitle: "Zpráva od pořadatele",
     timesTitle: "Změna časů závodu",
+    privateTitle: "Soukromá zpráva od pořadatele",
+    inboxTitle: "Zpráva od účastníka",
+    scaleTitle: "Vážená ryba — zvážit a pustit",
   },
   de: {
     pauseTitle: "DER WETTBEWERB IST PAUSIERT",
@@ -34,6 +43,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "Der Wettbewerb wird fortgesetzt — Sie dürfen wieder angeln.",
     noticeTitle: "Nachricht des Veranstalters",
     timesTitle: "Wettkampfzeiten geändert",
+    privateTitle: "Persönliche Nachricht des Veranstalters",
+    inboxTitle: "Nachricht eines Teilnehmers",
+    scaleTitle: "Waagefisch — wiegen und freilassen",
   },
   es: {
     pauseTitle: "LA COMPETICIÓN ESTÁ EN PAUSA",
@@ -42,6 +54,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "La competición se ha reanudado: puede volver a pescar.",
     noticeTitle: "Mensaje del organizador",
     timesTitle: "Cambio de horarios de la competición",
+    privateTitle: "Mensaje privado del organizador",
+    inboxTitle: "Mensaje de un participante",
+    scaleTitle: "Pez para pesar — pesar y liberar",
   },
   fr: {
     pauseTitle: "LA COMPÉTITION EST EN PAUSE",
@@ -50,6 +65,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "La compétition a repris : vous pouvez pêcher de nouveau.",
     noticeTitle: "Message de l'organisateur",
     timesTitle: "Horaires de la compétition modifiés",
+    privateTitle: "Message privé de l'organisateur",
+    inboxTitle: "Message d'un participant",
+    scaleTitle: "Poisson à peser — peser et relâcher",
   },
   hu: {
     pauseTitle: "A VERSENY SZÜNETEL",
@@ -58,6 +76,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "A verseny folytatódik — újra horgászhat.",
     noticeTitle: "Üzenet a szervezőtől",
     timesTitle: "A verseny időpontjai megváltoztak",
+    privateTitle: "Személyes üzenet a szervezőtől",
+    inboxTitle: "Üzenet egy résztvevőtől",
+    scaleTitle: "Mérlegelendő hal — mérni és elengedni",
   },
   it: {
     pauseTitle: "LA GARA È IN PAUSA",
@@ -66,6 +87,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "La gara è ripresa: puoi tornare a pescare.",
     noticeTitle: "Messaggio dell'organizzatore",
     timesTitle: "Orari della gara modificati",
+    privateTitle: "Messaggio privato dell'organizzatore",
+    inboxTitle: "Messaggio di un partecipante",
+    scaleTitle: "Pesce da pesare — pesare e rilasciare",
   },
   mk: {
     pauseTitle: "НАТПРЕВАРОТ Е ПАУЗИРАН",
@@ -74,6 +98,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "Натпреварот е продолжен — можете да продолжите со риболов.",
     noticeTitle: "Порака од организаторот",
     timesTitle: "Промена на часовите на натпреварот",
+    privateTitle: "Лична порака од организаторот",
+    inboxTitle: "Порака од учесник",
+    scaleTitle: "Риба за мерење — измери и пушти",
   },
   nl: {
     pauseTitle: "DE WEDSTRIJD IS GEPAUZEERD",
@@ -82,6 +109,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "De wedstrijd is hervat — u mag weer vissen.",
     noticeTitle: "Bericht van de organisator",
     timesTitle: "Wedstrijdtijden gewijzigd",
+    privateTitle: "Privébericht van de organisator",
+    inboxTitle: "Bericht van een deelnemer",
+    scaleTitle: "Vis om te wegen — wegen en vrijlaten",
   },
   pl: {
     pauseTitle: "ZAWODY SĄ WSTRZYMANE",
@@ -90,6 +120,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "Zawody zostały wznowione — możesz łowić dalej.",
     noticeTitle: "Wiadomość od organizatora",
     timesTitle: "Zmiana godzin zawodów",
+    privateTitle: "Prywatna wiadomość od organizatora",
+    inboxTitle: "Wiadomość od uczestnika",
+    scaleTitle: "Ryba do zważenia — zważyć i wypuścić",
   },
   ro: {
     pauseTitle: "COMPETIȚIA ESTE PE PAUZĂ",
@@ -98,6 +131,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "Competiția a fost reluată — puteți pescui din nou.",
     noticeTitle: "Mesaj de la organizator",
     timesTitle: "Orele concursului s-au schimbat",
+    privateTitle: "Mesaj privat de la organizator",
+    inboxTitle: "Mesaj de la un participant",
+    scaleTitle: "Pește de cântărit — cântărește și eliberează",
   },
   ru: {
     pauseTitle: "СОРЕВНОВАНИЕ НА ПАУЗЕ",
@@ -106,6 +142,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "Соревнование возобновлено — можно продолжать ловлю.",
     noticeTitle: "Сообщение организатора",
     timesTitle: "Изменено время соревнования",
+    privateTitle: "Личное сообщение организатора",
+    inboxTitle: "Сообщение участника",
+    scaleTitle: "Рыба на взвешивание — взвесить и отпустить",
   },
   sk: {
     pauseTitle: "SÚŤAŽ JE POZASTAVENÁ",
@@ -114,6 +153,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "Súťaž je obnovená — môžete loviť ďalej.",
     noticeTitle: "Správa od organizátora",
     timesTitle: "Zmena časov súťaže",
+    privateTitle: "Súkromná správa od organizátora",
+    inboxTitle: "Správa od účastníka",
+    scaleTitle: "Vážená ryba — odvážiť a pustiť",
   },
   sr: {
     pauseTitle: "ТАКМИЧЕЊЕ ЈЕ ПАУЗИРАНО",
@@ -122,6 +164,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "Такмичење је настављено — можете да наставите са пецањем.",
     noticeTitle: "Порука организатора",
     timesTitle: "Promena vremena takmičenja",
+    privateTitle: "Privatna poruka organizatora",
+    inboxTitle: "Poruka učesnika",
+    scaleTitle: "Riba za merenje — izmeriti i pustiti",
   },
   tr: {
     pauseTitle: "YARIŞMA DURAKLATILDI",
@@ -130,6 +175,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "Yarışma sürdürüldü — yeniden avlanabilirsiniz.",
     noticeTitle: "Organizatörden mesaj",
     timesTitle: "Yarış saatleri değişti",
+    privateTitle: "Organizatörden özel mesaj",
+    inboxTitle: "Katılımcıdan mesaj",
+    scaleTitle: "Tartılacak balık — tart ve bırak",
   },
   uk: {
     pauseTitle: "ЗМАГАННЯ НА ПАУЗІ",
@@ -138,6 +186,9 @@ export const PAUSE_TEXT: Record<string, PauseText> = {
     resumeBody: "Змагання відновлено — можна продовжувати ловлю.",
     noticeTitle: "Повідомлення організатора",
     timesTitle: "Змінено час змагання",
+    privateTitle: "Особисте повідомлення організатора",
+    inboxTitle: "Повідомлення учасника",
+    scaleTitle: "Риба на зважування — зважити й відпустити",
   },
 };
 

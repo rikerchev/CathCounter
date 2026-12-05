@@ -10,6 +10,7 @@
 // It is UNOFFICIAL: the official results (catch_results / catch_results_scale) stay with the organizer, the
 // live page shows the official kilograms when there are some and the live ones otherwise (marked as live).
 import { COMP_KEYS, resolveTimes } from "./competition";
+import { parseMsgs, msgsFor } from "./compInbox";
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -163,6 +164,8 @@ export function competitionEvents(comp) {
   }
   const notice = parseNotice(comp.race_notice);
   if (notice && notice.at) out.push({ id: notice.id, kind: notice.kind === "times" ? "times" : "notice", at: notice.at });
+  // v6.020 — the private messages: only the registrations in `to` have to confirm them
+  for (const m of parseMsgs(comp.race_msgs)) out.push({ id: m.id, kind: "private", at: m.at, to: m.to });
   return out.sort((a, b) => a.at - b.at);
 }
 
@@ -314,6 +317,8 @@ export function makeLink(comp, reg, sid = "v1") {
     pause: parsePause(comp.race_pause),
     // v6.013 — the last pop-up message of the organizer (see parseNotice) and the provisional place of the angler
     notice: parseNotice(comp.race_notice),
+    // v6.020 — the private messages of the organizer for THIS registration
+    msgs: msgsFor(parseMsgs(comp.race_msgs), reg.id),
     standing: null,
   };
 }

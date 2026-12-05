@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { Link2, Loader2, RefreshCw, X, CheckCircle2, AlertTriangle, Pencil, Trophy, ArrowUp, ArrowDown } from "lucide-react";
+import { Link2, Loader2, RefreshCw, X, CheckCircle2, AlertTriangle, Pencil, Trophy, ArrowUp, ArrowDown, MessageSquare } from "lucide-react";
+import OrganizerMessageDialog from "@/components/OrganizerMessageDialog";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -238,6 +239,7 @@ export function StandingLines({ standing }) {
 export default function CompetitionLink({ competition }) {
   const { t, lang } = useLanguage();
   const [open, setOpen] = useState(false);
+  const [msgOpen, setMsgOpen] = useState(false); // v6.020 - a message to the organizer
   const { user } = useAuth();
   const { toast } = useToast();
   const link = competition.link || null;
@@ -309,6 +311,11 @@ export default function CompetitionLink({ competition }) {
               <p className="text-[11px] text-red-600 dark:text-red-400 mt-0.5" data-testid="cmpl-error">{t("cmpl.syncError")}: {link.error}</p>
             )}
           </div>
+          {!link.invalid && (
+            <button type="button" onClick={() => setMsgOpen(true)} aria-label={t("mo.btn")} title={t("mo.btn")} className="p-1.5 rounded-lg text-cyan-700 hover:bg-cyan-50 dark:text-cyan-400 dark:hover:bg-accent" data-testid="mo-open">
+              <MessageSquare className="w-4 h-4" />
+            </button>
+          )}
           <button type="button" onClick={() => setOpen(true)} aria-label={t("cmpl.change")} title={t("cmpl.change")} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-accent">
             <Pencil className="w-4 h-4" />
           </button>
@@ -318,6 +325,7 @@ export default function CompetitionLink({ competition }) {
         </div>
       )}
       <LinkDialog open={open} onOpenChange={setOpen} link={link} />
+      {link && !link.invalid && <OrganizerMessageDialog open={msgOpen} onOpenChange={setMsgOpen} />}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import DialogSaveBar from "@/components/DialogSaveBar";
 import { TimeField } from "@/components/CompetitionPanel";
 import { COMP_KEYS } from "@/lib/competition";
 import { parseRaceTimes, stringifyRaceTimes, parsePause, stringifyPause, startPause, endPause, raceStatus, pausedTotal, parseNotice, makeNotice, stringifyNotice } from "@/lib/competitionLink";
+import { makeMsg, addMsg } from "@/lib/compInbox";
 
 // v6.011 — "Състезание в реално време": the TIMER of the race (what stage it is in and how long to the next
 // time), for everybody who follows it; for the organizer / the administrator also the editing of the times
@@ -28,7 +29,7 @@ export function fmtClock(ms) {
 }
 const hm = (ts) => (ts == null ? "—" : new Date(ts).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" }));
 
-export default function CompetitionTimerCard({ comp, canManage, onChanged, ackSummary = null }) {
+export default function CompetitionTimerCard({ comp, canManage, onChanged, ackSummary = null, participants = [], replyTo = null, onReplyHandled = null }) {
   const { t } = useLanguage();
   const { toast } = useToast();
   const [now, setNow] = useState(Date.now());
@@ -40,6 +41,19 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged, ackSu
   // v6.013 — the pop-up message to the participants
   const [msgOpen, setMsgOpen] = useState(false);
   const [msgText, setMsgText] = useState("");
+  // v6.020 - to everybody, or to the chosen participants only (their registration ids)
+  const [msgTo, setMsgTo] = useState("all");
+  const [msgSel, setMsgSel] = useState([]);
+
+  // "Отговори" on a message of a participant: the dialog opens with him chosen
+  useEffect(() => {
+    if (!replyTo) return;
+    setMsgTo("sel");
+    setMsgSel([replyTo.regId]);
+    setMsgText("");
+    setMsgOpen(true);
+    if (onReplyHandled) onReplyHandled();
+  }, [replyTo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -70,7 +84,39 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged, ackSu
   const lastNotice = parseNotice(comp && comp.race_notice);
 
   // v6.013 — the message is saved in the competition first (every device reads it there), then the phones are told
+  // v6.020 - a private message: saved in the competition's list first, then only the chosen phones are told
+  const sendPrivate = async () => {
+    const msg = makeMsg(msgText, msgSel);
+    if (!msg) return;
+    setBusy(true);
+    try {
+      let latest = comp;
+      try {
+        const fresh = await base44.entities.Competition.get(comp.id);
+        if (fresh && fresh.id === comp.id) latest = fresh;
+      } catch {
+        // the copy on the screen
+      }
+      await base44.entities.Competition.update(comp.id, { race_msgs: addMsg(latest.race_msgs, msg) });
+      setMsgOpen(false);
+      setMsgText("");
+      toast({ title: `${t("ms.sentTo")}: ${msg.to.length}` });
+      if (onChanged) await onChanged();
+      try {
+        const r = await base44.push.competitionMessage(comp.id, msg.id);
+        if (r && r.devices > 0) toast({ title: `${t("tm.push.sent")}: ${r.sent}/${r.devices}` });
+      } catch {
+        toast({ title: t("tm.push.fail"), variant: "destructive" });
+      }
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const sendNotice = async () => {
+    if (msgTo === "sel") return sendPrivate();
     const notice = makeNotice(msgText);
     if (!notice) return;
     setBusy(true);
@@ -241,7 +287,7 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged, ackSu
               <PauseCircle className="w-3.5 h-3.5 mr-1" /> {t("tm.pause")}
             </Button>
           )}
-          <Button type="button" variant="outline" className="min-h-[34px] h-auto py-1 px-2 text-xs leading-tight whitespace-normal flex-1 min-w-[120px]" onClick={() => setMsgOpen(true)} data-testid="timer-notice">
+          <Button type="button" variant="outline" className="min-h-[34px] h-auto py-1 px-2 text-xs leading-tight whitespace-normal flex-1 min-w-[120px]" onClick={() => { setMsgTo("all"); setMsgSel([]); setMsgOpen(true); }} data-testid="timer-notice">
             <Megaphone className="w-3.5 h-3.5 mr-1" /> {t("nt.send")}
           </Button>
         </div>
@@ -297,6 +343,31 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged, ackSu
           </DialogHeader>
           <div className="space-y-2">
             <p className="text-sm text-slate-600 dark:text-muted-foreground">{t("nt.hint")}</p>
+            {/* v6.020 - to whom */}
+            <div className="space-y-1.5" data-testid="msg-to">
+              <p className="text-xs font-semibold text-slate-600 dark:text-muted-foreground">{t("ms.to")}</p>
+              <div className="flex gap-1.5">
+                <button type="button" onClick={() => setMsgTo("all")} className={`flex-1 min-h-[36px] rounded-lg border text-xs font-semibold ${msgTo === "all" ? "bg-cyan-600 border-cyan-600 text-white" : "border-slate-300 dark:border-border text-slate-700 dark:text-foreground"}`} data-testid="msg-to-all">{t("ms.all")}</button>
+                <button type="button" onClick={() => setMsgTo("sel")} className={`flex-1 min-h-[36px] rounded-lg border text-xs font-semibold ${msgTo === "sel" ? "bg-cyan-600 border-cyan-600 text-white" : "border-slate-300 dark:border-border text-slate-700 dark:text-foreground"}`} data-testid="msg-to-sel">{t("ms.selected")}{msgSel.length ? ` (${msgSel.length})` : ""}</button>
+              </div>
+              {msgTo === "sel" && (
+                <div className="max-h-44 overflow-y-auto rounded-lg border border-slate-200 dark:border-border divide-y divide-slate-100 dark:divide-border" data-testid="msg-recipients">
+                  {participants.map((p) => (
+                    <label key={p.id} className="flex items-center gap-2 px-2 py-1.5 text-sm cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={msgSel.includes(p.id)}
+                        onChange={(e) => setMsgSel((cur) => (e.target.checked ? [...cur, p.id] : cur.filter((x) => x !== p.id)))}
+                        data-testid={`msg-rcpt-${p.id}`}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                      {p.place && <span className="text-[11px] text-slate-400 shrink-0">{p.place}</span>}
+                    </label>
+                  ))}
+                  {participants.length === 0 && <p className="px-2 py-2 text-xs text-slate-400">{t("cl.noParticipants")}</p>}
+                </div>
+              )}
+            </div>
             <textarea
               value={msgText}
               onChange={(e) => setMsgText(e.target.value)}
@@ -310,7 +381,7 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged, ackSu
           </div>
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" className="min-h-[44px]" onClick={() => setMsgOpen(false)} disabled={busy}>{t("common.cancel")}</Button>
-            <Button type="button" className="min-h-[44px] bg-cyan-600 hover:bg-cyan-700 text-white" onClick={sendNotice} disabled={busy || !msgText.trim()} data-testid="notice-send">
+            <Button type="button" className="min-h-[44px] bg-cyan-600 hover:bg-cyan-700 text-white" onClick={sendNotice} disabled={busy || !msgText.trim() || (msgTo === "sel" && msgSel.length === 0)} data-testid="notice-send">
               {busy && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}{t("nt.sendBtn")}
             </Button>
           </DialogFooter>

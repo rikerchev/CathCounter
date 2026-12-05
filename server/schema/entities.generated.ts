@@ -249,6 +249,8 @@ export const ENTITIES: Record<string, EntityDef> = {
       // v6.011 — the pause of the race (JSON text, see src/lib/competitionLink.js parsePause); set by the organizer
       { name: "race_pause", type: "string", required: false },
       { name: "race_notice", type: "string", required: false },
+      // v6.020 — the private messages of the organizer to chosen participants (JSON list, see src/lib/compInbox.js)
+      { name: "race_msgs", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },
@@ -332,6 +334,9 @@ export const ENTITIES: Record<string, EntityDef> = {
       // v6.018 — which messages of the organizer (pause, resume, message, new times) the participant confirmed with
       // "Разбрах" (JSON text, see parseAck in src/lib/competitionLink.js). Same `update` rule as live_catch.
       { name: "ack_state", type: "string", required: false },
+      // v6.020 — what the participant sends to the organizer: his messages and the "scale fish" alerts, and what the
+      // organizer marked as done (JSON text, see src/lib/compInbox.js). Same `update` rule as live_catch.
+      { name: "msg_out", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

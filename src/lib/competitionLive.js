@@ -7,6 +7,7 @@ import {
 } from "./competitionResults";
 import { findPin, normLabel } from "./boxMap";
 import { parseLiveCatch, parseAck, matchRegistrations } from "./competitionLink";
+import { parseOut } from "./compInbox";
 
 export function fmtKg(n) {
   const v = Math.round((Number(n) || 0) * 100) / 100;
@@ -46,6 +47,8 @@ export function buildRows(comp, regs, userId) {
       reserve: r.slot_type === "reserve",
       // v6.018 — which messages of the organizer the participant confirmed with "Разбрах" ({id: time})
       ack: parseAck(r.ack_state),
+      // v6.020 — what the participant sent to the organizer (messages and "scale fish" alerts)
+      out: parseOut(r.msg_out),
       mine: !!userId && r.created_by_id === userId,
       order: i,
     };

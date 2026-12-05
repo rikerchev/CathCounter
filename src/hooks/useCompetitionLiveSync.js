@@ -21,6 +21,8 @@ export const liveSyncDeps = {
     update: (id, data) => base44.entities.CompetitionRegistration.update(id, data),
     get: (id) => base44.entities.CompetitionRegistration.get(id),
     getCompetition: (id) => base44.entities.Competition.get(id),
+    // v6.020 — tells the organizer's phones that a message / a scale fish alert was written to the registration
+    pushInbox: (competitionId, registrationId, itemId) => base44.push.competitionInbox(competitionId, registrationId, itemId),
     // v6.013 — the participants of the competition (the provisional ranking)
     listRegistrations: (competitionId) => base44.entities.CompetitionRegistration.filter({ competition_id: competitionId }),
   },
