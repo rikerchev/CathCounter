@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { base44 } from "@/api/base44Client";
 import CompetitionPanel from "@/components/CompetitionPanel";
 import CompetitionLink from "@/components/CompetitionLink";
+import { activateCompetitionAlerts } from "@/lib/compPush";
 import CompetitionSession from "@/components/CompetitionSession";
 import SpotSession from "@/components/SpotSession";
 import SpotSetup from "@/components/SpotSetup";
@@ -636,6 +637,8 @@ export default function ActiveSession() {
             // v5.001 — the competition has 3 spots at most: the surplus spots of the normal session are dropped
             if (e.target.checked && sessionStore.getRods().length > MAX_COMPETITION_RODS && !window.confirm(t("spot.trimConfirm"))) return;
             sessionStore.setCompetitionEnabled(e.target.checked);
+            // v6.013 — the alerts (notifications, push for a pause / message, sound) turn on by themselves
+            if (e.target.checked) activateCompetitionAlerts();
             setRods(sessionStore.getRods());
             setCompetition(sessionStore.getCompetition());
           }}

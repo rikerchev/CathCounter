@@ -31,6 +31,7 @@ import Locations from './pages/Locations';
 import PersonalBest from './pages/PersonalBest';
 import BaitInventory from './pages/BaitInventory';
 import Profile from './pages/Profile';
+import AppSettings from './pages/AppSettings';
 import Advertise from './pages/Advertise';
 import CustomAds from './pages/CustomAds';
 import AdminUsers from './pages/AdminUsers';
@@ -134,6 +135,7 @@ const AuthenticatedApp = () => {
           <Route path="/personal-best" element={<PersonalBest />} />
           <Route path="/bait-inventory" element={<BaitInventory />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/app-settings" element={<AppSettings />} />
           <Route path="/advertise" element={<Advertise />} />
           <Route path="/custom-ads" element={<CustomAds />} />
           <Route path="/admin-users" element={<AdminUsers />} />

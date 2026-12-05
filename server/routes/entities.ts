@@ -101,7 +101,8 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   competition_registrations: ["live_catch"],
   // v6.005 — race_times: the times of the race the organizer sets (JSON, see src/lib/competitionLink.js)
   // v6.011 — race_pause: the pause of the race set by the organizer (JSON, see src/lib/competitionLink.js)
-  competitions: ["race_times", "race_pause"],
+  // v6.013 — race_notice: the pop-up message of the organizer to the participants (JSON, see parseNotice)
+  competitions: ["race_times", "race_pause", "race_notice"],
 };
 const merchantBannerEnsured = new Map<string, Promise<void>>();
 function ensureMerchantBannerColumns(table: string): Promise<void> {

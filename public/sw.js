@@ -185,7 +185,9 @@ self.addEventListener("push", (event) => {
   } catch {
     data = {};
   }
-  const pause = data.kind !== "resume";
+  // v6.013 — kind: "pause" | "resume" | "notice" (the message of the organizer, same signal as a pause)
+  const kind = data.kind === "resume" ? "resume" : data.kind === "notice" ? "notice" : "pause";
+  const pause = kind !== "resume";
   const title = data.title || "CatchCount";
   const options = {
     body: data.body || "",
@@ -202,7 +204,7 @@ self.addEventListener("push", (event) => {
     Promise.all([
       self.registration.showNotification(title, options),
       self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-        for (const client of list) client.postMessage({ type: "cc-comp-push", kind: pause ? "pause" : "resume" });
+        for (const client of list) client.postMessage({ type: "cc-comp-push", kind });
       }),
     ]),
   );

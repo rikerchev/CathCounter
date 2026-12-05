@@ -1,0 +1,87 @@
+import React, { useEffect, useState } from "react";
+import { Megaphone } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
+import * as sessionStore from "@/lib/sessionStore";
+import { fireAlert, clearAlert } from "@/lib/compAlert";
+import { scheduleBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
+
+// v6.013 — the message of the organizer / the administrator to the participants: it pops up OVER whatever page the
+// angler is on (Layout mounts this once), with a signal (3 beeps + vibration) and a notification, and stays until the
+// angler confirms it ("Разбрах"). Every message has its own id; a confirmed one never comes back. A message that is
+// older than 6 hours when the session is linked is not shown (it belongs to an earlier race).
+// With a locked screen the push notification (public/sw.js, kind "notice") carries the message; opening the app shows
+// this window at once (the message is read from the competition when the app is opened).
+const ACK_KEY = "cc_notice_acked_v1";
+const ALERTED_KEY = "cc_notice_alerted_v1";
+const OLD_MS = 6 * 3600 * 1000;
+const NOTICE_VIBRATE = [600, 200, 600, 200, 600];
+
+function readList(key) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+function addToList(key, id) {
+  try {
+    const list = readList(key).filter((x) => x !== id);
+    list.push(id);
+    localStorage.setItem(key, JSON.stringify(list.slice(-30)));
+  } catch {
+    // ignore
+  }
+}
+
+export default function CompetitionNoticeDialog() {
+  const { t } = useLanguage();
+  const [, force] = useState(0);
+  useEffect(() => { unlockAudioOnFirstTouch(); }, []);
+  useEffect(() => sessionStore.subscribe(() => force((n) => n + 1)), []);
+
+  const comp = sessionStore.getCompetition();
+  const link = comp && comp.enabled ? comp.link : null;
+  const notice = link && !link.invalid ? link.notice : null;
+  const fresh = !!notice && (!notice.at || Date.now() - notice.at < OLD_MS);
+  const open = !!notice && fresh && !readList(ACK_KEY).includes(notice.id);
+
+  // the signal: once for every message (also when the page is opened again with the message still waiting)
+  useEffect(() => {
+    if (!open) return;
+    if (readList(ALERTED_KEY).includes(notice.id)) return;
+    addToList(ALERTED_KEY, notice.id);
+    try {
+      scheduleBeeps(Date.now(), 3, 0.6);
+    } catch {
+      // no audio here
+    }
+    fireAlert({ title: t("nt.title"), body: notice.text, tag: `catchcount-comp-notice-${notice.id}`, vibrate: NOTICE_VIBRATE });
+  }, [open, notice ? notice.id : ""]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!open) return null;
+  const ok = () => {
+    addToList(ACK_KEY, notice.id);
+    clearAlert(`catchcount-comp-notice-${notice.id}`);
+    force((n) => n + 1);
+  };
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="notice-title" data-testid="notice-dialog">
+      <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-card shadow-2xl border-2 border-amber-400 overflow-hidden">
+        <div className="bg-amber-500 text-white px-4 py-3 flex items-center gap-2">
+          <Megaphone className="w-6 h-6 shrink-0" />
+          <p id="notice-title" className="font-extrabold text-base leading-tight">{t("nt.title")}</p>
+        </div>
+        <div className="px-4 py-4 space-y-3">
+          <p className="text-base leading-snug text-slate-800 dark:text-foreground whitespace-pre-wrap break-words" data-testid="notice-text">{notice.text}</p>
+          {notice.at && (
+            <p className="text-[11px] text-slate-400">{new Date(notice.at).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" })}</p>
+          )}
+          <button type="button" onClick={ok} className="w-full min-h-[48px] rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-base" data-testid="notice-ack">
+            {t("tm.ok")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

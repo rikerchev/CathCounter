@@ -34,7 +34,7 @@ const APP_PAGES = new Set([
   "/active-session", "/be-prepared", "/log-catch", "/catch-history", "/sessions", "/catch-details",
   "/edit-catch", "/statistics", "/locations", "/personal-best", "/profile",
   "/commercial-venues", "/water-bodies", "/approved-merchants", "/water-body-request", "/merchant-request",
-  "/competitions", "/sector-reservations", "/contact-us",
+  "/competitions", "/sector-reservations", "/contact-us", "/app-settings",
   "/admin-users", "/admin-traffic", "/admin-setup", "/admin-role-requests",
   "/admin-data-export", "/admin-translations",
   ...Object.keys(SUBMENU_OF),

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { Link2, Loader2, RefreshCw, X, CheckCircle2, AlertTriangle, Pencil } from "lucide-react";
+import { Link2, Loader2, RefreshCw, X, CheckCircle2, AlertTriangle, Pencil, Trophy, ArrowUp, ArrowDown } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -10,7 +10,6 @@ import * as sessionStore from "@/lib/sessionStore";
 import { pickableCompetitions, matchRegistrations, makeLink, computeLiveCatch, liveSig, parseRaceTimes, autoCandidates } from "@/lib/competitionLink";
 import { useToast } from "@/components/ui/use-toast";
 import { pickDefault } from "@/lib/competitionLive";
-import PausePushRow from "@/components/PausePushRow";
 
 // v6.003 — Competition mode: the angler picks the announced competition he takes part in. The app looks for
 // him in the list of the participants (his registration - his own or one he made for somebody else) and links
@@ -210,6 +209,31 @@ function LinkDialog({ open, onOpenChange, link }) {
   );
 }
 
+// v6.013 — "Класиране: #3 от 28" and the neighbours (who is just ahead and how far, who is just behind)
+export function StandingLines({ standing }) {
+  const { t } = useLanguage();
+  const st = standing;
+  const nb = (arrow, who, sign) => (
+    <p className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-muted-foreground min-w-0" data-testid={`cmpl-standing-${arrow}`}>
+      {arrow === "prev" ? <ArrowUp className="w-3 h-3 shrink-0 text-red-500" /> : <ArrowDown className="w-3 h-3 shrink-0 text-emerald-600" />}
+      <span className="truncate">{who.name}</span>
+      <span className="shrink-0 tabular-nums">· {kg(who.total)} {t("comp.kg")}</span>
+      <span className={`shrink-0 tabular-nums font-semibold ${arrow === "prev" ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>({sign}{kg(who.diff)})</span>
+    </p>
+  );
+  return (
+    <div className="mt-1 pt-1 border-t border-slate-100 dark:border-border space-y-0.5" data-testid="cmpl-standing">
+      <p className="flex items-center gap-1 text-[11px] text-slate-600 dark:text-foreground">
+        <Trophy className="w-3 h-3 text-amber-500 shrink-0" />
+        {t("st.rank")}: <span className="font-bold text-amber-700 dark:text-amber-400" data-testid="cmpl-standing-rank">#{st.rank}</span> {t("st.of")} {st.of}
+        <span className="text-slate-400">({t("st.provisional")}{st.tied ? `, ${t("st.tied")}` : ""})</span>
+      </p>
+      {st.prev ? nb("prev", st.prev, "+") : st.of > 1 && <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400" data-testid="cmpl-standing-first">{t("st.first")}</p>}
+      {st.next && nb("next", st.next, "−")}
+    </div>
+  );
+}
+
 // the strip in the active session (Competition mode only)
 export default function CompetitionLink({ competition }) {
   const { t, lang } = useLanguage();
@@ -278,6 +302,8 @@ export default function CompetitionLink({ competition }) {
                 <span className={waiting ? "text-amber-600" : "text-emerald-600"}>{waiting ? t("cmpl.waiting") : t("cmpl.synced")}</span>
               </p>
             )}
+            {/* v6.013 — the provisional place in the overall ranking, with the participant before and after */}
+            {!link.invalid && link.standing && <StandingLines standing={link.standing} />}
             {/* v6.009 — a refused / failed write is shown, not hidden behind "waiting" */}
             {!link.invalid && waiting && link.error && (
               <p className="text-[11px] text-red-600 dark:text-red-400 mt-0.5" data-testid="cmpl-error">{t("cmpl.syncError")}: {link.error}</p>
@@ -291,8 +317,6 @@ export default function CompetitionLink({ competition }) {
           </button>
         </div>
       )}
-      {/* v6.012 — the notification of a pause, also with a locked screen */}
-      {link && !link.invalid && <PausePushRow />}
       <LinkDialog open={open} onOpenChange={setOpen} link={link} />
     </div>
   );

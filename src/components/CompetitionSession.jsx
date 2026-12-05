@@ -5,7 +5,7 @@ import { Square, Ban, RotateCcw, Lightbulb, X, Check, Fish, Pencil } from "lucid
 import { useLanguage } from "@/lib/i18n";
 import * as sessionStore from "@/lib/sessionStore";
 import { logRodCast } from "@/lib/rodCastRepository";
-import { ensureNotificationPermission } from "@/lib/compAlert";
+import { activateCompetitionAlerts } from "@/lib/compPush";
 import { ROD_COLORS, spotColorIndex, spotShape } from "@/lib/rodColors";
 import SpotShape from "@/components/SpotShape";
 import {
@@ -98,7 +98,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
 
   // ---- actions ----
   const cast = (spotId) => {
-    ensureNotificationPermission();
+    activateCompetitionAlerts();
     const id = sessionStore.castCompetition(spotId);
     if (id == null) return;
     // counts toward the casts of the session (same as a rod timer start)

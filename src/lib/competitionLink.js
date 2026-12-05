@@ -79,6 +79,34 @@ export function stringifyPause(p) {
   return JSON.stringify({ paused: !!p.paused, since: p.paused ? p.since : null, reason: p.reason || "", segments: (p.segments || []).slice(-20), upd: p.upd || Date.now() });
 }
 
+// v6.013 — the pop-up message of the organizer / administrator to the participants (Competition.race_notice):
+//   {"id":"n1735000000000","text":"...","at":1735000000000}
+// every message has its own id; the device shows it until the angler confirms it ("Разбрах").
+export function parseNotice(json) {
+  if (!json) return null;
+  try {
+    const raw = typeof json === "string" ? JSON.parse(json) : json;
+    if (!raw || typeof raw !== "object") return null;
+    const text = String(raw.text || "").trim().slice(0, 500);
+    const id = String(raw.id || "").slice(0, 40);
+    if (!text || !id) return null;
+    const at = Number(raw.at);
+    return { id, text, at: Number.isFinite(at) && at > 0 ? at : null };
+  } catch {
+    return null;
+  }
+}
+
+export function makeNotice(text, now = Date.now()) {
+  const t = String(text || "").trim().slice(0, 500);
+  if (!t) return null;
+  return { id: `n${now}`, text: t, at: now };
+}
+
+export function stringifyNotice(n) {
+  return n ? JSON.stringify({ id: n.id, text: n.text, at: n.at }) : "";
+}
+
 // the signal of a pause: 10 beeps of 1.2 s (src/lib/beep.js scheduleBeeps) and the same 10 x 1.2 s of vibration
 // (the service worker, public/sw.js, uses the same pattern for the push notification)
 export const PAUSE_BEEPS = 10;
@@ -214,6 +242,9 @@ export function makeLink(comp, reg, sid = "v1") {
     others,
     // v6.011 — is the race paused by the organizer (Competition.race_pause)
     pause: parsePause(comp.race_pause),
+    // v6.013 — the last pop-up message of the organizer (see parseNotice) and the provisional place of the angler
+    notice: parseNotice(comp.race_notice),
+    standing: null,
   };
 }
 

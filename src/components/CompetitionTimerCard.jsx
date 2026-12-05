@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Timer, Pencil, PauseCircle, PlayCircle, Loader2 } from "lucide-react";
+import { Timer, Pencil, PauseCircle, PlayCircle, Loader2, Megaphone } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -10,7 +10,7 @@ import { useLanguage } from "@/lib/i18n";
 import DialogSaveBar from "@/components/DialogSaveBar";
 import { TimeField } from "@/components/CompetitionPanel";
 import { COMP_KEYS } from "@/lib/competition";
-import { parseRaceTimes, stringifyRaceTimes, parsePause, stringifyPause, startPause, endPause, raceStatus, pausedTotal } from "@/lib/competitionLink";
+import { parseRaceTimes, stringifyRaceTimes, parsePause, stringifyPause, startPause, endPause, raceStatus, pausedTotal, parseNotice, makeNotice, stringifyNotice } from "@/lib/competitionLink";
 
 // v6.011 — "Състезание в реално време": the TIMER of the race (what stage it is in and how long to the next
 // time), for everybody who follows it; for the organizer / the administrator also the editing of the times
@@ -37,6 +37,9 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged }) {
   const [pauseOpen, setPauseOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  // v6.013 — the pop-up message to the participants
+  const [msgOpen, setMsgOpen] = useState(false);
+  const [msgText, setMsgText] = useState("");
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -61,6 +64,33 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged }) {
       if (r && r.devices > 0 && r.sent === 0) toast({ title: t("tm.push.fail"), variant: "destructive" });
     } catch {
       toast({ title: t("tm.push.fail"), variant: "destructive" });
+    }
+  };
+
+  const lastNotice = parseNotice(comp && comp.race_notice);
+
+  // v6.013 — the message is saved in the competition first (every device reads it there), then the phones are told
+  const sendNotice = async () => {
+    const notice = makeNotice(msgText);
+    if (!notice) return;
+    setBusy(true);
+    try {
+      await base44.entities.Competition.update(comp.id, { race_notice: stringifyNotice(notice) });
+      setMsgOpen(false);
+      setMsgText("");
+      toast({ title: t("nt.sentToast") });
+      if (onChanged) await onChanged();
+      try {
+        const r = await base44.push.competitionMessage(comp.id);
+        if (r && r.devices > 0) toast({ title: `${t("tm.push.sent")}: ${r.sent}/${r.devices}` });
+      } catch {
+        // the message is in the competition anyway: the phones with the app open get it in 20 s
+        toast({ title: t("tm.push.fail"), variant: "destructive" });
+      }
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -197,6 +227,16 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged }) {
           )}
         </div>
       )}
+      {canManage && (
+        <Button type="button" variant="outline" className="min-h-[44px] w-full" onClick={() => setMsgOpen(true)} data-testid="timer-notice">
+          <Megaphone className="w-4 h-4 mr-1.5" /> {t("nt.send")}
+        </Button>
+      )}
+      {canManage && lastNotice && (
+        <p className="text-[11px] text-slate-500 dark:text-muted-foreground break-words" data-testid="timer-notice-last">
+          {t("nt.last")}: {lastNotice.text}{lastNotice.at ? ` · ${hm(lastNotice.at)}` : ""}
+        </p>
+      )}
       {canManage && <p className="text-[10px] leading-snug text-slate-400">{t("tm.endHint")}</p>}
 
       {/* edit the times — the draw is not touched */}
@@ -216,6 +256,34 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged }) {
             <p className="text-xs text-slate-500 dark:text-muted-foreground">{t("tm.editLive")}</p>
             <p className="text-xs text-emerald-700 dark:text-emerald-400">{t("ct.noDrawImpact")}</p>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* the message to the participants */}
+      <Dialog open={msgOpen} onOpenChange={(o) => { if (!busy) setMsgOpen(o); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("nt.send")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <p className="text-sm text-slate-600 dark:text-muted-foreground">{t("nt.hint")}</p>
+            <textarea
+              value={msgText}
+              onChange={(e) => setMsgText(e.target.value)}
+              maxLength={500}
+              rows={4}
+              placeholder={t("nt.placeholder")}
+              className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              data-testid="notice-input"
+            />
+            <p className="text-[11px] text-slate-400 text-right">{msgText.length}/500</p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" className="min-h-[44px]" onClick={() => setMsgOpen(false)} disabled={busy}>{t("common.cancel")}</Button>
+            <Button type="button" className="min-h-[44px] bg-cyan-600 hover:bg-cyan-700 text-white" onClick={sendNotice} disabled={busy || !msgText.trim()} data-testid="notice-send">
+              {busy && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}{t("nt.sendBtn")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

@@ -1,7 +1,8 @@
 // v6.003 — writes the live catch of Competition mode to the registration it is linked to
 // (see src/lib/competitionLink.js). The logic is here with its dependencies handed in, so it can be tested;
 // hooks/useCompetitionLiveSync.js runs it.
-import { computeLiveCatch, computeOwnCatch, sessionKey, liveSig, buildLiveJson, mergeLiveJson, refreshLink, parseRaceTimes, parsePause } from "./competitionLink";
+import { computeLiveCatch, computeOwnCatch, sessionKey, liveSig, buildLiveJson, mergeLiveJson, refreshLink, parseRaceTimes, parsePause, parseNotice } from "./competitionLink";
+import { computeStanding } from "./competitionLive";
 
 // v6.010 — NO FISH MAY BE MISSING from the overall ranking: every change of the live catch is first written to a
 // small outbox in the device (it survives a closed session, a closed app and no signal) and is sent until the
@@ -151,6 +152,13 @@ export async function refreshLinkOnce(deps) {
           const pause = parsePause(comp.race_pause);
           const curLink = store.getCompetition().link;
           if (JSON.stringify(pause) !== JSON.stringify(curLink.pause || null)) store.patchCompetitionLink({ pause });
+          // v6.013 — the pop-up message of the organizer (a new id = a new message)
+          const notice = parseNotice(comp.race_notice);
+          if (JSON.stringify(notice) !== JSON.stringify(curLink.notice || null)) store.patchCompetitionLink({ notice });
+        }
+        // v6.013 — the provisional place in the overall ranking (the registrations are read about every 30 s)
+        if (comp && comp.id === link.competitionId && api.listRegistrations && store.getCompetition().link) {
+          await refreshStandingOnce(deps, link.competitionId, comp);
         }
       } catch {
         // the times stay as they are
@@ -162,6 +170,33 @@ export async function refreshLinkOnce(deps) {
       store.patchCompetitionLink({ invalid: true, error: String((e && e.message) || e.status) });
       return "invalid";
     }
+    return "offline";
+  }
+}
+
+// v6.013 — the provisional place of the angler (with the participant before and after him), from the registrations of
+// the competition. Not more often than STANDING_MS (every call of refreshLinkOnce passes here, `force` skips the wait).
+const STANDING_MS = 30000;
+let lastStandingAt = 0;
+export function resetStandingClock() { lastStandingAt = 0; }
+
+export async function refreshStandingOnce(deps, competitionId, comp, force = false) {
+  const { store, api } = deps;
+  const now = deps.now ? deps.now() : Date.now();
+  if (!force && now - lastStandingAt < STANDING_MS) return "wait";
+  lastStandingAt = now;
+  try {
+    const regs = await api.listRegistrations(competitionId);
+    const cur = store.getCompetition();
+    const link = cur && cur.link;
+    if (!link || link.competitionId !== competitionId) return "none";
+    const own = computeLiveCatch(cur);
+    const standing = computeStanding(comp || { id: competitionId }, regs || [], link.regId, own.total);
+    if (standing) store.patchCompetitionLink({ standing });
+    return standing ? "ok" : "none";
+  } catch {
+    // the last place shown stays
+    lastStandingAt = 0;
     return "offline";
   }
 }

@@ -286,6 +286,8 @@ export const base44 = {
     subscribe: (subscription) => apiFetch("/api/push/subscribe", { method: "POST", body: subscription }),
     unsubscribe: (endpoint) => apiFetch("/api/push/unsubscribe", { method: "POST", body: { endpoint } }),
     competitionPause: (competitionId) => apiFetch("/api/push/competition-pause", { method: "POST", body: { competition_id: competitionId } }),
+    // v6.013 — the message of the organizer (saved in Competition.race_notice first)
+    competitionMessage: (competitionId) => apiFetch("/api/push/competition-message", { method: "POST", body: { competition_id: competitionId } }),
   },
 
   functions: {

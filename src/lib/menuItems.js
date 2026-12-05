@@ -35,6 +35,8 @@ export const ALL_MENU_ITEMS = [
   { path: "/admin-translations", labelKey: "nav.translations" },
   { path: "/contact-us", labelKey: "nav.contactUs" },
   { path: "/profile", labelKey: "nav.profile" },
+  // v6.013 — notifications, signals and the way the app is used, in one place
+  { path: "/app-settings", labelKey: "nav.appSettings" },
 ];
 
 // Parse comma-separated menu_items string into an array of paths
@@ -50,6 +52,8 @@ export function parseMenuItems(menuItemsStr) {
 // Admins see everything. Users without a group see everything by default.
 export function isMenuItemAllowed(path, allowedPaths, isAdmin) {
   if (isAdmin) return true;
+  // v6.013 — the page that helps when the alerts do not work is open to everybody, whatever the group
+  if (path === "/app-settings") return true;
   if (!allowedPaths || allowedPaths.length === 0) return true; // no group assigned = see everything
   return allowedPaths.includes(path);
 }

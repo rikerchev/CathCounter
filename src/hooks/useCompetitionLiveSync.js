@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import * as sessionStore from "@/lib/sessionStore";
-import { captureOutbox, flushOutbox, hasPending, refreshLinkOnce } from "@/lib/competitionLiveSync";
+import { quietSubscribe } from "@/lib/compPush";
+import { captureOutbox, flushOutbox, hasPending, refreshLinkOnce, resetStandingClock } from "@/lib/competitionLiveSync";
 
 // v6.003 — every fish landed in Competition mode is reported by itself to the registration of the angler
 // in the competition he is linked to (see src/lib/competitionLiveSync.js). Mounted once in Layout, so it works
@@ -13,31 +14,35 @@ const RETRY_MS = 30000;
 // v6.011 - 20 s: a pause of the race must reach every participant in seconds
 const REFRESH_MS = 20000;
 
-const deps = {
+// v6.013 — also read by the page "Настройки и известия" (status of the live catch, "send now")
+export const liveSyncDeps = {
   store: sessionStore,
   api: {
     update: (id, data) => base44.entities.CompetitionRegistration.update(id, data),
     get: (id) => base44.entities.CompetitionRegistration.get(id),
     getCompetition: (id) => base44.entities.Competition.get(id),
+    // v6.013 — the participants of the competition (the provisional ranking)
+    listRegistrations: (competitionId) => base44.entities.CompetitionRegistration.filter({ competition_id: competitionId }),
   },
 };
 
 export function useCompetitionLiveSync() {
   useEffect(() => {
     let busy = false;
+    let askedReg = "";
     let timer = null;
     const flush = async () => {
       if (busy) return;
       busy = true;
       try {
-        captureOutbox(deps);
-        if (hasPending(deps)) await flushOutbox(deps);
+        captureOutbox(liveSyncDeps);
+        if (hasPending(liveSyncDeps)) await flushOutbox(liveSyncDeps);
       } finally {
         busy = false;
       }
       // a fish may have been landed while the write was on its way, or the write did not get through
-      captureOutbox(deps);
-      if (hasPending(deps)) schedule(RETRY_MS);
+      captureOutbox(liveSyncDeps);
+      if (hasPending(liveSyncDeps)) schedule(RETRY_MS);
     };
     const schedule = (ms) => {
       clearTimeout(timer);
@@ -46,29 +51,39 @@ export function useCompetitionLiveSync() {
     // the catch is noted in the outbox of the device AT ONCE (also when the session is closed right after), the
     // sending follows
     const unsub = sessionStore.subscribe(() => {
-      captureOutbox(deps);
-      if (hasPending(deps)) schedule(DEBOUNCE_MS);
+      // v6.013 — Competition mode is on: the device is subscribed for the push messages (when the permission is given)
+      const cur = sessionStore.getCompetition();
+      if (cur.enabled) quietSubscribe();
+      // v6.013 — a session that has just been linked gets its place in the ranking (and the pause / message) at once
+      if (cur.enabled && cur.link && !cur.link.standing && cur.link.regId !== askedReg) {
+        askedReg = cur.link.regId;
+        resetStandingClock();
+        refreshLinkOnce(liveSyncDeps);
+      }
+      captureOutbox(liveSyncDeps);
+      if (hasPending(liveSyncDeps)) schedule(DEBOUNCE_MS);
     });
     const onBack = () => {
       if (document.visibilityState === "hidden") return;
-      captureOutbox(deps);
-      if (hasPending(deps)) schedule(300);
-      refreshLinkOnce(deps);
+      captureOutbox(liveSyncDeps);
+      if (hasPending(liveSyncDeps)) schedule(300);
+      refreshLinkOnce(liveSyncDeps);
     };
     // v6.012 — the service worker got a push message (the organizer paused / resumed the race): look at once
-    const onSwMessage = (e) => { if (e.data && e.data.type === "cc-comp-push") refreshLinkOnce(deps); };
+    const onSwMessage = (e) => { if (e.data && e.data.type === "cc-comp-push") refreshLinkOnce(liveSyncDeps); };
     const sw = typeof navigator !== "undefined" ? navigator.serviceWorker : null;
     if (sw) sw.addEventListener("message", onSwMessage);
     window.addEventListener("online", onBack);
     document.addEventListener("visibilitychange", onBack);
     const refreshId = setInterval(() => {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-      refreshLinkOnce(deps);
+      refreshLinkOnce(liveSyncDeps);
     }, REFRESH_MS);
     // at start: something may be waiting from the last time the app was open
-    captureOutbox(deps);
-    if (hasPending(deps)) schedule(2000);
-    refreshLinkOnce(deps);
+    if (sessionStore.getCompetition().enabled) quietSubscribe();
+    captureOutbox(liveSyncDeps);
+    if (hasPending(liveSyncDeps)) schedule(2000);
+    refreshLinkOnce(liveSyncDeps);
     return () => {
       clearTimeout(timer);
       clearInterval(refreshId);

@@ -248,6 +248,7 @@ export const ENTITIES: Record<string, EntityDef> = {
       { name: "race_times", type: "string", required: false },
       // v6.011 — the pause of the race (JSON text, see src/lib/competitionLink.js parsePause); set by the organizer
       { name: "race_pause", type: "string", required: false },
+      { name: "race_notice", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

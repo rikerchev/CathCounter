@@ -37,6 +37,7 @@ import {
   ExternalLink,
   Briefcase,
   Radio,
+  BellRing,
 } from "lucide-react";
 import { LanguageSelector, useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
@@ -48,6 +49,7 @@ import AdSenseLoader from "@/components/AdSenseLoader";
 import InstallAppBanner from "@/components/InstallAppBanner";
 import SyncStatus from "@/components/SyncStatus";
 import CompetitionPauseBanner from "@/components/CompetitionPauseBanner";
+import CompetitionNoticeDialog from "@/components/CompetitionNoticeDialog";
 import NotificationsBell from "@/components/NotificationsBell";
 import { APP_VERSION } from "@/lib/version";
 import { publicSiteUrl } from "@/lib/publicSite";
@@ -93,6 +95,8 @@ const navItems = [
   // v2.97 — "Връзка с нас": visible to every logged-in user (no role flag),
   // same as Профил below. See src/pages/ContactUs.jsx.
   { to: "/contact-us", labelKey: "nav.contactUs", icon: Mail },
+  // v6.013 — notifications, signals and the way the app is used, in one place
+  { to: "/app-settings", labelKey: "nav.appSettings", icon: BellRing },
   { to: "/profile", labelKey: "nav.profile", icon: User, profileItem: true },
 ];
 
@@ -558,6 +562,8 @@ export default function Layout() {
 
       <BottomAdBanner />
       <AdSenseLoader />
+      {/* v6.013 — the message of the organizer pops up over every page */}
+      <CompetitionNoticeDialog />
       <SyncStatus />
     </div>
   );

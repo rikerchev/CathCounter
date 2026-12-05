@@ -4,20 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { User, MapPin, Bell, Plus, Trash2, Loader2, Crown, Sparkles, LogOut, KeyRound, Mail, ShieldCheck, Loader, Phone, Lock, BatteryCharging, Zap, AlertTriangle, ImageUp, RefreshCw, CheckCircle2 } from "lucide-react";
+import { User, MapPin, Bell, Plus, Trash2, Loader2, Crown, Sparkles, LogOut, KeyRound, Mail, ShieldCheck, Loader, Phone, Lock, BatteryCharging, Zap, AlertTriangle, ImageUp, RefreshCw, CheckCircle2, ChevronRight } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
 import { usePremium } from "@/hooks/usePremium";
 import { useAuth } from "@/lib/AuthContext";
 import { ROLE_LABELS } from "@/lib/roles";
-import { useAppLockPrompt } from "@/hooks/useAppLockPrompt";
-import AppLockPrompt from "@/components/AppLockPrompt";
-import { useBatteryPrompt } from "@/hooks/useBatteryPrompt";
-import BatteryOptimizationPrompt from "@/components/BatteryOptimizationPrompt";
-import { useKeepScreenAwakePref } from "@/hooks/useKeepScreenAwakePref";
-import { useSingleBeepAlertPref } from "@/hooks/useSingleBeepAlertPref";
-import { getAllPendingPhotos } from "@/lib/localDb";
-import { syncAll, onSyncChange, getOnlineStatus } from "@/lib/syncEngine";
 
 const loadLocations = () => {
   try {
@@ -32,65 +25,9 @@ export default function Profile() {
   const { toast } = useToast();
   const { isPremium, activatePremium, deactivatePremium } = usePremium();
   const { logout } = useAuth();
-  // v3.39 — re-opens ActiveSession.jsx's "lock the app while fishing"
-  // instructions on demand, for anyone who skipped/closed it there (see
-  // useAppLockPrompt.js — that dialog only ever auto-shows once, on the
-  // first cast of a session).
-  const appLock = useAppLockPrompt();
-  // v3.41 — same pattern as appLock above, but for the separate "turn off
-  // battery optimization" dialog (see useBatteryPrompt.js /
-  // BatteryOptimizationPrompt.jsx). Android only.
-  const batteryPrompt = useBatteryPrompt();
-  // v3.47 — see useKeepScreenAwakePref.js / batteryPrefs.js. Independent of
-  // both appLock and batteryPrompt above: this one is an in-app setting
-  // with an immediate, direct effect (gates the wake lock in
-  // useRodTimerMonitor.js), not a dialog pointing at an OS setting.
-  const [keepScreenAwake, setKeepScreenAwake] = useKeepScreenAwakePref();
-  // v3.112 — see useSingleBeepAlertPref.js / batteryPrefs.js. Shortens the
-  // reminder alarm itself (independent of the wake-lock toggle above) to a
-  // single beep instead of one per reminder minute.
-  const [singleBeepAlert, setSingleBeepAlert] = useSingleBeepAlertPref();
   const [upgrading, setUpgrading] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [sendingPasswordEmail, setSendingPasswordEmail] = useState(false);
-
-  // v3.80 — lets someone check, right there on THIS device, whether any
-  // photo taken here is still sitting unsent in this device's own local
-  // queue (IndexedDB — see pendingPhotos.js/localDb.js). That queue is
-  // never visible server-side or from any other device by design (a photo
-  // that hasn't uploaded yet has nothing to be visible ON the server), so
-  // this is the only way to actually answer "did my photos really sync" —
-  // asked after v3.79's fix to a real case of photos going unsent. Refreshes
-  // itself after every sync attempt (via onSyncChange) so it stays live
-  // while this screen is open, not just on first load.
-  const [pendingPhotoCount, setPendingPhotoCount] = useState(null);
-  const [syncingNow, setSyncingNow] = useState(false);
-  const [isOnlineNow, setIsOnlineNow] = useState(getOnlineStatus());
-
-  const refreshPendingPhotoCount = useCallback(async () => {
-    try {
-      const all = await getAllPendingPhotos();
-      setPendingPhotoCount(all.length);
-    } catch {
-      // IndexedDB unavailable (e.g. private browsing) — leave as unknown
-      // rather than claiming a count we can't actually verify.
-      setPendingPhotoCount(null);
-    }
-  }, []);
-
-  useEffect(() => {
-    refreshPendingPhotoCount();
-    const unsubscribe = onSyncChange(({ isOnline, syncing }) => {
-      setIsOnlineNow(isOnline);
-      setSyncingNow(syncing);
-      if (!syncing) refreshPendingPhotoCount();
-    });
-    return unsubscribe;
-  }, [refreshPendingPhotoCount]);
-
-  const handleSyncNow = () => {
-    syncAll();
-  };
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -501,138 +438,16 @@ export default function Profile() {
         </div>
       </div>
 
-      {/* v3.39 — only relevant once installed on a phone (Android/iOS both
-          have an OS-level "pin this app" feature; desktop browsers don't) —
-          see useAppLockPrompt.js's `eligible` check, the same one
-          ActiveSession.jsx uses for the auto-popup on first cast. */}
-      {appLock.eligible && (
-        <div className="rounded-2xl bg-white border border-slate-100 p-4 shadow-sm space-y-3">
-          <div className="flex items-center gap-2">
-            <Lock className="w-4 h-4 text-cyan-600" />
-            <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">{t("applock.profileTitle")}</h2>
-          </div>
-          <p className="text-xs text-slate-400">{t("applock.profileDesc")}</p>
-          <Button variant="outline" onClick={appLock.showAgain} className="w-full min-h-[44px]">
-            <Lock className="w-4 h-4 mr-2" /> {t("applock.profileButton")}
-          </Button>
-        </div>
-      )}
-
-      <AppLockPrompt
-        open={appLock.open}
-        onOpenChange={(v) => (v ? appLock.setOpen(true) : appLock.dismiss())}
-        platform={appLock.platform}
-      />
-
-      {/* v3.47 — in-app energy-saving preference, independent of the OS-level
-          "battery optimization" card below: this one directly controls
-          whether CatchCount itself keeps the screen lit (Wake Lock) while
-          a rod timer runs on "Активна сесия". Off by default — see
-          batteryPrefs.js for why that's safe (reminders still fire with
-          the screen off). Available on every platform, not gated behind
-          `eligible` like appLock/batteryPrompt above, since it's a plain
-          in-app toggle, not something that only makes sense once installed
-          as a standalone app. */}
-      <div className="rounded-2xl bg-white border border-slate-100 p-4 shadow-sm space-y-3">
-        <div className="flex items-center gap-2">
-          <Zap className="w-4 h-4 text-cyan-600" />
-          <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">{t("profile.energySavingTitle")}</h2>
-        </div>
-        <div className="flex items-center justify-between">
-          <div className="pr-3">
-            <p className="text-sm font-medium text-slate-700">{t("profile.keepScreenAwake")}</p>
-            <p className="text-xs text-slate-400">{t("profile.keepScreenAwakeDesc")}</p>
-          </div>
-          <Switch checked={keepScreenAwake} onCheckedChange={setKeepScreenAwake} />
-        </div>
-        {/* v3.79 — always shown, regardless of the toggle above: a Wake Lock
-            (what the toggle controls) only stops the OS from turning the
-            screen off on its own from inactivity. It does NOT stop — and
-            cannot stop, by design — the user themselves pressing the phone's
-            own lock button. That manual lock still happens instantly and
-            still risks the reminder not sounding on some phones, exactly as
-            if the toggle were off. This has to be visible unconditionally,
-            not folded into keepScreenAwakeDesc above (which most people
-            won't read closely once the switch already looks "on" and safe). */}
-        <div className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-100 p-3">
-          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-          <p className="text-xs text-amber-700">{t("profile.manualLockWarning")}</p>
-        </div>
-        {/* v3.112 — independent of the wake-lock toggle above: this one
-            shortens the reminder ALARM ITSELF (normally one beep per
-            reminder minute, so a long reminder can beep for close to a
-            minute straight — see batteryPrefs.js's own note) down to a
-            single beep, regardless of how long the reminder was set to.
-            v3.114 — now ON by default (see batteryPrefs.js's own note);
-            still a normal switch anyone can turn back off. */}
-        <div className="flex items-center justify-between pt-1 border-t border-slate-50">
-          <div className="pr-3">
-            <p className="text-sm font-medium text-slate-700">{t("profile.singleBeepAlert")}</p>
-            <p className="text-xs text-slate-400">{t("profile.singleBeepAlertDesc")}</p>
-          </div>
-          <Switch checked={singleBeepAlert} onCheckedChange={setSingleBeepAlert} />
-        </div>
-      </div>
-
-      {/* v3.80 — lets the person answer "did my photos actually sync" for
-          THEMSELVES, on THIS device, by reading this device's own local
-          pending-photo queue directly — see the state/effect above for why
-          this can only ever be checked this way, never from another device
-          or from an admin screen. */}
-      <div className="rounded-2xl bg-white border border-slate-100 p-4 shadow-sm space-y-3">
-        <div className="flex items-center gap-2">
-          <ImageUp className="w-4 h-4 text-cyan-600" />
-          <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">{t("profile.pendingPhotosTitle")}</h2>
-        </div>
-        {pendingPhotoCount === null ? (
-          <p className="text-xs text-slate-400">{t("profile.pendingPhotosUnknown")}</p>
-        ) : pendingPhotoCount === 0 ? (
-          <div className="flex items-center gap-2 text-emerald-600">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <p className="text-sm">{t("profile.pendingPhotosNone")}</p>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm text-amber-700">
-              {t("profile.pendingPhotosCount").replace("{count}", pendingPhotoCount)}
-            </p>
-            <Button
-              onClick={handleSyncNow}
-              disabled={syncingNow || !isOnlineNow}
-              size="sm"
-              variant="outline"
-              className="min-h-[40px] shrink-0"
-            >
-              {syncingNow ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-1" />}
-              {t("profile.syncNow")}
-            </Button>
-          </div>
-        )}
-        {!isOnlineNow && pendingPhotoCount > 0 && (
-          <p className="text-xs text-slate-400">{t("profile.pendingPhotosOfflineHint")}</p>
-        )}
-      </div>
-
-      {/* v3.41 — separate from the App Lock card above: this one is about
-          exempting CatchCount from Android's battery optimization, not
-          App Pinning. Android only — see useBatteryPrompt.js's `eligible`. */}
-      {batteryPrompt.eligible && (
-        <div className="rounded-2xl bg-white border border-slate-100 p-4 shadow-sm space-y-3">
-          <div className="flex items-center gap-2">
-            <BatteryCharging className="w-4 h-4 text-cyan-600" />
-            <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">{t("battery.profileTitle")}</h2>
-          </div>
-          <p className="text-xs text-slate-400">{t("battery.profileDesc")}</p>
-          <Button variant="outline" onClick={batteryPrompt.showAgain} className="w-full min-h-[44px]">
-            <BatteryCharging className="w-4 h-4 mr-2" /> {t("battery.profileButton")}
-          </Button>
-        </div>
-      )}
-
-      <BatteryOptimizationPrompt
-        open={batteryPrompt.open}
-        onOpenChange={(v) => (v ? batteryPrompt.setOpen(true) : batteryPrompt.dismiss())}
-      />
+      {/* v6.013 — the App Lock, energy-saving, pending-photos and battery cards moved to "Настройки и известия"
+          (pages/AppSettings.jsx): all the settings that decide whether the phone warns the angler are in one place. */}
+      <Link to="/app-settings" className="flex items-center gap-3 rounded-2xl bg-white border border-slate-100 p-4 shadow-sm" data-testid="profile-to-settings">
+        <Bell className="w-5 h-5 text-cyan-600 shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-slate-700">{t("as.title")}</span>
+          <span className="block text-xs text-slate-400">{t("as.profileHint")}</span>
+        </span>
+        <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+      </Link>
     </div>
   );
 }

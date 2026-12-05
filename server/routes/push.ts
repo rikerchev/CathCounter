@@ -20,6 +20,24 @@ function json(body: unknown, status = 200): Response {
 //   POST /api/push/competition-pause {competition_id}           -> { recipients, devices, sent, failed, removed }
 //        the organizer / admin: sends the CURRENT state of the pause (Competition.race_pause) to the devices of the
 //        participants registered in the competition. The state is read from the database, never taken from the caller.
+//   POST /api/push/competition-message {competition_id}         -> same answer; v6.013: sends the CURRENT message of the
+//        organizer (Competition.race_notice) the same way
+
+// v6.013 — Competition.race_notice: {"id","text","at"}
+function parseRaceNotice(raw: unknown): { id: string; text: string } | null {
+  try {
+    const v = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (v && typeof v === "object") {
+      const o = v as { id?: unknown; text?: unknown };
+      const text = String(o.text || "").trim().slice(0, 500);
+      const id = String(o.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+      if (text && id) return { id, text };
+    }
+  } catch {
+    // no message
+  }
+  return null;
+}
 
 function parseRacePause(raw: unknown): { paused: boolean; reason: string } {
   try {
@@ -69,13 +87,13 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     return json({ ok: true });
   }
 
-  if (action === "competition-pause" && req.method === "POST") {
+  if ((action === "competition-pause" || action === "competition-message") && req.method === "POST") {
     const body = await req.json().catch(() => ({}));
     const competitionId = typeof body.competition_id === "string" ? body.competition_id : "";
     if (!competitionId) return json({ error: "competition_id is required" }, 400);
 
-    const comps = await sql<{ id: string; title: string | null; created_by_id: string | null; water_body_id: string | null; race_pause: string | null }[]>`
-      SELECT id, title, created_by_id, water_body_id, race_pause FROM competitions WHERE id = ${competitionId}
+    const comps = await sql<{ id: string; title: string | null; created_by_id: string | null; water_body_id: string | null; race_pause: string | null; race_notice?: string | null }[]>`
+      SELECT * FROM competitions WHERE id = ${competitionId}
     `;
     const comp = comps[0];
     if (!comp) return json({ error: "Not found" }, 404);
@@ -88,7 +106,22 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
       if (!wbs[0] || wbs[0].created_by_id !== user.id) return json({ error: "Forbidden" }, 403);
     }
 
-    const state = parseRacePause(comp.race_pause);
+    // v6.013 — what is sent comes from the database (the organizer saved it in the competition first), never from the caller
+    let build: (text: ReturnType<typeof pauseText>) => Record<string, unknown>;
+    let paused = false;
+    if (action === "competition-pause") {
+      const state = parseRacePause(comp.race_pause);
+      paused = state.paused;
+      build = (text) =>
+        state.paused
+          ? { kind: "pause", title: text.pauseTitle, body: state.reason ? `${state.reason} — ${text.pauseBody}` : text.pauseBody, tag: "catchcount-comp-pause", competitionId, url: "/active-session" }
+          : { kind: "resume", title: text.resumeTitle, body: text.resumeBody, tag: "catchcount-comp-pause", competitionId, url: "/active-session" };
+    } else {
+      const notice = parseRaceNotice(comp.race_notice);
+      if (!notice) return json({ error: "No message" }, 400);
+      build = (text) => ({ kind: "notice", title: text.noticeTitle, body: notice.text, tag: `catchcount-comp-notice-${notice.id}`, competitionId, url: "/active-session" });
+    }
+
     await ensurePushTables();
     await ensureNotifyColumn(); // users.language
     const keys = await getVapidKeys();
@@ -113,10 +146,7 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     let removed = 0;
     await Promise.all(
       devices.map(async (d: { endpoint: string; p256dh: string; auth: string; language: string | null }) => {
-        const text = pauseText(d.language);
-        const message = state.paused
-          ? { kind: "pause", title: text.pauseTitle, body: state.reason ? `${state.reason} — ${text.pauseBody}` : text.pauseBody, tag: "catchcount-comp-pause", competitionId, url: "/active-session" }
-          : { kind: "resume", title: text.resumeTitle, body: text.resumeBody, tag: "catchcount-comp-pause", competitionId, url: "/active-session" };
+        const message = build(pauseText(d.language));
         try {
           const status = await sendWebPush(d, message, keys);
           if (status >= 200 && status < 300) sent += 1;
@@ -131,7 +161,7 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
         }
       }),
     );
-    return json({ paused: state.paused, devices: devices.length, sent, failed, removed });
+    return json({ paused, devices: devices.length, sent, failed, removed });
   }
 
   return json({ error: "Not found" }, 404);

@@ -54,7 +54,7 @@ export const DEFAULT_MENU_ORDER = {
     "/admin-users", "/admin-setup", "/admin-role-requests", "/admin-data-export", "/admin-translations",
     "group:traders",
     "group:ads",
-    "/contact-us",
+    "/contact-us", "/app-settings",
   ],
   groups: {
     inventory: ["/inventory/base-items", "/inventory/my-inventory", "/bait-inventory"],

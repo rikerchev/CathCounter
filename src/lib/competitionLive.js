@@ -130,3 +130,38 @@ export function pickDefault(comps, regs, userId, now = Date.now()) {
   });
   return sorted[0];
 }
+
+// v6.013 — the provisional place of one participant in the overall ranking (the heaviest catch first, ties share
+// the place), with the participant just before him and the one just after him. `ownTotal` is what the angler has
+// landed according to his own device (it is ahead of what the server knows by a few seconds); it is used for
+// him unless the organizer has already entered the official result. Reserves without a catch are not counted.
+export function computeStanding(comp, regs, regId, ownTotal) {
+  if (!comp || !regId) return null;
+  const rows = buildRows(comp, regs, null);
+  const meRow = rows.find((r) => r.id === regId);
+  if (!meRow) return null;
+  const own = Number(ownTotal);
+  const myTotal = !meRow.official && Number.isFinite(own) ? Math.max(meRow.total, own) : meRow.total;
+  const myHas = meRow.official || myTotal > 0 || meRow.hasCatch;
+  const list = rows
+    .filter((r) => r.id === regId || !r.reserve || r.hasCatch)
+    .filter((r) => r.id !== regId || !r.reserve || myHas)
+    .map((r) => (r.id === regId ? { ...r, total: myTotal } : r));
+  const round = (x) => Math.round(x * 100) / 100;
+  const others = list.filter((r) => r.id !== regId);
+  const better = others.filter((r) => round(r.total) > round(myTotal));
+  const worse = others.filter((r) => round(r.total) < round(myTotal));
+  // the one right before: the smallest total above mine; right after: the largest total below mine
+  better.sort((a, b) => a.total - b.total || a.name.localeCompare(b.name));
+  worse.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  const pick = (r) => (r ? { name: r.name, total: round(r.total), diff: round(Math.abs(r.total - myTotal)), sector: r.sector, box: r.box } : null);
+  return {
+    rank: better.length + 1,
+    of: list.length,
+    total: round(myTotal),
+    tied: others.some((r) => round(r.total) === round(myTotal)),
+    prev: pick(better[0]),
+    next: pick(worse[0]),
+    at: Date.now(),
+  };
+}
