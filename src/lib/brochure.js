@@ -656,7 +656,8 @@ function toUsableLogoSrc(src) {
   }
 }
 
-function loadImageSafe(src) {
+// v6.031 — exported: the export of the final results draws the water body logo with it
+export function loadImageSafe(src) {
   if (!src) return Promise.resolve(null);
   const { src: finalSrc, cors } = toUsableLogoSrc(src);
   return new Promise((resolve) => {
