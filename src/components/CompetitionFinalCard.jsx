@@ -12,6 +12,13 @@ import { buildFinalTable, exportFinalExcel, exportFinalPdf, exportFinalImage } f
 // v6.028 — after the end of the race: the REAL weighing. The organizer / the administrator enters the weighed catch of
 // every participant (the keep-net catch, the scale fish - released after the weighing whatever its weight - and the
 // biggest fish); the final ranking is built from these results and can be exported (Excel, PDF, JPEG, PNG).
+// at most 3 digits before the decimal mark and 3 after it (999.999)
+export function clampWeight(raw) {
+  const s = sanitizeWeightInput(raw);
+  const m = s.search(/[.,]/);
+  if (m < 0) return s.slice(0, 3);
+  return `${s.slice(0, m).slice(0, 3)}${s[m]}${s.slice(m + 1, m + 4)}`;
+}
 const num = (v) => (typeof v === "number" ? String(v) : "");
 const storedAt = (reg, field, round) => num(parseCatchResults(reg[field])[round]);
 
@@ -48,7 +55,7 @@ export default function CompetitionFinalCard({ comp, waterBody, regs, canManage,
     const d = drafts[reg.id];
     return d && key in d ? d[key] : storedAt(reg, field, round);
   };
-  const setVal = (reg, key, raw) => setDrafts((p) => ({ ...p, [reg.id]: { ...(p[reg.id] || {}), [key]: sanitizeWeightInput(raw) } }));
+  const setVal = (reg, key, raw) => setDrafts((p) => ({ ...p, [reg.id]: { ...(p[reg.id] || {}), [key]: clampWeight(raw) } }));
 
   const save = async () => {
     const updates = weighingUpdates(entryList, drafts, round, roundsCount);
@@ -127,40 +134,37 @@ export default function CompetitionFinalCard({ comp, waterBody, regs, canManage,
               const withScale = declared || showScale[r.id] || !!val(r, "catch_results_scale", "scale");
               const live = parseLiveCatch(r.live_catch);
               const place = [r.assigned_sector, r.assigned_box].filter((x) => x != null && x !== "").join("·");
+              const inp = "mt-0.5 block w-[4.75rem] h-8 rounded-md border bg-white dark:bg-background px-1.5 text-[15px] leading-none tabular-nums text-right text-slate-800 dark:text-foreground";
               return (
-                <div key={r.id} className={`px-2 py-1.5 space-y-1 ${declared ? "bg-red-50/60 dark:bg-red-900/10" : ""}`} data-testid="fin-row">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[13px] font-medium text-slate-800 dark:text-foreground break-words min-w-0">
-                      {r.participant_name || "—"}{place ? <span className="ml-1.5 text-[10px] text-slate-400">{place}</span> : null}
+                <div key={r.id} className={`px-2 py-1.5 flex flex-wrap items-end gap-x-2 gap-y-1 ${declared ? "bg-red-50/60 dark:bg-red-900/10" : ""}`} data-testid="fin-row">
+                  <div className="min-w-[4.5rem] flex-1 basis-0 self-center">
+                    <span className="text-[14px] font-semibold text-slate-800 dark:text-foreground break-words">
+                      {r.participant_name || "—"}{place ? <span className="ml-1.5 text-[11px] font-normal text-slate-400">{place}</span> : null}
                     </span>
                     {declared && (
-                      <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-red-700 dark:text-red-400 whitespace-nowrap" data-testid="fin-declared">
-                        <Scale className="w-3 h-3" />{t("fin.declared")}
+                      <span className="ml-1.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-red-700 dark:text-red-400 whitespace-nowrap align-middle" title={t("fin.declared")} data-testid="fin-declared">
+                        <Scale className="w-3.5 h-3.5" /><span className="hidden sm:inline">{t("fin.declared")}</span>
                       </span>
                     )}
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <label className="text-[10px] text-slate-500 dark:text-muted-foreground">
-                      {t("fin.keep")}
-                      <input inputMode="decimal" value={val(r, "catch_results", "keep")} onChange={(e) => setVal(r, "keep", e.target.value)} className="mt-0.5 w-full h-8 rounded-md border border-slate-200 dark:border-border bg-white dark:bg-background px-1.5 text-sm tabular-nums text-slate-800 dark:text-foreground" data-testid="fin-keep" />
+                  <label className="text-[11px] leading-tight text-slate-500 dark:text-muted-foreground">
+                    {t("fin.keepS")}
+                    <input inputMode="decimal" maxLength={7} value={val(r, "catch_results", "keep")} onChange={(e) => setVal(r, "keep", e.target.value)} className={`${inp} border-slate-200 dark:border-border`} data-testid="fin-keep" />
+                  </label>
+                  {withScale ? (
+                    <label className="text-[11px] leading-tight text-red-700 dark:text-red-400">
+                      {t("fin.scaleS")}
+                      <input inputMode="decimal" maxLength={7} value={val(r, "catch_results_scale", "scale")} onChange={(e) => setVal(r, "scale", e.target.value)} className={`${inp} border-red-300 dark:border-red-900/50`} data-testid="fin-scale" />
                     </label>
-                    {withScale ? (
-                      <label className="text-[10px] text-red-700 dark:text-red-400">
-                        {t("fin.scale")}
-                        <input inputMode="decimal" value={val(r, "catch_results_scale", "scale")} onChange={(e) => setVal(r, "scale", e.target.value)} className="mt-0.5 w-full h-8 rounded-md border border-red-300 dark:border-red-900/50 bg-white dark:bg-background px-1.5 text-sm tabular-nums text-slate-800 dark:text-foreground" data-testid="fin-scale" />
-                      </label>
-                    ) : (
-                      <div className="flex items-end">
-                        <button type="button" onClick={() => setShowScale((p) => ({ ...p, [r.id]: true }))} className="h-8 text-[11px] text-cyan-700 dark:text-cyan-400 underline text-left" data-testid="fin-add-scale">{t("fin.addScale")}</button>
-                      </div>
-                    )}
-                    <label className="text-[10px] text-slate-500 dark:text-muted-foreground">
-                      {t("fin.big")}
-                      <input inputMode="decimal" value={val(r, "catch_big", "big")} onChange={(e) => setVal(r, "big", e.target.value)} className="mt-0.5 w-full h-8 rounded-md border border-slate-200 dark:border-border bg-white dark:bg-background px-1.5 text-sm tabular-nums text-slate-800 dark:text-foreground" data-testid="fin-big" />
-                    </label>
-                  </div>
+                  ) : (
+                    <button type="button" onClick={() => setShowScale((p) => ({ ...p, [r.id]: true }))} className="w-[4.75rem] h-8 text-[11px] leading-tight text-left text-cyan-700 dark:text-cyan-400 underline" data-testid="fin-add-scale">{t("fin.addScale")}</button>
+                  )}
+                  <label className="text-[11px] leading-tight text-slate-500 dark:text-muted-foreground">
+                    {t("fin.bigS")}
+                    <input inputMode="decimal" maxLength={7} value={val(r, "catch_big", "big")} onChange={(e) => setVal(r, "big", e.target.value)} className={`${inp} border-slate-200 dark:border-border`} data-testid="fin-big" />
+                  </label>
                   {live && live.fish > 0 && (
-                    <p className="text-[10px] leading-tight text-rose-600 dark:text-rose-400" data-testid="fin-live-hint">
+                    <p className="basis-full lg:basis-auto text-[11px] leading-tight text-rose-600 dark:text-rose-400 self-center" data-testid="fin-live-hint">
                       {t("fin.liveHint")}: {fmtKg(live.keep)} + {fmtKg(live.scale)} {t("comp.kg")} · {live.fish} {t("cmpl.fish")}{live.big > 0 ? ` · ${t("cl.liveBig")} ${fmtKg(live.big)} ${t("comp.kg")}` : ""}
                     </p>
                   )}
