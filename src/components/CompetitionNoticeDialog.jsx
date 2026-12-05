@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Megaphone } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import * as sessionStore from "@/lib/sessionStore";
 import { fireAlert, clearAlert } from "@/lib/compAlert";
-import { scheduleBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
+import { scheduleBeeps, cancelScheduledBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
+import { PAUSE_BEEPS, PAUSE_BEEP_SEC, PAUSE_VIBRATE } from "@/lib/competitionLink";
 
 // v6.013 — the message of the organizer / the administrator to the participants: it pops up OVER whatever page the
-// angler is on (Layout mounts this once), with a signal (3 beeps + vibration) and a notification, and stays until the
+// angler is on (Layout mounts this once), with the same signal as a pause (10 beeps of 1.2 s + 10 vibrations of 1.2 s) and a notification, and stays until the
 // angler confirms it ("Разбрах"). Every message has its own id; a confirmed one never comes back. A message that is
 // older than 6 hours when the session is linked is not shown (it belongs to an earlier race).
 // With a locked screen the push notification (public/sw.js, kind "notice") carries the message; opening the app shows
@@ -14,7 +15,6 @@ import { scheduleBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
 const ACK_KEY = "cc_notice_acked_v1";
 const ALERTED_KEY = "cc_notice_alerted_v1";
 const OLD_MS = 6 * 3600 * 1000;
-const NOTICE_VIBRATE = [600, 200, 600, 200, 600];
 
 function readList(key) {
   try {
@@ -37,6 +37,7 @@ function addToList(key, id) {
 export default function CompetitionNoticeDialog() {
   const { t } = useLanguage();
   const [, force] = useState(0);
+  const beepsRef = useRef(null);
   useEffect(() => { unlockAudioOnFirstTouch(); }, []);
   useEffect(() => sessionStore.subscribe(() => force((n) => n + 1)), []);
 
@@ -52,15 +53,19 @@ export default function CompetitionNoticeDialog() {
     if (readList(ALERTED_KEY).includes(notice.id)) return;
     addToList(ALERTED_KEY, notice.id);
     try {
-      scheduleBeeps(Date.now(), 3, 0.6);
+      cancelScheduledBeeps(beepsRef.current);
+      beepsRef.current = scheduleBeeps(Date.now(), PAUSE_BEEPS, PAUSE_BEEP_SEC);
     } catch {
       // no audio here
     }
-    fireAlert({ title: t("nt.title"), body: notice.text, tag: `catchcount-comp-notice-${notice.id}`, vibrate: NOTICE_VIBRATE });
+    fireAlert({ title: t("nt.title"), body: notice.text, tag: `catchcount-comp-notice-${notice.id}`, vibrate: PAUSE_VIBRATE });
   }, [open, notice ? notice.id : ""]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open) return null;
   const ok = () => {
+    cancelScheduledBeeps(beepsRef.current);
+    beepsRef.current = null;
+    try { if (navigator.vibrate) navigator.vibrate(0); } catch { /* ignore */ }
     addToList(ACK_KEY, notice.id);
     clearAlert(`catchcount-comp-notice-${notice.id}`);
     force((n) => n + 1);

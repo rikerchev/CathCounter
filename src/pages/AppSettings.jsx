@@ -18,7 +18,7 @@ import { scheduleBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
 import * as sessionStore from "@/lib/sessionStore";
 import { hasPending, flushOutbox, captureOutbox, refreshLinkOnce, resetStandingClock } from "@/lib/competitionLiveSync";
 import { liveSyncDeps } from "@/hooks/useCompetitionLiveSync";
-import { PAUSE_VIBRATE } from "@/lib/competitionLink";
+import { PAUSE_BEEPS, PAUSE_BEEP_SEC, PAUSE_VIBRATE } from "@/lib/competitionLink";
 
 // v6.013 — "Настройки и известия": EVERYTHING that decides whether the phone warns the angler (notifications, the
 // push messages of the organizer with a locked screen, sound and vibration, keeping the screen awake, the lock of the
@@ -130,11 +130,11 @@ export default function AppSettings() {
   const testSignal = () => {
     unlockAudioOnFirstTouch();
     try {
-      scheduleBeeps(Date.now(), 3, 0.6);
+      scheduleBeeps(Date.now(), PAUSE_BEEPS, PAUSE_BEEP_SEC);
     } catch {
       // no audio here
     }
-    fireAlert({ title: t("as.test.title"), body: t("as.test.body"), tag: "catchcount-test", vibrate: PAUSE_VIBRATE.slice(0, 6) });
+    fireAlert({ title: t("as.test.title"), body: t("as.test.body"), tag: "catchcount-test", vibrate: PAUSE_VIBRATE });
   };
   const sendNow = async () => {
     setBusy("send");
