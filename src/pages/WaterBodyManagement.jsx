@@ -375,6 +375,11 @@ export default function WaterBodyManagement() {
   // v2.83 — null = creating a new competition (compFor says for which water
   // body); an object = editing that existing competition instead.
   const [compEditing, setCompEditing] = useState(null);
+  // v6.008 — the times of the race (the timers of the participants) have a button of their own: saving them
+  // changes ONLY Competition.race_times, so a draw that was already made is never touched
+  const [timersFor, setTimersFor] = useState(null);
+  const [timersForm, setTimersForm] = useState({ settle: "", heavy: "", start: "", end: "" });
+  const [timersSaving, setTimersSaving] = useState(false);
   const [compForm, setCompForm] = useState({
     title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
     conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
@@ -610,6 +615,27 @@ export default function WaterBodyManagement() {
   // v2.83 — edit an existing competition (title, fishing type, capacity,
   // fee, dates, conditions, and its sectors/boxes config). Same dialog as
   // create, just prefilled and routed to update() on submit.
+  function openTimersForm(comp) {
+    setTimersForm({ settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) });
+    setTimersFor(comp);
+  }
+
+  async function saveTimers(e) {
+    e.preventDefault();
+    if (!timersFor) return;
+    setTimersSaving(true);
+    try {
+      await base44.entities.Competition.update(timersFor.id, { race_times: stringifyRaceTimes(timersForm) });
+      toast({ title: t("ct.saved") });
+      setTimersFor(null);
+      await load();
+    } catch (err) {
+      toast({ title: t("wb.errorSaving"), description: err.message, variant: "destructive" });
+    } finally {
+      setTimersSaving(false);
+    }
+  }
+
   function openEditCompForm(comp) {
     setCompFor(null);
     setCompEditing(comp);
@@ -1090,9 +1116,11 @@ export default function WaterBodyManagement() {
       registration_deadline: compForm.registration_deadline ? new Date(compForm.registration_deadline).toISOString() : null,
       sectors_config: stringifySectorsConfig(compForm.sectors),
       rounds_count: Math.max(1, Number(compForm.rounds_count) || 1),
-      // v6.005 — the times of the race: they become the timers of every participant ("" = none set)
-      race_times: stringifyRaceTimes(compForm.race_times),
     };
+    // v6.005 — the times of the race: they become the timers of every participant ("" = none set).
+    // v6.008 — set when the competition is created; afterwards they are changed with the "Часове" button
+    // (saving this form resets the draw, the times must not depend on it)
+    if (!compEditing) payload.race_times = stringifyRaceTimes(compForm.race_times);
     try {
       if (compEditing) {
         const drawnRegs = regsFor(compEditing.id).filter((r) => r.assigned_box != null);
@@ -2061,6 +2089,10 @@ export default function WaterBodyManagement() {
                           <Button variant="outline" size="sm" onClick={() => openEditCompForm(c)} className="min-h-[36px] text-xs">
                             <Pencil className="w-3.5 h-3.5 mr-1" /> {t("wb.edit")}
                           </Button>
+                          {/* v6.008 — the times (timers) of the race, apart from the form: the draw stays as it is */}
+                          <Button variant="outline" size="sm" onClick={() => openTimersForm(c)} className="min-h-[36px] text-xs" data-testid="timers-btn">
+                            <Clock className="w-3.5 h-3.5 mr-1" /> {t("ct.editBtn")}
+                          </Button>
                           <Button
                             variant="outline"
                             size="sm"
@@ -2299,6 +2331,38 @@ export default function WaterBodyManagement() {
         }}
       />
 
+      {/* v6.008 — the times of the race only (never touches the draw) */}
+      <Dialog open={!!timersFor} onOpenChange={(o) => { if (!o) setTimersFor(null); }}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
+          <DialogSaveBar
+            title={<>{t("ct.title")} — {timersFor?.title}</>}
+            formId="race-times-form"
+            saving={timersSaving}
+            onCancel={() => setTimersFor(null)}
+          />
+          <form id="race-times-form" onSubmit={saveTimers} className="space-y-3">
+            <p className="text-xs text-slate-500 dark:text-muted-foreground">{t("ct.hint")}</p>
+            <div className="grid grid-cols-2 gap-3">
+              {COMP_KEYS.map((k) => {
+                const label = t({ settle: "sesscomp.inputSettle", heavy: "sesscomp.inputHeavy", start: "sesscomp.inputStart", end: "sesscomp.inputEnd" }[k]);
+                return (
+                  <div key={k} className="space-y-1">
+                    <Label className="text-xs text-slate-600 dark:text-muted-foreground">{label}</Label>
+                    <TimeField
+                      value={timersForm[k] || ""}
+                      label={label}
+                      className="h-11 text-lg px-3 tabular-nums"
+                      onCommit={(v) => setTimersForm((f) => ({ ...f, [k]: v }))}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-xs text-emerald-700 dark:text-emerald-400">{t("ct.noDrawImpact")}</p>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={showCompForm} onOpenChange={(o) => { setShowCompForm(o); if (!o) setCompEditing(null); }}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogSaveBar
@@ -2357,6 +2421,7 @@ export default function WaterBodyManagement() {
               </div>
             </div>
             {/* v6.005 — the times of the race: every participant gets them as his timers, without typing them */}
+            {!compEditing && (
             <div className="space-y-2 rounded-xl border border-slate-200 dark:border-border p-3" data-testid="race-times">
               <div>
                 <Label>{t("ct.title")}</Label>
@@ -2379,6 +2444,7 @@ export default function WaterBodyManagement() {
                 })}
               </div>
             </div>
+            )}
             <div className="space-y-1.5">
               <Label>{t("wb.conditions")}</Label>
               <Textarea value={compForm.conditions} onChange={(e) => setCompForm((f) => ({ ...f, conditions: e.target.value }))} rows={3} />
