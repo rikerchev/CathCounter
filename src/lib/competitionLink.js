@@ -82,6 +82,24 @@ export function pickableCompetitions(list, now = Date.now()) {
     });
 }
 
+// v6.007 — the session links itself: the registrations of the user in the competitions of TODAY (the day of
+// Competition.date). When there is exactly one, Competition mode takes it (and with it the times of the organizer)
+// without asking; with several the angler picks one in the dialog.
+export function autoCandidates(comps, regs, user, now = Date.now()) {
+  const sameDay = (iso) => {
+    if (!iso) return false;
+    const d = new Date(iso);
+    const n = new Date(now);
+    return !Number.isNaN(d.getTime()) && d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+  };
+  const out = [];
+  for (const comp of pickableCompetitions(comps, now)) {
+    if (!sameDay(comp.date)) continue;
+    for (const reg of matchRegistrations(regs, comp.id, user)) out.push({ comp, reg });
+  }
+  return out;
+}
+
 // what the link keeps about the registration (shown in the session, refreshed from the server)
 export function makeLink(comp, reg) {
   return {

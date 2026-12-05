@@ -1140,6 +1140,11 @@ export function applyLinkTimers(times, dateIso) {
   setComp({ ...cur, hm, baseDay, link: { ...cur.link, timers: hm } });
 }
 
+// v6.007 — the angler took the link off: the session does not link itself again (until the mode is switched off)
+export function setCompetitionAutoLinkOff(off) {
+  setComp({ ...getCompetition(), autoLinkOff: !!off });
+}
+
 // changes a few fields of the link (the sector / box refreshed from the server, what was synced)
 export function patchCompetitionLink(patch) {
   const cur = getCompetition();

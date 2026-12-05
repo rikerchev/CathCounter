@@ -7,7 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/i18n";
 import * as sessionStore from "@/lib/sessionStore";
-import { pickableCompetitions, matchRegistrations, makeLink, computeLiveCatch, liveSig, parseRaceTimes } from "@/lib/competitionLink";
+import { pickableCompetitions, matchRegistrations, makeLink, computeLiveCatch, liveSig, parseRaceTimes, autoCandidates } from "@/lib/competitionLink";
+import { useToast } from "@/components/ui/use-toast";
 import { pickDefault } from "@/lib/competitionLive";
 
 // v6.003 — Competition mode: the angler picks the announced competition he takes part in. The app looks for
@@ -28,6 +29,22 @@ function writeCache(v) {
     localStorage.setItem(CACHE_KEY, JSON.stringify(v));
   } catch {
     // ignore
+  }
+}
+
+// the competitions and the registrations of the user: from the server, or (no signal) from the last copy
+async function loadLinkData(user) {
+  try {
+    const [all, rs] = await Promise.all([
+      base44.entities.Competition.list("-date", 100),
+      base44.entities.CompetitionRegistration.list(),
+    ]);
+    const mine = (rs || []).filter((r) => matchRegistrations([r], r.competition_id, user).length > 0);
+    writeCache({ at: Date.now(), comps: all || [], regs: mine });
+    return { comps: all || [], regs: mine };
+  } catch {
+    const cache = readCache();
+    return cache && Array.isArray(cache.comps) ? { comps: cache.comps, regs: cache.regs || [] } : null;
   }
 }
 
@@ -59,26 +76,14 @@ function LinkDialog({ open, onOpenChange, link }) {
 
   const load = useCallback(async () => {
     setState("loading");
-    try {
-      const [all, rs] = await Promise.all([
-        base44.entities.Competition.list("-date", 100),
-        base44.entities.CompetitionRegistration.list(),
-      ]);
-      const mine = (rs || []).filter((r) => matchRegistrations([r], r.competition_id, userRef.current).length > 0);
-      writeCache({ at: Date.now(), comps: all || [], regs: mine });
-      setComps(all || []);
-      setRegs(mine);
+    // no signal on the water: the last list that was loaded (when there is one)
+    const data = await loadLinkData(userRef.current);
+    if (data) {
+      setComps(data.comps);
+      setRegs(data.regs);
       setState("ready");
-    } catch {
-      // no signal on the water: the last list that was loaded (when there is one)
-      const cache = readCache();
-      if (cache && Array.isArray(cache.comps)) {
-        setComps(cache.comps);
-        setRegs(cache.regs || []);
-        setState("ready");
-      } else {
-        setState("offline");
-      }
+    } else {
+      setState("offline");
     }
   }, []);
 
@@ -196,13 +201,37 @@ function LinkDialog({ open, onOpenChange, link }) {
 export default function CompetitionLink({ competition }) {
   const { t, lang } = useLanguage();
   const [open, setOpen] = useState(false);
+  const { user } = useAuth();
+  const { toast } = useToast();
   const link = competition.link || null;
   const live = computeLiveCatch(competition);
+
+  // v6.007 — the session links itself to the competition of today the angler is registered in (when there is
+  // exactly one): the sector, the box and the timers of the organizer come by themselves
+  const tried = useRef(false);
+  const off = !!competition.autoLinkOff;
+  useEffect(() => {
+    if (!competition.enabled || link || off || tried.current || !user) return;
+    tried.current = true;
+    (async () => {
+      const data = await loadLinkData(user);
+      if (!data) return;
+      const found = autoCandidates(data.comps, data.regs, user);
+      const cur = sessionStore.getCompetition();
+      if (found.length !== 1 || !cur.enabled || cur.link || cur.autoLinkOff) return;
+      const { comp, reg } = found[0];
+      sessionStore.setCompetitionLink(makeLink(comp, reg));
+      sessionStore.applyLinkTimers(parseRaceTimes(comp.race_times), comp.date);
+      toast({ title: t("cmpl.autoLinked") });
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [competition.enabled, !!link, off, user && user.id]);
   const waiting = !!link && !link.invalid && link.syncedSig !== liveSig(live);
 
   const unlink = () => {
     if (!window.confirm(t("cmpl.unlinkConfirm"))) return;
     sessionStore.setCompetitionLink(null);
+    sessionStore.setCompetitionAutoLinkOff(true);
   };
 
   return (

@@ -111,7 +111,7 @@ export default function CompetitionLive() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(null);
-  const [mode, setMode] = useState(null); // null = the best view for the moment (map after the draw)
+  const [mode, setMode] = useState(null); // null = the default view: sectors and boxes
   const [selected, setSelected] = useState("");
   const failedRef = useRef(false);
 
@@ -174,7 +174,8 @@ export default function CompetitionLive() {
   const catchView = useMemo(() => byCatch(rows), [rows]);
   const pinRows = useMemo(() => rowsByPin(boxMap, rows), [boxMap, rows]);
 
-  const view = mode || (drawn ? "map" : "sectors");
+  // v6.007 — the list of the participants in sectors and boxes opens first (also after the draw)
+  const view = mode || "sectors";
   const weighed = rows.filter((r) => r.hasCatch).length;
   const totalKg = rows.reduce((s, r) => s + (r.hasCatch ? r.total : 0), 0);
   const unassigned = rows.filter((r) => !isAssigned(r));
