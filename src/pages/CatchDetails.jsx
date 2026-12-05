@@ -170,7 +170,7 @@ export default function CatchDetails() {
         <InfoRow icon={Weight} label={t("details.weight")} value={catchItem.weight ? `${catchItem.weight} kg` : "—"} />
         {catchItem.scale_fish && <InfoRow icon={Weight} label={t("saveCatch.scaleFish")} value={t("bi.yes")} />}
         <InfoRow icon={Fish} label={t("details.rodModel")} value={catchItem.rod_model || "—"} />
-        <InfoRow icon={Fish} label={t("details.fishingRod")} value={`${t("rod.rod")} ${catchItem.rod || 1}`} />
+        <InfoRow icon={Fish} label={t("details.fishingRod")} value={`${t("spot.spot")} ${catchItem.rod || 1}`} />
         <InfoRow icon={Tag} label={t("details.bait")} value={catchItem.bait || "—"} />
         <InfoRow icon={Anchor} label={t("details.hook")} value={catchItem.hook_size || "—"} />
         <InfoRow icon={Ruler} label={t("details.line")} value={catchItem.line || "—"} />

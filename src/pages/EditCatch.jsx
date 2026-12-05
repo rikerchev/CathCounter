@@ -284,8 +284,8 @@ export default function EditCatch() {
               <Select value={rod} onValueChange={setRod}>
                 <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {[1,2,3,4,5,6,7,8,9,10].map((n) => (
-                    <SelectItem key={n} value={String(n)}>{t("rod.rod")} {n}</SelectItem>
+                  {[1,2,3,4,5].concat(Number(rod) > 5 ? [Number(rod)] : []).map((n) => (
+                    <SelectItem key={n} value={String(n)}>{t("spot.spot")} {n}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

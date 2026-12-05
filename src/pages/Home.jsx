@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Fish, Timer, PlusCircle, Loader2, ChevronRight } from "lucide-react";
 import CatchTrendChart from "@/components/CatchTrendChart";
 import ReferralCard from "@/components/ReferralCard";
+import SpotBadge from "@/components/SpotBadge";
 
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
@@ -137,9 +138,7 @@ export default function Home() {
                 to={`/catch-details?id=${c.id}`}
                 className="flex items-center gap-3 p-3 rounded-xl bg-white border border-slate-100 shadow-sm hover:shadow-md transition-shadow"
               >
-                <div className={`w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-xs ${c.rod === 2 ? "bg-emerald-500" : "bg-cyan-500"}`}>
-                  R{c.rod}
-                </div>
+                <SpotBadge rod={c.rod} className="w-9 h-9" />
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-slate-800 text-sm truncate">{c.species || t("common.unknown")}</div>
                   <div className="text-xs text-slate-400 truncate">

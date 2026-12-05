@@ -6,6 +6,7 @@ import {
   Fish, Target, Gauge,
 } from "lucide-react";
 import Thumbnail from "@/components/Thumbnail";
+import SpotBadge from "@/components/SpotBadge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
@@ -182,7 +183,7 @@ function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onD
         <div className="px-4 py-3 space-y-1.5 border-t border-slate-50">
           <div className="text-xs text-slate-400 font-medium mb-1">{t("sessions.castsByRod")}</div>
           {rodNumbersWithCasts.map((rodNum) => (
-            <TopItem key={rodNum} label={`${t("rod.rod")} ${rodNum}`} value={String(castsByRod[rodNum])} />
+            <TopItem key={rodNum} label={`${t("spot.spot")} ${rodNum}`} value={String(castsByRod[rodNum])} />
           ))}
         </div>
       )}
@@ -202,9 +203,7 @@ function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onD
           {session.map((c) => (
             <div key={c.id} className="flex items-center gap-3 px-4 py-2.5">
               <Link to={`/catch-details?id=${c.id}`} className="flex items-center gap-3 flex-1 min-w-0">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs flex-shrink-0 ${c.rod === 2 ? "bg-emerald-500" : "bg-cyan-500"}`}>
-                  R{c.rod}
-                </div>
+                <SpotBadge rod={c.rod} className="w-8 h-8" />
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-slate-700 text-sm truncate">{translateSpecies(c.species, t) || t("common.unknown")}</div>
                   <div className="text-xs text-slate-400 truncate">

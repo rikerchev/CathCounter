@@ -10,8 +10,9 @@ import { fmtKg } from "./competitionLive";
 import { APP_VERSION } from "./version";
 import {
   APP_ICON_URL, loadImage, loadImageSafe, roundRectPath,
-  CATCHCOUNT_APP_LABEL, CATCHCOUNT_PHONE, CATCHCOUNT_EMAIL, CATCHCOUNT_MOTTO_PREFIX, CATCHCOUNT_MOTTO_BRAND, CATCHCOUNT_MOTTO_SUFFIX,
+  CATCHCOUNT_APP_LABEL, CATCHCOUNT_PHONE, CATCHCOUNT_EMAIL,
 } from "./brochure";
+import { mottoText } from "./motto";
 
 const kg = (n) => (n == null ? "" : fmtKg(n));
 
@@ -72,7 +73,7 @@ export function buildFinalInfo({ comp, waterBody, data, t, lang, origin }) {
     waterName,
     logoUrl: wb.logo_url || "",
     appName: `CatchCount — ${t("app.name")}`,
-    motto: `${CATCHCOUNT_MOTTO_PREFIX}${CATCHCOUNT_MOTTO_BRAND}${CATCHCOUNT_MOTTO_SUFFIX}`,
+    motto: mottoText(lang), // v6.034 — in the language of the app
     scan: t("fin.info.scan"),
     version: APP_VERSION,
     contact: `${CATCHCOUNT_APP_LABEL} · ${CATCHCOUNT_PHONE} · ${CATCHCOUNT_EMAIL}`,

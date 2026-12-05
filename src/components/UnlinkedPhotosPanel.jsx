@@ -22,7 +22,7 @@ function catchLabel(c) {
   const parts = [fmtTime(c.t)];
   if (c.species) parts.push(String(c.species));
   if (c.weight) parts.push(`${c.weight} кг`);
-  if (c.rod) parts.push(`въдица ${c.rod}`);
+  if (c.rod) parts.push(`петно ${c.rod}`);
   if (c.location) parts.push(String(c.location).slice(0, 30));
   return parts.join(" · ");
 }

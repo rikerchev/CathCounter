@@ -394,7 +394,7 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
                     <SpotShape shape={spot.shape} color={spot.hex} size={16} /> {spot.label || `${t("spot.spot")} ${catchData.rod}`}
                   </>
                 ) : (
-                  <>{t("rod.rod")} {catchData.rod}</>
+                  <>{t("spot.spot")} {catchData.rod}</>
                 )}
               </div>
             </div>
@@ -429,7 +429,7 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
                     <SpotShape shape={spot.shape} color={spot.hex} size={16} /> {spot.label || `${t("spot.spot")} ${catchData.rod}`}
                   </>
                 ) : (
-                  <>{t("rod.rod")} {catchData.rod}</>
+                  <>{t("spot.spot")} {catchData.rod}</>
                 )}
               </div>
             </div>

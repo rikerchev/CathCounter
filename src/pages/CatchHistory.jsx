@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { Loader2, Fish, ChevronRight } from "lucide-react";
 import Thumbnail from "@/components/Thumbnail";
+import SpotBadge from "@/components/SpotBadge";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
@@ -73,9 +74,7 @@ export default function CatchHistory() {
                 to={`/catch-details?id=${c.id}`}
                 className="flex items-center gap-3 p-3 rounded-xl bg-white border border-slate-100 shadow-sm hover:shadow-md transition-shadow"
               >
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-xs flex-shrink-0 ${c.rod === 2 ? "bg-emerald-500" : "bg-cyan-500"}`}>
-                  R{c.rod}
-                </div>
+                <SpotBadge rod={c.rod} className="w-10 h-10" />
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-slate-800 truncate">{translateSpecies(c.species, t) || t("common.unknown")}</div>
                   <div className="text-xs text-slate-400 truncate">

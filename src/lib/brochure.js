@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
+import { getMotto } from "./motto";
 
 /**
  * downloadInviteBrochure — v2.73. ONE fixed marketing flyer design (the
@@ -783,6 +784,7 @@ const CATCHCOUNT_MOTTO_ACCENT = "#5eead4";
 // flyer don't also get this: both footer strips are already at the tightest
 // size several earlier rounds of "shrink it" feedback left them at).
 function drawCatchCountMotto(ctx, anchorX, y, { font = 26, maxWidth = TEMPLATE_W - 80, align = "center" } = {}) {
+  const m = getMotto(); // v6.034 — the motto in the language of the app
   const fontStack = `"CatchCountBrochure", Arial, sans-serif`;
   ctx.save();
   ctx.textBaseline = "alphabetic";
@@ -796,9 +798,9 @@ function drawCatchCountMotto(ctx, anchorX, y, { font = 26, maxWidth = TEMPLATE_W
   const measure = () => {
     ctx.font = `700 ${fontSize}px ${fontStack}`;
     return (
-      ctx.measureText(CATCHCOUNT_MOTTO_PREFIX).width +
-      ctx.measureText(CATCHCOUNT_MOTTO_BRAND).width +
-      ctx.measureText(CATCHCOUNT_MOTTO_SUFFIX).width
+      ctx.measureText(m.prefix).width +
+      ctx.measureText(m.brand).width +
+      ctx.measureText(m.suffix).width
     );
   };
   while (fontSize > 14 && measure() > maxWidth) fontSize -= 1;
@@ -807,9 +809,9 @@ function drawCatchCountMotto(ctx, anchorX, y, { font = 26, maxWidth = TEMPLATE_W
   ctx.shadowBlur = 6;
   ctx.shadowOffsetY = 1;
 
-  const w1 = ctx.measureText(CATCHCOUNT_MOTTO_PREFIX).width;
-  const w2 = ctx.measureText(CATCHCOUNT_MOTTO_BRAND).width;
-  const w3 = ctx.measureText(CATCHCOUNT_MOTTO_SUFFIX).width;
+  const w1 = ctx.measureText(m.prefix).width;
+  const w2 = ctx.measureText(m.brand).width;
+  const w3 = ctx.measureText(m.suffix).width;
   const totalW = w1 + w2 + w3;
   // v3.106 — `align` lets callers anchor this block by its left or right
   // edge instead of always centering it on `anchorX` — the poster's own
@@ -819,15 +821,15 @@ function drawCatchCountMotto(ctx, anchorX, y, { font = 26, maxWidth = TEMPLATE_W
   let x = align === "left" ? anchorX : align === "right" ? anchorX - totalW : anchorX - totalW / 2;
 
   ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
-  ctx.fillText(CATCHCOUNT_MOTTO_PREFIX, x, y);
+  ctx.fillText(m.prefix, x, y);
   x += w1;
 
   ctx.fillStyle = CATCHCOUNT_MOTTO_ACCENT;
-  ctx.fillText(CATCHCOUNT_MOTTO_BRAND, x, y);
+  ctx.fillText(m.brand, x, y);
   x += w2;
 
   ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
-  ctx.fillText(CATCHCOUNT_MOTTO_SUFFIX, x, y);
+  ctx.fillText(m.suffix, x, y);
   ctx.restore();
 }
 
@@ -915,6 +917,7 @@ const A5_MOTTO_FONT = 28;
 const A5_MOTTO_GAP = 32; // baseline-to-baseline distance up from the footer line below it
 
 function drawCatchCountMottoCompact(ctx) {
+  const m = getMotto(); // v6.034 — the motto in the language of the app
   const fontStack = `"CatchCountBrochure", Arial, sans-serif`;
   const y = PAGE_H - A5_FOOTER_BOTTOM_MARGIN - A5_MOTTO_GAP;
   ctx.save();
@@ -923,22 +926,22 @@ function drawCatchCountMottoCompact(ctx) {
   ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
   ctx.shadowBlur = 4;
 
-  const w1 = ctx.measureText(CATCHCOUNT_MOTTO_PREFIX).width;
-  const w2 = ctx.measureText(CATCHCOUNT_MOTTO_BRAND).width;
-  const w3 = ctx.measureText(CATCHCOUNT_MOTTO_SUFFIX).width;
+  const w1 = ctx.measureText(m.prefix).width;
+  const w2 = ctx.measureText(m.brand).width;
+  const w3 = ctx.measureText(m.suffix).width;
   let x = TEMPLATE_W - A5_FOOTER_RIGHT_MARGIN - (w1 + w2 + w3);
 
   ctx.textAlign = "left";
   ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
-  ctx.fillText(CATCHCOUNT_MOTTO_PREFIX, x, y);
+  ctx.fillText(m.prefix, x, y);
   x += w1;
 
   ctx.fillStyle = CATCHCOUNT_MOTTO_ACCENT;
-  ctx.fillText(CATCHCOUNT_MOTTO_BRAND, x, y);
+  ctx.fillText(m.brand, x, y);
   x += w2;
 
   ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
-  ctx.fillText(CATCHCOUNT_MOTTO_SUFFIX, x, y);
+  ctx.fillText(m.suffix, x, y);
   ctx.restore();
 }
 
