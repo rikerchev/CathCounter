@@ -6,7 +6,7 @@
 // per tab and not touched here.)
 import { isDemoMode } from "./demoMode";
 
-// v5.002 — the "Демо" tab of the public pages opens  /?demo=1&lang=xx  in a NEW browser tab:
+// v5.002 — the "Демо" tab of the public pages opens  /demo?lang=xx  (v6.036; before that /?demo=1&lang=xx) in a NEW browser tab:
 // the demo starts straight away (no sign-in screen), in the language of that page. The flag
 // lives in sessionStorage, i.e. in that tab only; the address is cleaned afterwards.
 const DEMO_LANG_KEY = "catchcount_demo_lang";
@@ -14,14 +14,17 @@ const DEMO_LANGS = ["bg", "cs", "de", "en", "es", "fr", "hu", "it", "mk", "nl", 
 (function enterDemoFromLink() {
   try {
     const q = new URLSearchParams(window.location.search);
-    if (q.get("demo") !== "1") return;
+    // v6.036 — the short link  https://catchcount.app/demo  (optionally  /demo?lang=xx) opens the demo as well
+    const onDemoPath = window.location.pathname.replace(/\/+$/, "").toLowerCase() === "/demo";
+    if (q.get("demo") !== "1" && !onDemoPath) return;
     sessionStorage.setItem("catchcount_demo_mode", "1");
     const lang = String(q.get("lang") || "").toLowerCase();
     if (DEMO_LANGS.includes(lang)) sessionStorage.setItem(DEMO_LANG_KEY, lang);
     q.delete("demo");
     q.delete("lang");
     const rest = q.toString();
-    window.history.replaceState(null, "", window.location.pathname + (rest ? "?" + rest : "") + window.location.hash);
+    const cleanPath = onDemoPath ? "/" : window.location.pathname;
+    window.history.replaceState(null, "", cleanPath + (rest ? "?" + rest : "") + window.location.hash);
   } catch {
     // ignore: the demo can still be opened from the sign-in screen
   }

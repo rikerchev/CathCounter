@@ -1,6 +1,6 @@
 // v5.002 — the "Демо" tab: one more item at the end of the menu of EVERY public page (all of
 // them load this file), in the language of the page. It opens the demo of the app in a NEW
-// browser tab (/?demo=1&lang=xx — see src/lib/demo/demoBoot.js). It is added here, by script,
+// browser tab (/demo?lang=xx — see src/lib/demo/demoBoot.js). It is added here, by script,
 // so that the 150+ pages need no change and search engines do not follow it (rel=nofollow).
 (function () {
   try {
@@ -14,7 +14,7 @@
     a.className = "demo-tab";
     // the pages carry their own inline CSS, so the look is set here: a pill in the brand colour
     a.style.cssText = "color:var(--brand);border:1.5px solid var(--brand);border-radius:999px;padding:0 12px";
-    a.href = "/?demo=1&lang=" + lang;
+    a.href = "/demo?lang=" + lang;
     a.target = "_blank";
     a.rel = "noopener nofollow";
     a.textContent = label[lang] || "Demo";
