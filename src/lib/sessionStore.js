@@ -778,7 +778,11 @@ function loadState() {
 function persist(touch = true) {
   // v3.147 — only real changes stamp the state (automatic ones, e.g. marking a
   // reminder as fired, must not make an old state look newer than a live one).
-  if (touch) state.updatedAt = Date.now();
+  // v6.019 — the stamp never goes backwards: after this device adopted a session written on another device, the
+  // clock of that device may be AHEAD of this one (a phone and a computer are rarely set to the same second). With
+  // plain Date.now() the next change made here (a fish landed, a new cast) got an OLDER stamp than the version it
+  // was made on, the other device took it for a stale copy, ignored it and even wrote its own version back over it.
+  if (touch) state.updatedAt = Math.max(Date.now(), (Number(state.updatedAt) || 0) + 1);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
