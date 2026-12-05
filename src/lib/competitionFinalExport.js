@@ -32,7 +32,7 @@ function fmtDate(d, lang) {
 const clean = (v) => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
 
 // the information that goes with the results: { link, app: [[label, value]], water: [[label, value]], comp: [[label, value]],
-// appName, motto, waterName, logoUrl, scan, bonus }
+// appName, motto, waterName, logoUrl, scan }
 export function buildFinalInfo({ comp, waterBody, data, t, lang, origin }) {
   const wb = waterBody || {};
   const waterName = clean(wb.name || (comp && comp.water_body_name));
@@ -74,7 +74,6 @@ export function buildFinalInfo({ comp, waterBody, data, t, lang, origin }) {
     appName: `CatchCount — ${t("app.name")}`,
     motto: `${CATCHCOUNT_MOTTO_PREFIX}${CATCHCOUNT_MOTTO_BRAND}${CATCHCOUNT_MOTTO_SUFFIX}`,
     scan: t("fin.info.scan"),
-    bonus: t("fin.info.bonus"),
     version: APP_VERSION,
     contact: `${CATCHCOUNT_APP_LABEL} · ${CATCHCOUNT_PHONE} · ${CATCHCOUNT_EMAIL}`,
     generated: `${t("fin.info.generated")}: ${fmtDate(new Date(), lang)}`,
@@ -157,7 +156,7 @@ export function exportFinalExcel(table) {
       for (const [k, v] of list) info.push([k, v]);
       info.push([]);
     }
-    info.push([table.info.scan], [table.info.bonus], [table.info.generated]);
+    info.push([table.info.scan], [table.info.generated]);
     const wi = XLSX.utils.aoa_to_sheet(info);
     wi["!cols"] = [{ wch: 28 }, { wch: 70 }];
     XLSX.utils.book_append_sheet(wb, wi, table.infoTitle.slice(0, 31));
@@ -173,7 +172,7 @@ const HEAD_H = 120;
 const ROW_H = 46;
 const TH_H = 52;
 const NOTE_H = 56; // the line with the biggest fish
-const FOOT_H = 350; // the block with the QR code and the information
+const FOOT_H = 330; // the block with the QR code and the information
 
 // a column title in one line, or in two when it is too wide (the second line is ellipsized if it still does not fit)
 function wrapTwo(ctx, text, maxW, font) {
@@ -348,11 +347,6 @@ function drawFooterBlock(ctx, table, assets, y) {
     ry += 22;
     for (const [k, v] of table.info.water) if (v !== table.info.waterName) ry = line(rx, ry, k, v);
   }
-  // the bonus note and the link at the bottom of the block
-  ctx.textAlign = "left";
-  ctx.fillStyle = "#64748b";
-  ctx.font = "400 12px Arial, sans-serif";
-  ctx.fillText(fitText(ctx, table.info.bonus, w - 48, "400 12px Arial, sans-serif"), x0 + 24, y + h - 14);
 }
 
 // draws the page `pg` (from layoutPages) of the table on a new canvas of the given height
