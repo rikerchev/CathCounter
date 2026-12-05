@@ -28,6 +28,8 @@ export interface AuthUser {
   // v3.165 — false = the user switched the new-competition announcements off
   // (Профил → Известия за състезания, or the link in the e-mail). Default true.
   notify_competitions: boolean;
+  // v6.024 — false = the administrator switched the organizer alerts of the competitions off (Профил). Default true.
+  notify_organizer: boolean;
   // v2.98 — null until the account has accepted the Terms & Conditions at
   // least once; App.jsx blocks the whole app behind TermsGate.jsx until this
   // is set. See routes/auth.ts's "accept-terms" action.
@@ -54,7 +56,7 @@ const BASE_USER_COLUMNS = [
 // probed independently below (rather than falling back to ALL-or-nothing)
 // so e.g. a pending v3.03 (phone) migration doesn't also blank out an
 // already-applied v2.98 (terms_accepted_at) for every request in that gap.
-const OPTIONAL_USER_COLUMNS = ["premium_until", "terms_accepted_at", "phone", "language", "notify_competitions"] as const;
+const OPTIONAL_USER_COLUMNS = ["premium_until", "terms_accepted_at", "phone", "language", "notify_competitions", "notify_organizer"] as const;
 type OptionalUserColumn = (typeof OPTIONAL_USER_COLUMNS)[number];
 
 function defaultForMissing(col: OptionalUserColumn): string | boolean | null {
@@ -62,7 +64,7 @@ function defaultForMissing(col: OptionalUserColumn): string | boolean | null {
   // not migrated yet, `null` would force EVERY account through TermsGate.jsx
   // the instant this code deploys, well before the admin has had a chance to
   // click "Приложи обновление" — worse than just not enforcing acceptance yet.
-  if (col === "notify_competitions") return true;
+  if (col === "notify_competitions" || col === "notify_organizer") return true;
   return col === "terms_accepted_at" ? "pending-migration" : null;
 }
 
@@ -90,7 +92,7 @@ async function selectUser(id: string, skip: OptionalUserColumn[]): Promise<AuthU
     const missing = OPTIONAL_USER_COLUMNS.find(
       (c) => !skip.includes(c) && e instanceof Error && new RegExp(c).test(e.message),
     );
-    if (missing === "notify_competitions" && !notifyColumnTried) {
+    if ((missing === "notify_competitions" || missing === "notify_organizer") && !notifyColumnTried) {
       // v3.165 — add the column once per server instance instead of failing
       // this probe (and retrying without it) on every single request.
       notifyColumnTried = true;

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import * as sessionStore from "@/lib/sessionStore";
 import { quietSubscribe } from "@/lib/compPush";
-import { captureOutbox, flushOutbox, hasPending, refreshLinkOnce, resetStandingClock } from "@/lib/competitionLiveSync";
+import { captureOutbox, flushOutbox, hasPending, refreshLinkOnce, resetStandingClock, refreshOutOnce, waitingForOrganizer } from "@/lib/competitionLiveSync";
 
 // v6.003 — every fish landed in Competition mode is reported by itself to the registration of the angler
 // in the competition he is linked to (see src/lib/competitionLiveSync.js). Mounted once in Layout, so it works
@@ -13,6 +13,8 @@ const DEBOUNCE_MS = 1500;
 const RETRY_MS = 30000;
 // v6.011 - 20 s: a pause of the race must reach every participant in seconds
 const REFRESH_MS = 20000;
+// v6.023 - while something the angler sent (a message, a scale fish) is not received by the organizer yet: every 6 s
+const OUT_MS = 6000;
 
 // v6.013 — also read by the page "Настройки и известия" (status of the live catch, "send now")
 export const liveSyncDeps = {
@@ -81,6 +83,13 @@ export function useCompetitionLiveSync() {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       refreshLinkOnce(liveSyncDeps);
     }, REFRESH_MS);
+    // v6.023 - the answer of the organizer ("received") reaches the participant within seconds
+    const outId = setInterval(() => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const cur = sessionStore.getCompetition();
+      if (cur.enabled && waitingForOrganizer(cur.link)) refreshOutOnce(liveSyncDeps);
+    }, OUT_MS);
     // at start: something may be waiting from the last time the app was open
     if (sessionStore.getCompetition().enabled) quietSubscribe();
     captureOutbox(liveSyncDeps);
@@ -89,6 +98,7 @@ export function useCompetitionLiveSync() {
     return () => {
       clearTimeout(timer);
       clearInterval(refreshId);
+      clearInterval(outId);
       unsub();
       if (sw) sw.removeEventListener("message", onSwMessage);
       window.removeEventListener("online", onBack);

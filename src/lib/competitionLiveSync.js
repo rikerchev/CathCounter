@@ -4,7 +4,7 @@
 import { computeLiveCatch, computeOwnCatch, sessionKey, liveSig, buildLiveJson, mergeLiveJson, refreshLink, parseRaceTimes, parsePause, parseNotice } from "./competitionLink";
 import { computeStanding } from "./competitionLive";
 import { flushAcks, pendingAcks } from "./eventAck";
-import { parseMsgs, msgsFor, flushOut, pendingOut } from "./compInbox";
+import { parseMsgs, msgsFor, flushOut, pendingOut, outForLink } from "./compInbox";
 
 // v6.010 — NO FISH MAY BE MISSING from the overall ranking: every change of the live catch is first written to a
 // small outbox in the device (it survives a closed session, a closed app and no signal) and is sent until the
@@ -147,7 +147,8 @@ export async function refreshLinkOnce(deps) {
     if (pendingOut(deps).length > 0) flushOut(deps);
     const row = await api.get(link.regId);
     if (!row || row.id !== link.regId) return "none";
-    store.patchCompetitionLink(refreshLink(store.getCompetition().link || link, row));
+    // v6.023 - what the participant sent to the organizer and whether the organizer has got it (seen / done)
+    store.patchCompetitionLink({ ...refreshLink(store.getCompetition().link || link, row), out: outForLink(row.msg_out, deps.now ? deps.now() : Date.now()) });
     // v6.005 — the times of the organizer (they may have been set or changed after the angler linked)
     if (api.getCompetition && store.applyLinkTimers) {
       try {
@@ -179,6 +180,29 @@ export async function refreshLinkOnce(deps) {
       store.patchCompetitionLink({ invalid: true, error: String((e && e.message) || e.status) });
       return "invalid";
     }
+    return "offline";
+  }
+}
+
+// v6.023 - only the answer of the organizer ("received" / "done") for what the participant sent: a light read of his own
+// registration, repeated every few seconds while something sent is still waiting for the organizer (see the hook)
+export function waitingForOrganizer(link, now = Date.now()) {
+  if (!link || link.invalid) return false;
+  return (link.out || []).some((i) => !i.seen && !i.done && now - i.at < 30 * 60 * 1000);
+}
+export async function refreshOutOnce(deps) {
+  const { store, api } = deps;
+  const comp = store.getCompetition();
+  const link = comp && comp.link;
+  if (!comp.enabled || !link || link.invalid) return "none";
+  try {
+    const row = await api.get(link.regId);
+    if (!row || row.id !== link.regId) return "none";
+    const out = outForLink(row.msg_out, deps.now ? deps.now() : Date.now());
+    const cur = store.getCompetition().link;
+    if (cur && cur.regId === link.regId && JSON.stringify(out) !== JSON.stringify(cur.out || [])) store.patchCompetitionLink({ out });
+    return "ok";
+  } catch {
     return "offline";
   }
 }

@@ -9,6 +9,10 @@ import { COUNTRY_LANGUAGE } from "./competitionMailText.js";
 // users.notify_competitions (NULL / TRUE = receives, FALSE = does not). The
 // column is added on demand (the same harmless statement as the v3.165
 // migration), so nothing breaks if the migration was never clicked.
+// v6.024 — users.notify_organizer (NULL / TRUE = receives, FALSE = does not): the administrator can switch off the
+// ORGANIZER alerts of the competitions (the push notifications "scale fish" / "message from a participant", see
+// routes/push.ts "competition-inbox", and the pop-up of components/ScaleFishAlert.jsx) in Профил when he does not
+// take part in them as a participant. Added on demand by ensureNotifyColumn, like the other columns here.
 
 export function unsubscribeToken(userId: string): string {
   return createHmac("sha256", env.JWT_SECRET)
@@ -44,7 +48,8 @@ export async function ensureNotifyColumn(): Promise<boolean> {
       `ALTER TABLE users
          ADD COLUMN IF NOT EXISTS notify_competitions BOOLEAN NOT NULL DEFAULT TRUE,
          ADD COLUMN IF NOT EXISTS last_country TEXT,
-         ADD COLUMN IF NOT EXISTS language TEXT`,
+         ADD COLUMN IF NOT EXISTS language TEXT,
+         ADD COLUMN IF NOT EXISTS notify_organizer BOOLEAN NOT NULL DEFAULT TRUE`,
     );
     columnEnsured = true;
     return true;
@@ -55,7 +60,7 @@ export async function ensureNotifyColumn(): Promise<boolean> {
 }
 
 export function isMissingNotifyColumn(e: unknown): boolean {
-  return e instanceof Error && /notify_competitions|last_country|language/.test(e.message);
+  return e instanceof Error && /notify_competitions|notify_organizer|last_country|language/.test(e.message);
 }
 
 // SQL: the user's country = the one they set themselves (users.country, rarely

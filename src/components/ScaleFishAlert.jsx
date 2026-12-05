@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Scale, CheckCheck, Loader2 } from "lucide-react";
+import { Scale, CheckCheck, Check, Loader2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/i18n";
 import { hasRole } from "@/lib/roles";
-import { parseOut, markOutDone } from "@/lib/compInbox";
+import { parseOut, markOutDone, markOutSeen } from "@/lib/compInbox";
 import { fmtKg } from "@/lib/competitionLive";
 import { scheduleBeeps, cancelScheduledBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
 import { fireAlert, clearAlert } from "@/lib/compAlert";
@@ -19,6 +19,8 @@ import { useToast } from "@/components/ui/use-toast";
 // when the push notification wakes the page. The window stays until "Готово" (weighed and released - it is marked on
 // the registration, so every device of the organizer stops showing it) or "По-късно" (closed here; the alert stays in
 // the card "Съобщения от участници" on "Състезание в реално време").
+// v6.023 - "Получих" confirms that the organizer has got the alert (he goes to weigh the fish): it is marked on the
+// registration (seen) and the participant sees "the organizer received your message"; the window no longer shows it.
 const POLL_MS = 15000;
 const COMPS_MS = 5 * 60 * 1000;
 const MAX_AGE_MS = 6 * 3600 * 1000;
@@ -51,8 +53,17 @@ export default function ScaleFishAlert() {
   const { t } = useLanguage();
   const { toast } = useToast();
   const navigate = useNavigate();
-  const enabled = !!user && hasRole(user, "water_owner");
   const isAdmin = !!user && hasRole(user, "admin");
+  // v6.024 - the administrator can switch the organizer alerts off in Профил (users.notify_organizer); the change
+  // counts at once (the event of Профил), later the setting comes with the user
+  const [orgOverride, setOrgOverride] = useState(null);
+  useEffect(() => {
+    const f = (e) => setOrgOverride(!(e && e.detail === false) ? false : true);
+    window.addEventListener("cc-notify-organizer", f);
+    return () => window.removeEventListener("cc-notify-organizer", f);
+  }, []);
+  const orgOff = orgOverride !== null ? orgOverride : !!user && user.notify_organizer === false;
+  const enabled = !!user && hasRole(user, "water_owner") && !(isAdmin && orgOff);
   const [items, setItems] = useState([]);
   const [, force] = useState(0);
   const [busy, setBusy] = useState("");
@@ -88,7 +99,7 @@ export default function ScaleFishAlert() {
         for (const r of regs || []) {
           if (r.status !== "active") continue;
           for (const it of parseOut(r.msg_out)) {
-            if (it.k === "scale" && !it.done && it.at && now - it.at < MAX_AGE_MS) {
+            if (it.k === "scale" && !it.done && !it.seen && it.at && now - it.at < MAX_AGE_MS) {
               out.push({ ...it, regId: r.id, name: String(r.participant_name || "").trim() || "—", sector: String(r.assigned_sector || "").trim(), box: r.assigned_box == null ? "" : String(r.assigned_box).trim(), compId: c.id });
             }
           }
@@ -159,6 +170,20 @@ export default function ScaleFishAlert() {
       setBusy("");
     }
   };
+  const got = async (it) => {
+    setBusy(it.id);
+    try {
+      await markOutSeen({ get: (id) => base44.entities.CompetitionRegistration.get(id), update: (id, d) => base44.entities.CompetitionRegistration.update(id, d) }, it.regId, [it.id]);
+      addToList(DISMISSED_KEY, [it.id]);
+      clearAlert(TAG(it.id));
+      setItems((cur) => cur.filter((x) => x.id !== it.id));
+      if (open.length <= 1) stopSignal();
+    } catch (e) {
+      toast({ title: t("wb.errorSaving"), description: (e && e.message) || "", variant: "destructive" });
+    } finally {
+      setBusy("");
+    }
+  };
   const later = () => {
     stopSignal();
     addToList(DISMISSED_KEY, open.map((i) => i.id));
@@ -181,14 +206,19 @@ export default function ScaleFishAlert() {
           {open.map((it) => {
             const place = [it.sector, it.box].filter(Boolean).join("·");
             return (
-              <div key={it.id} className="rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50/60 dark:bg-red-900/10 p-2.5 flex items-center gap-2" data-testid="scale-item">
-                <div className="min-w-0 flex-1 leading-tight">
+              <div key={it.id} className="rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50/60 dark:bg-red-900/10 p-2.5" data-testid="scale-item">
+                <div className="min-w-0 leading-tight">
                   <p className="text-base font-bold text-slate-800 dark:text-foreground break-words">{it.name}{place ? <span className="ml-1.5 text-xs font-semibold px-1.5 py-0.5 rounded bg-white dark:bg-accent text-slate-600 dark:text-foreground align-middle">{place}</span> : null}</p>
                   <p className="text-sm text-red-700 dark:text-red-400 font-semibold">{it.w > 0 ? `${fmtKg(it.w)} ${t("comp.kg")}` : ""} <span className="text-xs font-normal text-slate-400">{hm(it.at)}</span></p>
                 </div>
-                <button type="button" onClick={() => done(it)} disabled={busy === it.id} className="shrink-0 min-h-[44px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm inline-flex items-center gap-1 disabled:opacity-60" data-testid="scale-done">
-                  {busy === it.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCheck className="w-4 h-4" />}{t("ib.done")}
-                </button>
+                <div className="flex gap-2 mt-2">
+                  <button type="button" onClick={() => got(it)} disabled={busy === it.id} className="flex-1 min-h-[44px] px-3 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-sm inline-flex items-center justify-center gap-1 disabled:opacity-60" data-testid="scale-got">
+                    {busy === it.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}{t("ib.got")}
+                  </button>
+                  <button type="button" onClick={() => done(it)} disabled={busy === it.id} className="flex-1 min-h-[44px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm inline-flex items-center justify-center gap-1 disabled:opacity-60" data-testid="scale-done">
+                    {busy === it.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCheck className="w-4 h-4" />}{t("ib.done")}
+                  </button>
+                </div>
               </div>
             );
           })}

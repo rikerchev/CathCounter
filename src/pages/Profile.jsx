@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
 import { usePremium } from "@/hooks/usePremium";
 import { useAuth } from "@/lib/AuthContext";
-import { ROLE_LABELS } from "@/lib/roles";
+import { ROLE_LABELS, hasRole } from "@/lib/roles";
 
 const loadLocations = () => {
   try {
@@ -95,6 +95,9 @@ export default function Profile() {
   // the Terms); stored on the account (users.notify_competitions).
   const [notifyCompetitions, setNotifyCompetitions] = useState(true);
   const [savingNotifyComp, setSavingNotifyComp] = useState(false);
+  // v6.024 — "Известия за организатор": only for the administrator (users.notify_organizer, default on)
+  const [notifyOrganizer, setNotifyOrganizer] = useState(true);
+  const [savingNotifyOrg, setSavingNotifyOrg] = useState(false);
   const [defaultLocations, setDefaultLocations] = useState(loadLocations);
   const [newLocation, setNewLocation] = useState("");
   const [myRoleRequests, setMyRoleRequests] = useState([]);
@@ -116,6 +119,7 @@ export default function Profile() {
       setFullName(u.full_name || "");
       setPhone(u.phone || "");
       setNotifyCompetitions(u.notify_competitions !== false);
+      setNotifyOrganizer(u.notify_organizer !== false);
     } catch {
       // non-blocking
     }
@@ -201,6 +205,24 @@ export default function Profile() {
     }
   };
 
+  // v6.024 — off: no pop-up "scale fish" and no push notifications of the competitions he organizes / looks after
+  const toggleNotifyOrganizer = async (checked) => {
+    const previous = notifyOrganizer;
+    setNotifyOrganizer(checked);
+    setSavingNotifyOrg(true);
+    try {
+      await base44.auth.updateMe({ notify_organizer: checked });
+      setUser((u) => ({ ...u, notify_organizer: checked }));
+      try { window.dispatchEvent(new CustomEvent("cc-notify-organizer", { detail: checked })); } catch { /* ignore */ }
+      toast({ title: t("profile.compNotificationsSaved") });
+    } catch {
+      setNotifyOrganizer(previous);
+      toast({ title: t("profile.couldNotUpdate"), variant: "destructive" });
+    } finally {
+      setSavingNotifyOrg(false);
+    }
+  };
+
   const addLocation = (e) => {
     e.preventDefault();
     if (!newLocation.trim()) return;
@@ -262,6 +284,20 @@ export default function Profile() {
           />
         </div>
       </div>
+
+      {/* v6.024 — the administrator: the organizer alerts of the competitions can be switched off */}
+      {hasRole(user, "admin") && (
+        <div className="rounded-2xl bg-white border border-slate-100 p-4 shadow-sm space-y-3" data-testid="profile-org-alerts">
+          <div className="flex items-center gap-2">
+            <Bell className="w-4 h-4 text-cyan-600" />
+            <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">{t("profile.orgAlerts")}</h2>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm text-slate-600">{t("profile.orgAlertsDesc")}</p>
+            <Switch checked={notifyOrganizer} onCheckedChange={toggleNotifyOrganizer} disabled={savingNotifyOrg} data-testid="profile-org-alerts-switch" />
+          </div>
+        </div>
+      )}
 
       {/* Default fishing locations */}
       <div className="rounded-2xl bg-white border border-slate-100 p-4 shadow-sm space-y-3">

@@ -155,12 +155,13 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     }
     if (organizers.length === 0) return json({ devices: 0, sent: 0, failed: 0, removed: 0 });
     await ensurePushTables();
-    await ensureNotifyColumn();
+    await ensureNotifyColumn(); // users.language, users.notify_organizer
     const keys = await getVapidKeys();
+    // v6.024 — an administrator who switched the organizer alerts off (Профил) gets no push notifications of this kind
     const devices = await sql<{ endpoint: string; p256dh: string; auth: string; language: string | null }[]>`
       SELECT s.endpoint, s.p256dh, s.auth, u.language
       FROM push_subscriptions s JOIN users u ON u.id = s.user_id
-      WHERE s.user_id IN ${sql(organizers)}
+      WHERE s.user_id IN ${sql(organizers)} AND u.notify_organizer IS NOT FALSE
     `;
     const who = String(reg.participant_name || "").trim() || "—";
     const place = [reg.assigned_sector ? String(reg.assigned_sector).trim() : "", reg.assigned_box != null && String(reg.assigned_box).trim() ? String(reg.assigned_box).trim() : ""].filter(Boolean).join("·");

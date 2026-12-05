@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import BoxMapView from "@/components/BoxMapView";
 import CompetitionTimerCard from "@/components/CompetitionTimerCard";
 import CompetitionInboxCard, { pendingInbox } from "@/components/CompetitionInboxCard";
-import { markOutDone } from "@/lib/compInbox";
+import { markOutDone, markOutSeen } from "@/lib/compInbox";
 import { scheduleBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
 import { hasAnyResult, combinedResults } from "@/lib/competitionResults";
 import { parseBoxMap, normLabel } from "@/lib/boxMap";
@@ -229,6 +229,18 @@ export default function CompetitionLive() {
       setDoneBusy("");
     }
   };
+  // v6.023 - "Получих": the participant sees that the organizer has the message / the alert (also when he answers)
+  const markSeen = async (it) => {
+    setDoneBusy(it.id);
+    try {
+      await markOutSeen(inboxApi, it.regId, [it.id]);
+      await load(true);
+    } catch (e) {
+      toast({ title: t("wb.errorSaving"), description: (e && e.message) || "", variant: "destructive" });
+    } finally {
+      setDoneBusy("");
+    }
+  };
   // a new message / a "scale fish" alert while the page is open: a toast and a short sound (the first load only
   // remembers what is already there)
   const seenInbox = useRef(null);
@@ -390,7 +402,7 @@ export default function CompetitionLive() {
           )}
 
           {/* v6.020 — what the participants wrote to the organizer and the "scale fish" alerts */}
-          {canManage && <CompetitionInboxCard rows={rows} t={t} busyId={doneBusy} onDone={markDone} onReply={(it) => setReplyTo({ regId: it.regId, n: Date.now() })} />}
+          {canManage && <CompetitionInboxCard rows={rows} t={t} busyId={doneBusy} onDone={markDone} onSeen={markSeen} onReply={(it) => { if (!it.seen) markOutSeen(inboxApi, it.regId, [it.id]).then(() => load(true)).catch(() => {}); setReplyTo({ regId: it.regId, n: Date.now() }); }} />}
 
           <div className="grid gap-2.5 lg:grid-cols-2 items-start">
           <div className="rounded-xl bg-white border border-slate-100 dark:bg-card dark:border-border p-3 shadow-sm space-y-1">

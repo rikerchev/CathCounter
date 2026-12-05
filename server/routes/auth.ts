@@ -608,7 +608,7 @@ export async function handleAuthRoute(
     // v3.160 — "language": the app language the user is currently using, kept
     // for marketing / reminder e-mails (shown in Admin → Управление на
     // потребители). Sent by src/hooks/useLanguageSync.js.
-    const allowed = ["full_name", "phone", "country", "menu_group_id", "language", "notify_competitions"] as const;
+    const allowed = ["full_name", "phone", "country", "menu_group_id", "language", "notify_competitions", "notify_organizer"] as const;
     const set: Record<string, unknown> = {};
     for (const k of allowed) if (k in patch) set[k] = patch[k];
     if ("language" in set) {
@@ -625,6 +625,11 @@ export async function handleAuthRoute(
         delete set.notify_competitions;
       }
     }
+    // v6.024 — Профил → Известия за организатор (boolean only; the switch is shown to the administrator)
+    if ("notify_organizer" in set) {
+      if (typeof set.notify_organizer === "boolean") await ensureNotifyColumn();
+      else delete set.notify_organizer;
+    }
     set.updated_at = new Date();
     const keys = Object.keys(set);
     // v3.117 — this used to also fire a separate "user added a phone number"
@@ -638,9 +643,9 @@ export async function handleAuthRoute(
       `;
       return json(publicUser(rows[0]));
     } catch (e) {
-      if (isMissingNotifyColumn(e) && "notify_competitions" in set) {
+      if (isMissingNotifyColumn(e) && ("notify_competitions" in set || "notify_organizer" in set)) {
         // v3.165 — column could not be added: save the rest of the patch.
-        const { notify_competitions: _nc, ...rest } = set;
+        const { notify_competitions: _nc, notify_organizer: _no, ...rest } = set;
         const restKeys = Object.keys(rest);
         const rows = await sql<AuthUser[]>`
           UPDATE users SET ${sql(rest, ...restKeys)} WHERE id = ${user.id} RETURNING *

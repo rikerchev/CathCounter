@@ -1,5 +1,5 @@
 import React from "react";
-import { Scale, MessageSquare, CheckCheck, Reply, Loader2 } from "lucide-react";
+import { Scale, MessageSquare, CheckCheck, Check, Reply, Loader2 } from "lucide-react";
 import { fmtKg } from "@/lib/competitionLive";
 
 // v6.020 - "Съобщения от участници": for the organizer / the administrator. What the participants wrote to him and the
@@ -17,7 +17,7 @@ export function pendingInbox(rows) {
   return items.sort((a, b) => b.at - a.at);
 }
 
-export default function CompetitionInboxCard({ rows, t, busyId, onDone, onReply }) {
+export default function CompetitionInboxCard({ rows, t, busyId, onDone, onReply, onSeen }) {
   const items = pendingInbox(rows);
   if (items.length === 0) return null;
   const hasScale = items.some((i) => i.k === "scale");
@@ -36,6 +36,8 @@ export default function CompetitionInboxCard({ rows, t, busyId, onDone, onReply 
               <div className="min-w-0 flex-1 leading-tight">
                 <p className="text-[13px] font-semibold text-slate-800 dark:text-foreground break-words">
                   {it.name}{place ? ` · ${place}` : ""} <span className="text-[10px] font-normal text-slate-400">{hm(it.at)}</span>
+                  {/* v6.023 - the organizer has pressed "Получих": the participant sees it */}
+                  {it.seen > 0 && <span className="ml-1.5 text-[10px] font-semibold px-1 py-0.5 rounded bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300" data-testid="inbox-seen">{t("ib.seenAt")} {hm(it.seen)}</span>}
                 </p>
                 {scale ? (
                   <p className="text-[12px] text-red-700 dark:text-red-400 font-semibold break-words">
@@ -45,6 +47,11 @@ export default function CompetitionInboxCard({ rows, t, busyId, onDone, onReply 
                   <p className="text-[12px] text-slate-700 dark:text-foreground whitespace-pre-wrap break-words">{it.t}</p>
                 )}
                 <div className="flex gap-1.5 mt-1">
+                  {!it.seen && onSeen && (
+                    <button type="button" onClick={() => onSeen(it)} disabled={busyId === it.id} className="min-h-[32px] px-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-60" data-testid="inbox-got">
+                      {busyId === it.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}{t("ib.got")}
+                    </button>
+                  )}
                   <button type="button" onClick={() => onDone(it)} disabled={busyId === it.id} className="min-h-[32px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-60" data-testid="inbox-done">
                     {busyId === it.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCheck className="w-3.5 h-3.5" />}{t("ib.done")}
                   </button>

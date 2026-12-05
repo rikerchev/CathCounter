@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { Link2, Loader2, RefreshCw, X, CheckCircle2, AlertTriangle, Pencil, Trophy, ArrowUp, ArrowDown, MessageSquare } from "lucide-react";
+import { Link2, Loader2, RefreshCw, X, CheckCircle2, AlertTriangle, Pencil, Trophy, ArrowUp, ArrowDown, MessageSquare, Scale, Check, CheckCheck, Clock } from "lucide-react";
 import OrganizerMessageDialog from "@/components/OrganizerMessageDialog";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,8 @@ import * as sessionStore from "@/lib/sessionStore";
 import { pickableCompetitions, matchRegistrations, makeLink, computeLiveCatch, liveSig, parseRaceTimes, autoCandidates } from "@/lib/competitionLink";
 import { useToast } from "@/components/ui/use-toast";
 import { pickDefault } from "@/lib/competitionLive";
+import { pendingOut } from "@/lib/compInbox";
+import { liveSyncDeps } from "@/hooks/useCompetitionLiveSync";
 
 // v6.003 — Competition mode: the angler picks the announced competition he takes part in. The app looks for
 // him in the list of the participants (his registration - his own or one he made for somebody else) and links
@@ -237,6 +239,58 @@ export function StandingLines({ standing }) {
   );
 }
 
+// v6.023 — what the participant sent to the organizer (a message, a scale fish) and the answer: "sent" -> "the organizer
+// received it HH:MM" -> "done". What is not written yet (no signal) waits in the device: "waiting for a signal".
+const OUT_DONE_SHOW_MS = 20 * 60 * 1000;
+const hmOf = (ts) => (ts ? new Date(ts).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" }) : "");
+export function outLines(link, waiting, now = Date.now()) {
+  const lines = [];
+  const have = new Set();
+  for (const it of (link && link.out) || []) {
+    have.add(it.id);
+    if (it.done && now - it.done > OUT_DONE_SHOW_MS) continue;
+    lines.push({ ...it, state: it.done ? "done" : it.seen ? "seen" : "sent" });
+  }
+  for (const e of waiting || []) {
+    if (!e || !e.item || e.regId !== (link && link.regId) || have.has(e.item.id)) continue;
+    lines.push({ id: e.item.id, k: e.item.k, t: e.item.t || "", w: e.item.w || 0, at: e.item.at, state: "waiting" });
+  }
+  return lines.sort((a, b) => a.at - b.at).slice(-3);
+}
+const OUT_STYLE = {
+  waiting: "text-amber-700 dark:text-amber-400",
+  sent: "text-slate-500 dark:text-muted-foreground",
+  seen: "text-cyan-700 dark:text-cyan-400",
+  done: "text-emerald-700 dark:text-emerald-400",
+};
+export function OutStatus({ link }) {
+  const { t } = useLanguage();
+  const [, force] = useState(0);
+  useEffect(() => {
+    const f = () => force((n) => n + 1);
+    window.addEventListener("cc-out-changed", f);
+    return () => window.removeEventListener("cc-out-changed", f);
+  }, []);
+  const lines = outLines(link, pendingOut(liveSyncDeps));
+  if (lines.length === 0) return null;
+  return (
+    <div className="mt-1 pt-1 border-t border-slate-100 dark:border-border space-y-0.5" data-testid="cmpl-out">
+      {lines.map((it) => {
+        const label = it.k === "scale" ? `${t("ib.scale")}${it.w > 0 ? ` ${kg(it.w)} ${t("comp.kg")}` : ""}` : `${t("ib.st.msg")}${it.t ? `: ${it.t}` : ""}`;
+        const status = it.state === "waiting" ? t("ib.st.waiting") : it.state === "done" ? `${t("ib.st.done")} ${hmOf(it.done)}` : it.state === "seen" ? `${t("ib.st.seen")} ${hmOf(it.seen)}` : t("ib.st.sent");
+        const Icon = it.state === "waiting" ? Clock : it.state === "done" ? CheckCheck : it.state === "seen" ? CheckCheck : Check;
+        return (
+          <p key={it.id} className="flex items-center gap-1 text-[13px] min-w-0" data-testid={`cmpl-out-${it.state}`}>
+            {it.k === "scale" ? <Scale className="w-3.5 h-3.5 shrink-0 text-red-500" /> : <MessageSquare className="w-3.5 h-3.5 shrink-0 text-cyan-600" />}
+            <span className="truncate text-slate-600 dark:text-foreground">{label}</span>
+            <span className={`ml-auto shrink-0 inline-flex items-center gap-0.5 font-semibold ${OUT_STYLE[it.state]}`}><Icon className="w-3.5 h-3.5" />{status}</span>
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 // the strip in the active session (Competition mode only)
 export default function CompetitionLink({ competition }) {
   const { t, lang } = useLanguage();
@@ -308,6 +362,8 @@ export default function CompetitionLink({ competition }) {
             )}
             {/* v6.013 — the provisional place in the overall ranking, with the participant before and after */}
             {!link.invalid && link.standing && <StandingLines standing={link.standing} />}
+            {/* v6.023 — what was sent to the organizer and whether he has received it */}
+            {!link.invalid && <OutStatus link={link} />}
             {/* v6.009 — a refused / failed write is shown, not hidden behind "waiting" */}
             {!link.invalid && waiting && link.error && (
               <p className="text-[13px] text-red-600 dark:text-red-400 mt-0.5" data-testid="cmpl-error">{t("cmpl.syncError")}: {link.error}</p>

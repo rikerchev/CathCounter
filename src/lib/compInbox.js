@@ -7,6 +7,9 @@
 //    k "scale" is the automatic alert when a "кантарна риба" is landed: it has to be weighed and released.
 //    The organizer marks an item as done (done = time). Both sides write to the same column, so the items are merged
 //    by id (see mergeOut) and the last 12 are kept.
+//    v6.023 - "seen" = the time the organizer pressed "Получих" (he has the message / the alert); "done" counts as seen
+//    too. The participant's device reads these two times back (link.out, see outForLink) and shows him that the
+//    organizer has got the message.
 //  * A message from the participant waits in the device (PEND_KEY) when there is no signal and is sent by the next
 //    refresh (competitionLiveSync.refreshLinkOnce); after it is written the organizer's phones are told (push).
 export const MSG_MAX = 500;
@@ -73,6 +76,7 @@ export function parseOut(json) {
         sp: m.sp == null || m.sp === "" ? null : String(m.sp).slice(0, 8),
         at: Number.isFinite(at) && at > 0 ? at : 0,
         done: Number(m.done) > 0 ? Number(m.done) : 0,
+        seen: Number(m.seen) > 0 ? Number(m.seen) : 0,
       });
     }
     return out.sort((a, b) => a.at - b.at);
@@ -84,25 +88,33 @@ export function parseOut(json) {
 export function makeOutItem(kind, { text, weight, spot } = {}, now = Date.now()) {
   if (kind === "scale") {
     const w = Number(weight);
-    return { id: `s${now}`, k: "scale", t: "", w: w > 0 ? Math.round(w * 100) / 100 : 0, sp: spot == null ? null : String(spot), at: now, done: 0 };
+    return { id: `s${now}`, k: "scale", t: "", w: w > 0 ? Math.round(w * 100) / 100 : 0, sp: spot == null ? null : String(spot), at: now, done: 0, seen: 0 };
   }
   const t = String(text || "").trim().slice(0, MSG_MAX);
   if (!t) return null;
-  return { id: `m${now}`, k: "msg", t, w: 0, sp: null, at: now, done: 0 };
+  return { id: `m${now}`, k: "msg", t, w: 0, sp: null, at: now, done: 0, seen: 0 };
 }
 
-// the column as it is after the items `add` were put in and the ids of `done` ({id: time}) were marked as done
-export function mergeOut(serverJson, add = [], done = {}) {
+// the column as it is after the items `add` were put in, the ids of `done` ({id: time}) were marked as done and the ids
+// of `seen` ({id: time}) as received by the organizer (done also means received)
+export function mergeOut(serverJson, add = [], done = {}, seen = {}) {
   const map = new Map();
   for (const it of parseOut(serverJson)) map.set(it.id, it);
   for (const it of add) {
     if (!it || !ID_RE.test(String(it.id || ""))) continue;
     const have = map.get(it.id);
-    map.set(it.id, have ? { ...it, ...have, done: Math.max(have.done || 0, it.done || 0) } : { ...it });
+    map.set(it.id, have ? { ...it, ...have, done: Math.max(have.done || 0, it.done || 0), seen: Math.max(have.seen || 0, it.seen || 0) } : { ...it });
   }
   for (const [id, ts] of Object.entries(done || {})) {
     const it = map.get(id);
-    if (it && !(it.done > 0)) map.set(id, { ...it, done: Number(ts) || Date.now() });
+    if (it && !(it.done > 0)) {
+      const when = Number(ts) || Date.now();
+      map.set(id, { ...it, done: when, seen: it.seen > 0 ? it.seen : when });
+    }
+  }
+  for (const [id, ts] of Object.entries(seen || {})) {
+    const it = map.get(id);
+    if (it && !(it.seen > 0)) map.set(id, { ...it, seen: Number(ts) || Date.now() });
   }
   const items = Array.from(map.values()).sort((a, b) => a.at - b.at).slice(-KEEP_OUT);
   return JSON.stringify({ v: 1, items });
@@ -128,7 +140,33 @@ function writePend(deps, list) {
   } catch {
     // ignore
   }
+  // v6.023 - the strip of the session shows "waiting for a signal" for what is not sent yet
+  try {
+    if (typeof window !== "undefined" && window.dispatchEvent && typeof Event === "function") window.dispatchEvent(new Event("cc-out-changed"));
+  } catch {
+    // ignore
+  }
 }
+
+// v6.023 - what the participant's device shows about what he sent: the last items of the last 3 hours (at most 3), with
+// the time the organizer got them (seen) and did them (done)
+export const OUT_SHOW_MS = 3 * 3600 * 1000;
+export function outForLink(json, now = Date.now()) {
+  return parseOut(json)
+    .filter((i) => i.at && now - i.at < OUT_SHOW_MS)
+    .slice(-3)
+    .map((i) => ({ id: i.id, k: i.k, t: i.t.slice(0, 80), w: i.w, at: i.at, seen: i.seen, done: i.done }));
+}
+function patchOwnOut(deps, regId, json) {
+  try {
+    const st = deps && deps.store;
+    const link = st && st.getCompetition ? st.getCompetition().link : null;
+    if (link && link.regId === regId && st.patchCompetitionLink) st.patchCompetitionLink({ out: outForLink(json, deps.now ? deps.now() : Date.now()) });
+  } catch {
+    // ignore
+  }
+}
+export { patchOwnOut };
 export const pendingOut = (deps) => readPend(deps);
 
 let flushing = false;
@@ -142,8 +180,11 @@ export async function flushOut(deps) {
       if (!e || !e.regId || !e.item) continue;
       try {
         const row = await deps.api.get(e.regId);
-        await deps.api.update(e.regId, { msg_out: mergeOut(row && row.msg_out, [e.item]) });
+        const merged = mergeOut(row && row.msg_out, [e.item]);
+        await deps.api.update(e.regId, { msg_out: merged });
         writePend(deps, readPend(deps).filter((x) => !(x.regId === e.regId && x.item && x.item.id === e.item.id)));
+        // v6.023 - "sent" is shown to the participant at once
+        patchOwnOut(deps, e.regId, merged);
         // the organizer's phones are told; a failure here changes nothing (the organizer sees it on the page anyway)
         if (deps.api.pushInbox && e.compId) {
           try {
@@ -187,4 +228,12 @@ export async function markOutDone(api, regId, ids, now = Date.now()) {
   const done = {};
   for (const id of ids) done[id] = now;
   await api.update(regId, { msg_out: mergeOut(row && row.msg_out, [], done) });
+}
+
+// v6.023 - the organizer presses "Получих": the message / the alert is received (the participant sees it)
+export async function markOutSeen(api, regId, ids, now = Date.now()) {
+  const row = await api.get(regId);
+  const seen = {};
+  for (const id of ids) seen[id] = now;
+  await api.update(regId, { msg_out: mergeOut(row && row.msg_out, [], {}, seen) });
 }
