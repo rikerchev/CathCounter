@@ -48,12 +48,20 @@ function RoundChips({ row, t }) {
 }
 
 // v6.011 — fish landed while the organizer had paused the race: counted, marked
+// v6.025 — the same for fish landed before the start / after the end of the race
 function PauseNote({ row, t }) {
-  if (!row || !row.pauseFish) return null;
-  return (
-    <p className="text-[10px] leading-tight text-red-600 dark:text-red-400" data-testid="pause-note">
-      {t("tm.fishInPause")}: {row.pauseFish} {t("cmpl.fish")} · {fmtKg(row.pauseKg)} {t("comp.kg")}
+  if (!row || !(row.pauseFish || row.beforeFish || row.afterFish)) return null;
+  const line = (n, kg, key, id, cls) => (n ? (
+    <p className={`text-[10px] leading-tight ${cls}`} data-testid={id}>
+      {t(key)}: {n} {t("cmpl.fish")} · {fmtKg(kg)} {t("comp.kg")}
     </p>
+  ) : null);
+  return (
+    <>
+      {line(row.pauseFish, row.pauseKg, "tm.fishInPause", "pause-note", "text-red-600 dark:text-red-400")}
+      {line(row.beforeFish, row.beforeKg, "tm.fishBefore", "before-note", "text-amber-700 dark:text-amber-400")}
+      {line(row.afterFish, row.afterKg, "tm.fishAfter", "after-note", "text-amber-700 dark:text-amber-400")}
+    </>
   );
 }
 

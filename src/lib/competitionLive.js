@@ -42,6 +42,11 @@ export function buildRows(comp, regs, userId) {
       // v6.011 — what was landed while the race was paused (counted, but marked)
       pauseFish: live ? live.pf || 0 : 0,
       pauseKg: live ? live.pw || 0 : 0,
+      // v6.025 — what was landed before the start / after the end of the race (counted, marked; the organizers decide)
+      beforeFish: live ? live.bf || 0 : 0,
+      beforeKg: live ? live.bw || 0 : 0,
+      afterFish: live ? live.af || 0 : 0,
+      afterKg: live ? live.aw || 0 : 0,
       penalty: penalty.has(r.id) ? penalty.get(r.id) : null,
       place: place.get(r.id) || null,
       reserve: r.slot_type === "reserve",

@@ -340,13 +340,16 @@ export function refreshLink(link, reg) {
 // exceptions): none may be missing from the overall ranking. The totals are kept apart from the log of the casts
 // (competition.liveTotals, see sessionStore.commitCompetitionFish) because the log keeps only the last casts.
 export function castTotals(casts) {
-  const out = { keep: 0, scale: 0, fish: 0, big: 0, last: null, pf: 0, pw: 0 };
+  const out = { keep: 0, scale: 0, fish: 0, big: 0, last: null, pf: 0, pw: 0, bf: 0, bw: 0, af: 0, aw: 0 };
   for (const c of casts || []) {
     if (!c || c.r !== 1) continue;
     const w = Number(c.w) || 0;
     out.fish += 1;
     // v6.011 — a fish landed while the organizer had paused the race is counted and marked (pf = fish, pw = kg)
     if (c.p) { out.pf += 1; out.pw += w; }
+    // v6.025 — a fish landed before the start (o "b") or after the end (o "a") of the organizer's race: counted and marked
+    if (c.o === "b") { out.bf += 1; out.bw += w; }
+    if (c.o === "a") { out.af += 1; out.aw += w; }
     if (c.sf) out.scale += w;
     else out.keep += w;
     if (w > out.big) out.big = w;
@@ -369,8 +372,7 @@ export function computeOwnCatch(comp) {
     fish: Math.max(0, Math.round(Number(base.fish) || 0)),
     big: r2(base.big),
     last: base.last == null ? null : Number(base.last),
-    pf: Math.max(0, Math.round(Number(base.pf) || 0)),
-    pw: r2(base.pw),
+    ...marksOf(base),
   };
 }
 
@@ -382,12 +384,31 @@ export const sessionKey = (comp) => (comp && comp.sid) || "v1";
 
 const numOr0 = (x) => (Number.isFinite(Number(x)) && Number(x) >= 0 ? Number(x) : 0);
 
+// v6.025 — the marked fish: during a pause (pf / pw), before the start (bf / bw) and after the end (af / aw) = fish / kg
+export const MARK_KEYS = ["pf", "pw", "bf", "bw", "af", "aw"];
+export function marksOf(p) {
+  const o = {};
+  for (const k of MARK_KEYS) o[k] = k.endsWith("f") ? Math.max(0, Math.round(numOr0(p && p[k]))) : r2(numOr0(p && p[k]));
+  return o;
+}
+
+// v6.025 — is the moment `now` outside the race of the organizer: "b" = before the start, "a" = after the end, null =
+// inside (or the session is not linked to an organized competition / the organizer has set no times)
+export function outsideRace(comp, now = Date.now()) {
+  if (!comp || !comp.link || comp.link.invalid || !comp.link.timers) return null;
+  const baseDay = comp.baseDay != null ? comp.baseDay : dayOfCompetition(comp.link.date);
+  if (baseDay == null) return null;
+  const ts = resolveTimes({ baseDay, hm: comp.link.timers });
+  if (ts.start != null && now < ts.start) return "b";
+  if (ts.end != null && now >= ts.end) return "a";
+  return null;
+}
+
 export function sumParts(parts) {
-  const out = { keep: 0, scale: 0, fish: 0, big: 0, last: null, pf: 0, pw: 0 };
+  const out = { keep: 0, scale: 0, fish: 0, big: 0, last: null, pf: 0, pw: 0, bf: 0, bw: 0, af: 0, aw: 0 };
   for (const p of Object.values(parts || {})) {
     if (!p) continue;
-    out.pf += Math.round(numOr0(p.pf));
-    out.pw += numOr0(p.pw);
+    for (const k of MARK_KEYS) out[k] += k.endsWith("f") ? Math.round(numOr0(p[k])) : numOr0(p[k]);
     out.keep += numOr0(p.keep);
     out.scale += numOr0(p.scale);
     out.fish += Math.round(numOr0(p.fish));
@@ -397,7 +418,7 @@ export function sumParts(parts) {
   out.keep = r2(out.keep);
   out.scale = r2(out.scale);
   out.big = r2(out.big);
-  out.pw = r2(out.pw);
+  for (const k of MARK_KEYS) if (k.endsWith("w")) out[k] = r2(out[k]);
   return out;
 }
 
@@ -405,7 +426,7 @@ export function sumParts(parts) {
 export function partsOf(parsed) {
   if (!parsed) return {};
   if (parsed.parts && Object.keys(parsed.parts).length > 0) return parsed.parts;
-  return parsed.fish > 0 ? { v1: { keep: parsed.keep, scale: parsed.scale, fish: parsed.fish, big: parsed.big, last: parsed.last, pf: parsed.pf, pw: parsed.pw } } : {};
+  return parsed.fish > 0 ? { v1: { keep: parsed.keep, scale: parsed.scale, fish: parsed.fish, big: parsed.big, last: parsed.last, ...marksOf(parsed) } } : {};
 }
 
 // the live catch of the registration as this session sees it: its own fish and the parts of the other sessions
@@ -414,7 +435,7 @@ export function computeLiveCatch(comp) {
   const others = comp && comp.link && comp.link.others;
   if (!others || Object.keys(others).length === 0) return own;
   const sum = sumParts({ ...others, [sessionKey(comp)]: own });
-  return { keep: sum.keep, scale: sum.scale, total: r2(sum.keep + sum.scale), fish: sum.fish, big: sum.big, last: sum.last, pf: sum.pf, pw: sum.pw };
+  return { keep: sum.keep, scale: sum.scale, total: r2(sum.keep + sum.scale), fish: sum.fish, big: sum.big, last: sum.last, ...marksOf(sum) };
 }
 
 // the text written to CompetitionRegistration.live_catch: the parts of the others + the part of this session
@@ -423,9 +444,9 @@ export function buildLiveJson(comp, now = Date.now()) {
   const sid = sessionKey(comp);
   const parts = { ...((comp && comp.link && comp.link.others) || {}) };
   delete parts[sid];
-  parts[sid] = { keep: own.keep, scale: own.scale, fish: own.fish, big: own.big, last: own.last, pf: own.pf || 0, pw: own.pw || 0 };
+  parts[sid] = { keep: own.keep, scale: own.scale, fish: own.fish, big: own.big, last: own.last, ...marksOf(own) };
   const sum = sumParts(parts);
-  return JSON.stringify({ v: 2, keep: sum.keep, scale: sum.scale, total: r2(sum.keep + sum.scale), fish: sum.fish, big: sum.big, last: sum.last, pf: sum.pf, pw: sum.pw, upd: now, parts });
+  return JSON.stringify({ v: 2, keep: sum.keep, scale: sum.scale, total: r2(sum.keep + sum.scale), fish: sum.fish, big: sum.big, last: sum.last, ...marksOf(sum), upd: now, parts });
 }
 
 // the same, built on what the server has RIGHT NOW (another session / device may have written its part since the
@@ -433,14 +454,14 @@ export function buildLiveJson(comp, now = Date.now()) {
 export function mergeLiveJson(serverJson, sid, own, now = Date.now()) {
   const parts = { ...partsOf(parseLiveCatch(serverJson)) };
   delete parts[sid];
-  parts[sid] = { keep: own.keep, scale: own.scale, fish: own.fish, big: own.big, last: own.last, pf: own.pf || 0, pw: own.pw || 0 };
+  parts[sid] = { keep: own.keep, scale: own.scale, fish: own.fish, big: own.big, last: own.last, ...marksOf(own) };
   const sum = sumParts(parts);
-  return JSON.stringify({ v: 2, keep: sum.keep, scale: sum.scale, total: r2(sum.keep + sum.scale), fish: sum.fish, big: sum.big, last: sum.last, pf: sum.pf, pw: sum.pw, upd: now, parts });
+  return JSON.stringify({ v: 2, keep: sum.keep, scale: sum.scale, total: r2(sum.keep + sum.scale), fish: sum.fish, big: sum.big, last: sum.last, ...marksOf(sum), upd: now, parts });
 }
 
 // the part that tells whether the stored value is still current (the time of writing is not in it)
 export function liveSig(live) {
-  return `${live.keep}|${live.scale}|${live.fish}|${live.big}|${live.last || 0}|${live.pf || 0}|${live.pw || 0}`;
+  return `${live.keep}|${live.scale}|${live.fish}|${live.big}|${live.last || 0}|${live.pf || 0}|${live.pw || 0}|${live.bf || 0}|${live.bw || 0}|${live.af || 0}|${live.aw || 0}`;
 }
 
 export function stringifyLive(live, now = Date.now()) {
@@ -461,7 +482,7 @@ export function parseLiveCatch(json) {
       parts = {};
       for (const [k, v] of Object.entries(raw.parts)) {
         if (!v || typeof v !== "object") continue;
-        parts[k] = { keep: num(v.keep), scale: num(v.scale), fish: Math.max(0, Math.round(Number(v.fish) || 0)), big: num(v.big), last: v.last == null || !Number.isFinite(Number(v.last)) ? null : Number(v.last), pf: Math.max(0, Math.round(Number(v.pf) || 0)), pw: num(v.pw) };
+        parts[k] = { keep: num(v.keep), scale: num(v.scale), fish: Math.max(0, Math.round(Number(v.fish) || 0)), big: num(v.big), last: v.last == null || !Number.isFinite(Number(v.last)) ? null : Number(v.last), ...marksOf(v) };
       }
     }
     return {
@@ -471,8 +492,7 @@ export function parseLiveCatch(json) {
       total: r2(keep + scale),
       fish,
       big: num(raw.big),
-      pf: Math.max(0, Math.round(Number(raw.pf) || 0)),
-      pw: num(raw.pw),
+      ...marksOf(raw),
       last: Number.isFinite(Number(raw.last)) && raw.last != null ? Number(raw.last) : null,
       upd: Number.isFinite(Number(raw.upd)) && raw.upd != null ? Number(raw.upd) : null,
     };

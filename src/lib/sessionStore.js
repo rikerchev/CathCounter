@@ -15,7 +15,7 @@ import {
   MAX_CASTS_KEPT,
   DEFAULT_PRESET_SEC,
 } from "@/lib/competition";
-import { dayOfCompetition, castTotals, inPause } from "@/lib/competitionLink";
+import { dayOfCompetition, castTotals, inPause, outsideRace } from "@/lib/competitionLink";
 import { defaultKeepnet, normalizeKeepnet, clampKeepnetKg, saveKeepnetPref, roundKg } from "@/lib/keepnet";
 
 const STORAGE_KEY = "catchcount_session";
@@ -1272,9 +1272,12 @@ export function commitCompetitionFish({ weight, species, duration, scale } = {})
   const w = Number(weight);
   // v6.011 — a fish landed while the organizer had paused the race is counted and marked (p)
   const paused = !!(cur.link && inPause(cur.link.pause, Date.now()));
+  // v6.025 — a fish landed before the start / after the end of the organizer's race is counted and marked too
+  // (o "b" / "a"): the organizers judge whether it counts
+  const outside = outsideRace(cur, Date.now());
   const casts = cur.casts.map((c) =>
     c.i === cd.castId
-      ? { ...c, r: 1, w: w > 0 ? w : undefined, f: species || undefined, d: duration != null ? duration : undefined, a: undefined, sf: scale ? true : undefined, p: paused ? true : undefined }
+      ? { ...c, r: 1, w: w > 0 ? w : undefined, f: species || undefined, d: duration != null ? duration : undefined, a: undefined, sf: scale ? true : undefined, p: paused ? true : undefined, o: outside || undefined }
       : c
   );
   if (w > 0 && !scale) bumpKeepnet(w);
@@ -1290,6 +1293,10 @@ export function commitCompetitionFish({ weight, species, duration, scale } = {})
     last: Date.now(),
     pf: (Number(prev.pf) || 0) + (paused ? 1 : 0),
     pw: (Number(prev.pw) || 0) + (paused ? wt : 0),
+    bf: (Number(prev.bf) || 0) + (outside === "b" ? 1 : 0),
+    bw: (Number(prev.bw) || 0) + (outside === "b" ? wt : 0),
+    af: (Number(prev.af) || 0) + (outside === "a" ? 1 : 0),
+    aw: (Number(prev.aw) || 0) + (outside === "a" ? wt : 0),
   };
   setComp({ ...cur, casts, liveTotals, cd: clearedCd(cd) });
 }
