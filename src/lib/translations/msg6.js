@@ -22,6 +22,8 @@ export const msg6Translations = {
     "ib.newMsg": "Ново съобщение от участник",
     "ib.newScale": "Кантарна риба — да се изтегли и освободи",
     "nt.ack.private": "Лично съобщение",
+    "ib.later": "По-късно",
+    "ib.open": "Към състезанието",
   },
   en: {
     "nt.privateTitle": "Private message from the organizer",
@@ -43,6 +45,8 @@ export const msg6Translations = {
     "ib.newMsg": "New message from a participant",
     "ib.newScale": "Scale fish — to be weighed and released",
     "nt.ack.private": "Private message",
+    "ib.later": "Later",
+    "ib.open": "Go to the competition",
   },
   cs: {
     "nt.privateTitle": "Soukromá zpráva od pořadatele",
@@ -64,6 +68,8 @@ export const msg6Translations = {
     "ib.newMsg": "Nová zpráva od účastníka",
     "ib.newScale": "Vážená ryba — zvážit a pustit",
     "nt.ack.private": "Soukromá zpráva",
+    "ib.later": "Později",
+    "ib.open": "K závodu",
   },
   de: {
     "nt.privateTitle": "Persönliche Nachricht des Veranstalters",
@@ -85,6 +91,8 @@ export const msg6Translations = {
     "ib.newMsg": "Neue Nachricht eines Teilnehmers",
     "ib.newScale": "Waagefisch — wiegen und freilassen",
     "nt.ack.private": "Persönliche Nachricht",
+    "ib.later": "Später",
+    "ib.open": "Zum Wettkampf",
   },
   es: {
     "nt.privateTitle": "Mensaje privado del organizador",
@@ -106,6 +114,8 @@ export const msg6Translations = {
     "ib.newMsg": "Nuevo mensaje de un participante",
     "ib.newScale": "Pez para pesar — pesar y liberar",
     "nt.ack.private": "Mensaje privado",
+    "ib.later": "Más tarde",
+    "ib.open": "Ir a la competición",
   },
   fr: {
     "nt.privateTitle": "Message privé de l'organisateur",
@@ -127,6 +137,8 @@ export const msg6Translations = {
     "ib.newMsg": "Nouveau message d'un participant",
     "ib.newScale": "Poisson à peser — peser et relâcher",
     "nt.ack.private": "Message privé",
+    "ib.later": "Plus tard",
+    "ib.open": "Aller à la compétition",
   },
   hu: {
     "nt.privateTitle": "Személyes üzenet a szervezőtől",
@@ -148,6 +160,8 @@ export const msg6Translations = {
     "ib.newMsg": "Új üzenet egy résztvevőtől",
     "ib.newScale": "Mérlegelendő hal — lemérni és elengedni",
     "nt.ack.private": "Személyes üzenet",
+    "ib.later": "Később",
+    "ib.open": "A versenyhez",
   },
   it: {
     "nt.privateTitle": "Messaggio privato dell'organizzatore",
@@ -169,6 +183,8 @@ export const msg6Translations = {
     "ib.newMsg": "Nuovo messaggio di un partecipante",
     "ib.newScale": "Pesce da pesare — pesare e rilasciare",
     "nt.ack.private": "Messaggio privato",
+    "ib.later": "Più tardi",
+    "ib.open": "Vai alla gara",
   },
   mk: {
     "nt.privateTitle": "Лична порака од организаторот",
@@ -190,6 +206,8 @@ export const msg6Translations = {
     "ib.newMsg": "Нова порака од учесник",
     "ib.newScale": "Риба за мерење — да се измери и пушти",
     "nt.ack.private": "Лична порака",
+    "ib.later": "Подоцна",
+    "ib.open": "Кон натпреварот",
   },
   nl: {
     "nt.privateTitle": "Privébericht van de organisator",
@@ -211,6 +229,8 @@ export const msg6Translations = {
     "ib.newMsg": "Nieuw bericht van een deelnemer",
     "ib.newScale": "Vis om te wegen — wegen en vrijlaten",
     "nt.ack.private": "Privébericht",
+    "ib.later": "Later",
+    "ib.open": "Naar de wedstrijd",
   },
   pl: {
     "nt.privateTitle": "Prywatna wiadomość od organizatora",
@@ -232,6 +252,8 @@ export const msg6Translations = {
     "ib.newMsg": "Nowa wiadomość od uczestnika",
     "ib.newScale": "Ryba do zważenia — zważyć i wypuścić",
     "nt.ack.private": "Wiadomość prywatna",
+    "ib.later": "Później",
+    "ib.open": "Do zawodów",
   },
   ro: {
     "nt.privateTitle": "Mesaj privat de la organizator",
@@ -253,6 +275,8 @@ export const msg6Translations = {
     "ib.newMsg": "Mesaj nou de la un participant",
     "ib.newScale": "Pește de cântărit — cântărește și eliberează",
     "nt.ack.private": "Mesaj privat",
+    "ib.later": "Mai târziu",
+    "ib.open": "Mergi la concurs",
   },
   ru: {
     "nt.privateTitle": "Личное сообщение организатора",
@@ -274,6 +298,8 @@ export const msg6Translations = {
     "ib.newMsg": "Новое сообщение от участника",
     "ib.newScale": "Рыба на взвешивание — взвесить и отпустить",
     "nt.ack.private": "Личное сообщение",
+    "ib.later": "Позже",
+    "ib.open": "К соревнованию",
   },
   sk: {
     "nt.privateTitle": "Súkromná správa od organizátora",
@@ -295,6 +321,8 @@ export const msg6Translations = {
     "ib.newMsg": "Nová správa od účastníka",
     "ib.newScale": "Vážená ryba — odvážiť a pustiť",
     "nt.ack.private": "Súkromná správa",
+    "ib.later": "Neskôr",
+    "ib.open": "K súťaži",
   },
   sr: {
     "nt.privateTitle": "Privatna poruka organizatora",
@@ -316,6 +344,8 @@ export const msg6Translations = {
     "ib.newMsg": "Nova poruka učesnika",
     "ib.newScale": "Riba za merenje — izmeriti i pustiti",
     "nt.ack.private": "Privatna poruka",
+    "ib.later": "Kasnije",
+    "ib.open": "Na takmičenje",
   },
   tr: {
     "nt.privateTitle": "Organizatörden özel mesaj",
@@ -337,6 +367,8 @@ export const msg6Translations = {
     "ib.newMsg": "Katılımcıdan yeni mesaj",
     "ib.newScale": "Tartılacak balık — tart ve bırak",
     "nt.ack.private": "Özel mesaj",
+    "ib.later": "Sonra",
+    "ib.open": "Yarışa git",
   },
   uk: {
     "nt.privateTitle": "Особисте повідомлення організатора",
@@ -358,5 +390,7 @@ export const msg6Translations = {
     "ib.newMsg": "Нове повідомлення від учасника",
     "ib.newScale": "Риба на зважування — зважити й відпустити",
     "nt.ack.private": "Особисте повідомлення",
+    "ib.later": "Пізніше",
+    "ib.open": "До змагання",
   },
 };

@@ -242,10 +242,11 @@ export default function CompetitionLive() {
     }
     const fresh = items.filter((i) => !seenInbox.current.has(i.id));
     fresh.forEach((i) => seenInbox.current.add(i.id));
-    if (fresh.length === 0) return;
-    const scale = fresh.some((i) => i.k === "scale");
-    toast({ title: scale ? t("ib.newScale") : t("ib.newMsg"), description: fresh.map((i) => i.name).join(", "), variant: scale ? "destructive" : undefined });
-    try { scheduleBeeps(Date.now(), scale ? 5 : 2, scale ? 0.8 : 0.5); } catch { /* no audio */ }
+    // v6.022 - a scale fish alert pops up on every page by itself (components/ScaleFishAlert.jsx), with its own sound
+    const msgs = fresh.filter((i) => i.k !== "scale");
+    if (msgs.length === 0) return;
+    toast({ title: t("ib.newMsg"), description: msgs.map((i) => i.name).join(", ") });
+    try { scheduleBeeps(Date.now(), 2, 0.5); } catch { /* no audio */ }
   }, [rows, canManage]); // eslint-disable-line react-hooks/exhaustive-deps
   // the push notification of a participant's message wakes the page: read the registrations at once
   useEffect(() => {

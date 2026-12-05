@@ -50,6 +50,7 @@ import InstallAppBanner from "@/components/InstallAppBanner";
 import SyncStatus from "@/components/SyncStatus";
 import CompetitionPauseBanner from "@/components/CompetitionPauseBanner";
 import CompetitionNoticeDialog from "@/components/CompetitionNoticeDialog";
+import ScaleFishAlert from "@/components/ScaleFishAlert";
 import NotificationsBell from "@/components/NotificationsBell";
 import { APP_VERSION } from "@/lib/version";
 import { publicSiteUrl } from "@/lib/publicSite";
@@ -566,6 +567,8 @@ export default function Layout() {
       <AdSenseLoader />
       {/* v6.013 — the message of the organizer pops up over every page */}
       <CompetitionNoticeDialog />
+      {/* v6.022 — a scale fish landed in a competition: the organizer / the administrator is told on every page */}
+      <ScaleFishAlert />
       <SyncStatus />
     </div>
   );
