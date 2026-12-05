@@ -99,8 +99,9 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   baits: ["brand"],
   // v6.003 — live_catch: the unofficial catch a participant reports from Competition mode (JSON, see src/lib/competitionLink.js)
   // v6.018 — ack_state: which messages (pause, resume, message, new times) the participant confirmed with "Разбрах" (JSON, see parseAck)
-  competition_registrations: ["live_catch", "ack_state", "msg_out", "catch_big"],
+  competition_registrations: ["live_catch", "ack_state", "msg_out", "catch_big", "catch_scale_fish"],
   // v6.028 — catch_big (registration): the biggest fish of the participant per round, weighed after the race (JSON array like catch_results)
+  // v6.032 — catch_scale_fish (registration): the weights of the scale fish per round when there are several (JSON list of lists)
   // v6.005 — race_times: the times of the race the organizer sets (JSON, see src/lib/competitionLink.js)
   // v6.011 — race_pause: the pause of the race set by the organizer (JSON, see src/lib/competitionLink.js)
   // v6.013 — race_notice: the pop-up message of the organizer to the participants (JSON, see parseNotice)

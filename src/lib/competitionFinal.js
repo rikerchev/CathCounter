@@ -112,7 +112,23 @@ export function finalStandings(comp, regs) {
   };
 }
 
-// the values typed in the form of one round -> what is written (only the changed registrations)
+const r3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
+
+// the weights of the scale fish of one round: the list that was saved (catch_scale_fish) while it still adds up to the
+// saved sum, otherwise the sum itself as a single fish
+export function scaleListOf(reg, round) {
+  const sum = parseCatchResults(reg && reg.catch_results_scale)[round];
+  let list = null;
+  try {
+    const raw = JSON.parse((reg && reg.catch_scale_fish) || "null");
+    if (Array.isArray(raw) && Array.isArray(raw[round])) list = raw[round].filter((w) => typeof w === "number" && w >= 0);
+  } catch { /* no list */ }
+  if (list && list.length > 0 && typeof sum === "number" && r3(list.reduce((a, b) => a + b, 0)) === r3(sum)) return list;
+  return typeof sum === "number" ? [sum] : [];
+}
+
+// the values typed in the form of one round -> what is written (only the changed registrations). draft.scale may be
+// a list of values (several scale fish: their SUM is the "Кантарни риби" of the round, the list is kept as well)
 export function weighingUpdates(regs, drafts, roundIndex, roundsCount) {
   const updates = [];
   const arr = (json) => {
@@ -125,20 +141,41 @@ export function weighingUpdates(regs, drafts, roundIndex, roundsCount) {
     const n = Number(String(v).replace(",", "."));
     return Number.isFinite(n) && n >= 0 ? n : null;
   };
+  const lists = (json) => {
+    let raw = null;
+    try { raw = JSON.parse(json || "null"); } catch { raw = null; }
+    const out = [];
+    for (let i = 0; i < roundsCount; i++) out.push(raw && Array.isArray(raw[i]) ? raw[i] : null);
+    return out;
+  };
   for (const r of regs || []) {
     const d = drafts[r.id];
     if (!d) continue;
     const upd = { id: r.id };
     let changed = false;
-    for (const [field, key] of [["catch_results", "keep"], ["catch_results_scale", "scale"], ["catch_big", "big"]]) {
+    const put = (field, curVal, nextVal) => {
+      if (JSON.stringify(curVal) !== JSON.stringify(nextVal)) { upd[field] = JSON.stringify(nextVal); changed = true; }
+    };
+    for (const [field, key] of [["catch_results", "keep"], ["catch_big", "big"]]) {
       if (!(key in d)) continue;
       const cur = arr(r[field]);
       const next = cur.slice();
       next[roundIndex] = toNum(d[key]);
-      if (JSON.stringify(next) !== JSON.stringify(cur)) {
-        upd[field] = JSON.stringify(next);
-        changed = true;
-      }
+      put(field, cur, next);
+    }
+    if ("scale" in d) {
+      const vals = (Array.isArray(d.scale) ? d.scale : [d.scale]).map(toNum).filter((x) => x != null);
+      const cur = arr(r.catch_results_scale);
+      const next = cur.slice();
+      next[roundIndex] = vals.length > 0 ? r3(vals.reduce((a, b) => a + b, 0)) : null;
+      put("catch_results_scale", cur, next);
+      // the list of the weights is kept only when there are several scale fish
+      const curL = lists(r.catch_scale_fish);
+      const nextL = curL.slice();
+      nextL[roundIndex] = vals.length > 1 ? vals : null;
+      if (nextL.every((x) => x == null)) {
+        if (curL.some((x) => x != null)) { upd.catch_scale_fish = JSON.stringify(nextL); changed = true; }
+      } else put("catch_scale_fish", curL, nextL);
     }
     if (changed) updates.push(upd);
   }

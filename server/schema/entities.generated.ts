@@ -340,6 +340,9 @@ export const ENTITIES: Record<string, EntityDef> = {
       // v6.028 — the biggest fish of the participant per round, weighed after the race (JSON array like catch_results,
       // see src/lib/competitionFinal.js). The column is added on first use.
       { name: "catch_big", type: "string", required: false },
+      // v6.032 — the weights of the scale fish per round when there are several (JSON list of lists; their sum is
+      // catch_results_scale, see src/lib/competitionFinal.js). The column is added on first use.
+      { name: "catch_scale_fish", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

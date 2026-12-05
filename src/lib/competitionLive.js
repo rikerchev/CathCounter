@@ -3,7 +3,7 @@
 // Competition / CompetitionRegistration rows the rest of the app already uses (nothing is stored here).
 import { parseSectorsConfig } from "./competitionSectors";
 import {
-  combinedResults, totalCatchWeight, hasAnyResult, rankByPenaltyAndWeight, totalPenaltyPoints,
+  combinedResults, totalCatchWeight, hasAnyResult, rankByPenaltyAndWeight,
 } from "./competitionResults";
 import { findPin, normLabel } from "./boxMap";
 import { parseLiveCatch, parseAck, parseAckMan, matchRegistrations } from "./competitionLink";
@@ -14,13 +14,51 @@ export function fmtKg(n) {
   return v.toFixed(2);
 }
 
+// v6.032 — the registrations as the TEMPORARY ranking sees them: what the organizer has weighed is official; for a
+// round without an official result the catch the participant has reported from his device counts (it goes to the
+// first round after the last round that has official results, i.e. the round that is being fished). Same rules as the
+// final ranking then: sector points first (fewer is better), the weight only decides ties.
+export function effectiveRegs(active, roundsCount) {
+  const off = active.map((r) => combinedResults(r));
+  let liveRound = 0;
+  for (let i = 0; i < roundsCount; i++) if (off.some((o) => typeof o[i] === "number")) liveRound = i + 1;
+  liveRound = Math.min(liveRound, roundsCount - 1);
+  return active.map((r, k) => {
+    const results = off[k].slice(0, roundsCount);
+    while (results.length < roundsCount) results.push(null);
+    const live = parseLiveCatch(r.live_catch);
+    if (live && live.fish > 0 && typeof results[liveRound] !== "number") results[liveRound] = live.total;
+    return { ...r, catch_results: JSON.stringify(results), catch_results_scale: null };
+  });
+}
+
+// { id -> { rank, penalty } } of the temporary ranking: first those that are in the penalty ranking (a box is drawn),
+// then the ones with a weight but without a box, by weight
+export function temporaryStanding(active, roundsCount) {
+  const eff = effectiveRegs(active, roundsCount);
+  const ranked = rankByPenaltyAndWeight(eff, roundsCount);
+  const out = new Map(ranked.map((r) => [r.id, { rank: r.rank, penalty: r.penalty, total: r.total }]));
+  const loose = eff
+    .filter((r) => !out.has(r.id) && hasAnyResult(combinedResults(r)))
+    .map((r) => ({ id: r.id, total: totalCatchWeight(combinedResults(r)) }))
+    .sort((a, b) => b.total - a.total);
+  let rank = ranked.length > 0 ? ranked[ranked.length - 1].rank : 0;
+  let count = ranked.length;
+  loose.forEach((r, i) => {
+    count += 1;
+    if (!(i > 0 && loose[i - 1].total === r.total)) rank = count;
+    out.set(r.id, { rank, penalty: null, total: r.total });
+  });
+  return out;
+}
+
 // one row per active registration of the competition
 export function buildRows(comp, regs, userId) {
   if (!comp) return [];
   const roundsCount = Math.max(1, comp.rounds_count || 1);
   const active = (regs || []).filter((r) => r.competition_id === comp.id && r.status === "active");
-  const penalty = totalPenaltyPoints(active, roundsCount);
-  const place = new Map(rankByPenaltyAndWeight(active, roundsCount).map((r) => [r.id, r.rank]));
+  // v6.032 — the place and the points are those of the temporary ranking (official results, else the reported catch)
+  const standing = temporaryStanding(active, roundsCount);
   return active.map((r, i) => {
     const results = combinedResults(r);
     // v6.003 — the catch the participant reports from Competition mode (unofficial). The official result of the
@@ -34,7 +72,8 @@ export function buildRows(comp, regs, userId) {
       sector: String(r.assigned_sector || "").trim(),
       box: r.assigned_box == null ? "" : String(r.assigned_box).trim(),
       results,
-      total: official ? totalCatchWeight(results) : liveOnly ? live.total : 0,
+      // (the reported catch of a round that is not weighed yet is added to the official results of the others)
+      total: official || liveOnly ? (standing.has(r.id) ? standing.get(r.id).total : official ? totalCatchWeight(results) : live.total) : 0,
       hasCatch: official || liveOnly,
       official,
       live,
@@ -47,8 +86,8 @@ export function buildRows(comp, regs, userId) {
       beforeKg: live ? live.bw || 0 : 0,
       afterFish: live ? live.af || 0 : 0,
       afterKg: live ? live.aw || 0 : 0,
-      penalty: penalty.has(r.id) ? penalty.get(r.id) : null,
-      place: place.get(r.id) || null,
+      penalty: standing.has(r.id) ? standing.get(r.id).penalty : null,
+      place: standing.has(r.id) ? standing.get(r.id).rank : null,
       reserve: r.slot_type === "reserve",
       // v6.018 — which messages of the organizer the participant confirmed with "Разбрах" ({id: time})
       ack: parseAck(r.ack_state),
@@ -104,14 +143,13 @@ export function groupBySector(comp, rows) {
   return groups;
 }
 
-// heaviest catch first, ties share the place; those without a catch yet follow, by name
+// v6.032 — by the place of the temporary ranking (sector points first, then the weight - see temporaryStanding); those
+// without a catch yet follow, by name
 export function byCatch(rows) {
-  const withCatch = rows.filter((r) => r.hasCatch).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
-  const ranked = withCatch.map((r, i) => ({
-    ...r,
-    rank: i > 0 && withCatch[i - 1].total === r.total ? null : i + 1,
-  }));
-  for (let i = 0; i < ranked.length; i++) if (ranked[i].rank == null) ranked[i].rank = ranked[i - 1].rank;
+  const withCatch = rows
+    .filter((r) => r.hasCatch)
+    .sort((a, b) => (a.place == null ? 1e9 : a.place) - (b.place == null ? 1e9 : b.place) || b.total - a.total || a.name.localeCompare(b.name));
+  const ranked = withCatch.map((r, i) => ({ ...r, rank: r.place != null ? r.place : i + 1 }));
   const without = rows.filter((r) => !r.hasCatch).sort((a, b) => a.name.localeCompare(b.name));
   return { ranked, without };
 }

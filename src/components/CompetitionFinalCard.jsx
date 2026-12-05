@@ -1,12 +1,12 @@
 import React, { useMemo, useRef, useState } from "react";
-import { Trophy, Scale, Loader2, FileSpreadsheet, FileText, Image as ImageIcon, Save, ChevronDown, ChevronUp, Pencil } from "lucide-react";
+import { Trophy, Scale, Loader2, FileSpreadsheet, FileText, Image as ImageIcon, Save, ChevronDown, ChevronUp, Pencil, Plus } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { parseCatchResults, hasAnyResult, combinedResults } from "@/lib/competitionResults";
 import { parseLiveCatch } from "@/lib/competitionLink";
 import { sanitizeWeightInput } from "@/lib/weightInput";
 import { fmtKg } from "@/lib/competitionLive";
-import { finalStandings, scaleDeclared, weighingUpdates } from "@/lib/competitionFinal";
+import { finalStandings, scaleDeclared, scaleListOf, weighingUpdates } from "@/lib/competitionFinal";
 import { buildFinalTable, exportFinalExcel, exportFinalPdf, exportFinalImage } from "@/lib/competitionFinalExport";
 
 // v6.028 — after the end of the race: the REAL weighing. The organizer / the administrator enters the weighed catch of
@@ -58,6 +58,23 @@ export default function CompetitionFinalCard({ comp, waterBody, regs, canManage,
     const d = drafts[reg.id];
     return d && key in d ? d[key] : storedAt(reg, field, round);
   };
+  // the scale fish of one participant: one field for each (the first is there from the start), "+" adds one more
+  const scaleVals = (reg) => {
+    const d = drafts[reg.id];
+    if (d && Array.isArray(d.scale)) return d.scale;
+    const list = scaleListOf(reg, round).map(num);
+    return list.length > 0 ? list : [""];
+  };
+  const setScaleAt = (reg, i, raw) => setDrafts((p) => {
+    const cur = p[reg.id] && Array.isArray(p[reg.id].scale) ? p[reg.id].scale.slice() : scaleVals(reg).slice();
+    cur[i] = clampWeight(raw);
+    return { ...p, [reg.id]: { ...(p[reg.id] || {}), scale: cur } };
+  });
+  const addScaleFish = (reg) => setDrafts((p) => {
+    const cur = p[reg.id] && Array.isArray(p[reg.id].scale) ? p[reg.id].scale.slice() : scaleVals(reg).slice();
+    cur.push("");
+    return { ...p, [reg.id]: { ...(p[reg.id] || {}), scale: cur } };
+  });
   const setVal = (reg, key, raw) => setDrafts((p) => ({ ...p, [reg.id]: { ...(p[reg.id] || {}), [key]: clampWeight(raw) } }));
 
   const save = async () => {
@@ -142,7 +159,7 @@ export default function CompetitionFinalCard({ comp, waterBody, regs, canManage,
           <div className="divide-y divide-slate-100 dark:divide-border rounded-lg border border-slate-100 dark:border-border">
             {visibleList.map((r) => {
               const declared = scaleDeclared(r);
-              const withScale = declared || showScale[r.id] || !!val(r, "catch_results_scale", "scale");
+              const withScale = declared || showScale[r.id] || scaleVals(r).some((v) => v !== "");
               const live = parseLiveCatch(r.live_catch);
               const place = [r.assigned_sector, r.assigned_box].filter((x) => x != null && x !== "").join("·");
               const inp = "mt-0.5 block w-[4.75rem] h-8 rounded-md border bg-white dark:bg-background px-1.5 text-[15px] leading-none tabular-nums text-right text-slate-800 dark:text-foreground";
@@ -163,10 +180,17 @@ export default function CompetitionFinalCard({ comp, waterBody, regs, canManage,
                     <input inputMode="decimal" maxLength={7} value={val(r, "catch_results", "keep")} onChange={(e) => setVal(r, "keep", e.target.value)} className={`${inp} border-slate-200 dark:border-border`} data-testid="fin-keep" />
                   </label>
                   {withScale ? (
-                    <label className="text-[11px] leading-tight text-red-700 dark:text-red-400">
+                    <div className="text-[11px] leading-tight text-red-700 dark:text-red-400" data-testid="fin-scale-group">
                       {t("fin.scaleS")}
-                      <input inputMode="decimal" maxLength={7} value={val(r, "catch_results_scale", "scale")} onChange={(e) => setVal(r, "scale", e.target.value)} className={`${inp} border-red-300 dark:border-red-900/50`} data-testid="fin-scale" />
-                    </label>
+                      <div className="flex items-center gap-1">
+                        {scaleVals(r).map((v, i) => (
+                          <input key={i} inputMode="decimal" maxLength={7} value={v} onChange={(e) => setScaleAt(r, i, e.target.value)} aria-label={`${t("fin.scale")} ${i + 1}`} className={`${inp} border-red-300 dark:border-red-900/50`} data-testid="fin-scale" />
+                        ))}
+                        <button type="button" onClick={() => addScaleFish(r)} title={t("fin.addScaleFish")} aria-label={t("fin.addScaleFish")} className="mt-0.5 h-8 w-8 shrink-0 rounded-md border border-red-300 dark:border-red-900/50 text-red-700 dark:text-red-400 inline-flex items-center justify-center" data-testid="fin-scale-plus">
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
                   ) : (
                     <button type="button" onClick={() => setShowScale((p) => ({ ...p, [r.id]: true }))} className="w-[4.75rem] h-8 text-[11px] leading-tight text-left text-cyan-700 dark:text-cyan-400 underline" data-testid="fin-add-scale">{t("fin.addScale")}</button>
                   )}
