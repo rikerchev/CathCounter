@@ -6,24 +6,21 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import LeagueBoard from "@/components/LeagueBoard";
 
-// v6.048 — the general standing of a league for everybody (the participants' page): opened from a round of the league.
+// v6.048 — the general standing of a league for everybody: opened from a round of the league (the page of the competitions).
 export default function LeagueView({ leagueId, onClose }) {
   const { t } = useLanguage();
   const [league, setLeague] = useState(null);
-  const [comps, setComps] = useState([]);
   const [state, setState] = useState("loading");
 
   useEffect(() => {
-    if (!leagueId) return;
+    if (!leagueId) return undefined;
     let alive = true;
     setState("loading");
     (async () => {
       try {
         const l = await base44.entities.League.get(leagueId);
-        const cs = await base44.entities.Competition.filter({ league_id: leagueId });
         if (!alive) return;
         setLeague(l);
-        setComps(cs || []);
         setState("ok");
       } catch {
         if (alive) setState("error");
@@ -42,7 +39,7 @@ export default function LeagueView({ leagueId, onClose }) {
         </DialogHeader>
         {state === "loading" && <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-slate-400" /></div>}
         {state === "error" && <p className="text-sm text-slate-500" data-testid="league-view-error">{t("lg.notFound")}</p>}
-        {state === "ok" && league && <LeagueBoard league={league} comps={comps} />}
+        {state === "ok" && league && <LeagueBoard league={league} />}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} className="min-h-[44px]">{t("comp.close")}</Button>
         </DialogFooter>

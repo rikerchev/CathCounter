@@ -156,7 +156,26 @@ function ensureLeagueTable(): Promise<void> {
         )
       `);
       await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_leagues_created_by ON leagues(created_by_id)`);
+      // v6.049 — the rounds of a league: an invitation to a water body (status "invited") that its owner confirms with one of
+      // his competitions ("accepted"), or a round the owner of both the league and the water body adds at once
+      await sql.unsafe(`
+        CREATE TABLE IF NOT EXISTS league_rounds (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          league_id TEXT,
+          round_no INTEGER,
+          water_body_id TEXT,
+          water_body_name TEXT,
+          competition_id TEXT,
+          status TEXT,
+          created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_rounds_league ON league_rounds(league_id)`);
+      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_rounds_wb ON league_rounds(water_body_id)`);
       dbColumnsCache.delete("leagues");
+      dbColumnsCache.delete("league_rounds");
     })().catch((e) => {
       leagueTableEnsured = null;
       console.warn("[entities] could not create the leagues table:", e);
@@ -276,6 +295,55 @@ async function guardTeamFields(entityName: string, payload: Record<string, unkno
   }
 }
 
+// v6.049 — the rules of a round of a league (see ensureLeagueTable). Returns an error text, or null when the change is fine.
+// - only the owner of the league creates / invites a round; the invitation goes to a water body;
+// - only the owner of the water body confirms it ("accepted") and only with a competition of that water body that he owns;
+// - the owner of the league cannot confirm for somebody else, and cannot move a round to another league / water body;
+// - the owner of the water body (not of the league) changes only the status and the competition of the invitation.
+async function guardLeagueRound(payload: Record<string, unknown>, existing: Record<string, any> | null, user: AuthUser | null | undefined): Promise<string | null> {
+  if (isAdmin(user ?? null)) return null;
+  const uid = user?.id;
+  if (!uid) return "Forbidden";
+  const final: Record<string, any> = { ...(existing || {}), ...payload };
+  if (final.status == null || final.status === "") final.status = "invited";
+  if (!["invited", "accepted", "declined"].includes(final.status)) return "Bad status";
+  let leagueOwner: string | null = null;
+  try {
+    const rows = await sql<{ created_by_id: string | null }[]>`SELECT created_by_id FROM leagues WHERE id = ${String(final.league_id)}`;
+    leagueOwner = rows[0]?.created_by_id ?? null;
+  } catch { return "League not found"; }
+  if (!leagueOwner) return "League not found";
+  let wbOwner: string | null = null;
+  try {
+    const rows = await sql<{ created_by_id: string | null }[]>`SELECT created_by_id FROM water_bodies WHERE id = ${String(final.water_body_id)}`;
+    wbOwner = rows[0]?.created_by_id ?? null;
+  } catch { return "Water body not found"; }
+  if (!wbOwner) return "Water body not found";
+  const isLeagueOwner = leagueOwner === uid;
+  const isWbOwner = wbOwner === uid;
+  if (!existing) {
+    if (!isLeagueOwner) return "Forbidden";
+  } else {
+    if (!isLeagueOwner && !isWbOwner) return "Forbidden";
+    if (payload.league_id !== undefined && payload.league_id !== existing.league_id) return "Cannot move a round";
+    if (payload.water_body_id !== undefined && payload.water_body_id !== existing.water_body_id) return "Cannot move a round";
+    if (!isLeagueOwner) {
+      for (const k of Object.keys(payload)) if (!["status", "competition_id"].includes(k)) delete payload[k];
+    }
+  }
+  const changedCompetition = !existing || existing.competition_id !== final.competition_id;
+  if (final.status === "accepted" && (!existing || existing.status !== "accepted" || changedCompetition)) {
+    if (!final.competition_id) return "A competition is needed";
+    let comp: { water_body_id: string | null; created_by_id: string | null } | undefined;
+    try {
+      const rows = await sql<{ water_body_id: string | null; created_by_id: string | null }[]>`SELECT water_body_id, created_by_id FROM competitions WHERE id = ${String(final.competition_id)}`;
+      comp = rows[0];
+    } catch { return "Competition not found"; }
+    if (!comp || comp.water_body_id !== final.water_body_id || comp.created_by_id !== uid) return "Only the owner of the competition can add it to a league";
+  }
+  return null;
+}
+
 // v6.043 — a participant cannot unregister (cancel / delete his registration) once the competition has finished; the
 // organizer of the competition and the administrator still can. Returns true when the change must be refused.
 async function lockedAfterFinish(entityName: string, user: AuthUser | null | undefined, existing: Record<string, any>): Promise<boolean> {
@@ -307,7 +375,7 @@ export async function handleEntitiesRoute(
   if (!entity) return json({ error: `Unknown entity: ${entityName}` }, 404);
   const table = entity.table;
   const cols = columnNames(entity);
-  if (entityName === "League") await ensureLeagueTable(); // v6.048
+  if (entityName === "League" || entityName === "LeagueRound") await ensureLeagueTable(); // v6.048
 
   // ---- LIST: GET /api/entities/:name ----
   if (req.method === "GET" && !sub) {
@@ -399,6 +467,11 @@ export async function handleEntitiesRoute(
     const payload = await stripMissingColumns(table, sanitizePayload(entity, body));
     payload.created_by_id = user?.id ?? null;
     await guardTeamFields(entityName, payload, payload.competition_id, user);
+    if (entityName === "LeagueRound") {
+      const bad = await guardLeagueRound(payload, null, user); // v6.049
+      if (bad) return json({ error: bad }, 403);
+      if (payload.status == null || payload.status === "") payload.status = "invited";
+    }
     if (APPROVAL_ENTITIES.has(entityName) && !isAdmin(user)) payload.status = "pending";
     // v3.150 — a dead (10 h+ untouched) session is stored as closed, never live.
     if (entityName === "SessionSync" && isDeadSessionData(payload.session_data)) payload.is_active = false;
@@ -413,6 +486,7 @@ export async function handleEntitiesRoute(
 
   // ---- BULK CREATE: POST /api/entities/:name/bulk-create  (body = { records: [...] }) ----
   if (req.method === "POST" && sub === "bulk-create") {
+    if (entityName === "LeagueRound") return json({ error: "Not supported" }, 405); // v6.049 - every round goes through guardLeagueRound
     const body = await req.json().catch(() => ({ records: [] }));
     const records = Array.isArray(body.records) ? body.records : [];
     if (!(await isAllowed(entity, "create", user))) return json({ error: "Forbidden" }, 403);
@@ -440,6 +514,10 @@ export async function handleEntitiesRoute(
       return json({ error: "The competition has finished - unregistering is not possible", code: "competition_finished" }, 403);
     }
     await guardTeamFields(entityName, payload, existing.competition_id, user);
+    if (entityName === "LeagueRound") {
+      const bad = await guardLeagueRound(payload, existing, user); // v6.049
+      if (bad) return json({ error: bad }, 403);
+    }
     // v2.90 — catch_results (the weigh-in results a competition is ranked
     // on) must only ever be entered by an admin or the competition's own
     // organizer, never by the registrant who merely submitted the
@@ -496,6 +574,7 @@ export async function handleEntitiesRoute(
 
   // ---- BULK UPDATE: PUT /api/entities/:name/bulk-update (body = { records: [{id, ...}] }) ----
   if (req.method === "PUT" && sub === "bulk-update") {
+    if (entityName === "LeagueRound") return json({ error: "Not supported" }, 405); // v6.049
     const body = await req.json().catch(() => ({ records: [] }));
     const records = Array.isArray(body.records) ? body.records : [];
     const updated = [];

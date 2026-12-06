@@ -86,6 +86,8 @@ const navItems = [
   // v5.004 — the public list of the advertisers (companies/people outside fishing that advertise in the app)
   { to: "/advertisers", labelKey: "nav.advertisers", icon: Briefcase },
   { to: "/competitions", labelKey: "nav.competitions", icon: Medal },
+  // v6.049 — CatchCount League: championships of several competitions with a general standing
+  { to: "/leagues", labelKey: "nav.leagues", icon: Trophy },
   { to: "/sector-reservations", labelKey: "nav.reservations", icon: CalendarCheck },
   { to: "/admin-users", labelKey: "nav.adminUsers", icon: ShieldCheck, adminOnly: true },
   // v3.164 — own statistics of the public marketing pages.

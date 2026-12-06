@@ -17,6 +17,8 @@ export const ALL_MENU_ITEMS = [
   { path: "/water-bodies", labelKey: "nav.waterBodies" },
   { path: "/advertisers", labelKey: "nav.advertisers" },
   { path: "/competitions", labelKey: "nav.competitions" },
+  // v6.049 — CatchCount League
+  { path: "/leagues", labelKey: "nav.leagues" },
   { path: "/competition-live", labelKey: "nav.competitionLive" },
   { path: "/water-body-management", labelKey: "nav.traderWaterBodies" },
   { path: "/trader-venues", labelKey: "nav.traderVenues" },

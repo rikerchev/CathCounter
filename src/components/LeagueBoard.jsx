@@ -1,31 +1,40 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Trophy } from "lucide-react";
+import { Trophy, Fingerprint } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import LeagueIdentities from "@/components/LeagueIdentities";
 import { base44 } from "@/api/base44Client";
 import { useLanguage } from "@/lib/i18n";
-import { leagueStandings, parseLeagueConfig } from "@/lib/league";
+import { leagueStandings, parseLeagueConfig, leagueCompsFor } from "@/lib/league";
 
-// v6.048 — the general standing(s) of a league: individual and/or team. The registrations of the rounds are loaded here
-// (one request per round), so the standing is always computed from the current results of the rounds.
+// v6.048 — the general standing(s) of a league: individual and/or team. The rounds (accepted LeagueRound records), their
+// competitions and registrations are loaded here, so the standing is always computed from the current results.
 const fmt = (n) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
 
-function useRoundRegs(comps, reloadKey) {
-  const [regs, setRegs] = useState([]);
-  const ids = (comps || []).map((c) => c.id).sort().join("|");
+// the accepted rounds of the league, their competitions and the registrations of them
+function useLeagueData(league, reloadKey) {
+  const [data, setData] = useState({ comps: [], regs: [], loaded: false });
+  const id = league ? league.id : "";
   useEffect(() => {
+    if (!id) return undefined;
     let alive = true;
     (async () => {
-      const list = [];
-      for (const id of ids ? ids.split("|") : []) {
+      let records = [];
+      try { records = (await base44.entities.LeagueRound.filter({ league_id: id })) || []; } catch { records = []; }
+      const comps = [];
+      const regs = [];
+      for (const r of records.filter((x) => x.status === "accepted" && x.competition_id)) {
         try {
-          const rows = await base44.entities.CompetitionRegistration.filter({ competition_id: id });
-          list.push(...(rows || []));
+          const c = await base44.entities.Competition.get(r.competition_id);
+          if (!c) continue;
+          comps.push(c);
+          regs.push(...((await base44.entities.CompetitionRegistration.filter({ competition_id: c.id })) || []));
         } catch { /* a round that cannot be read simply has no results yet */ }
       }
-      if (alive) setRegs(list);
+      if (alive) setData({ records, comps, regs, loaded: true });
     })();
     return () => { alive = false; };
-  }, [ids, reloadKey]);
-  return regs;
+  }, [id, reloadKey]);
+  return data;
 }
 
 function Table({ b, kind }) {
@@ -80,12 +89,14 @@ function Table({ b, kind }) {
   );
 }
 
-export default function LeagueBoard({ league, comps, reloadKey = 0 }) {
+export default function LeagueBoard({ league, reloadKey = 0, onSaveConfig = null }) {
   const { t } = useLanguage();
-  const regs = useRoundRegs(useMemo(() => (comps || []).filter((c) => c.league_id === (league && league.id) && c.status !== "cancelled"), [comps, league]), reloadKey);
+  const data = useLeagueData(league, reloadKey);
+  const [idOpen, setIdOpen] = useState(false);
   if (!league) return null;
-  const st = leagueStandings(league, comps, regs);
   const cfg = parseLeagueConfig(league.config);
+  const rounds = leagueCompsFor(league, data.records || [], data.comps);
+  const st = leagueStandings(league, rounds, data.regs);
   const anyRunning = (st.individual || st.team) && (st.individual || st.team).rounds.some((r) => r.state === "running");
   return (
     <div className="space-y-4" data-testid="league-board">
@@ -99,6 +110,14 @@ export default function LeagueBoard({ league, comps, reloadKey = 0 }) {
           <p>{t("lg.dropped")}</p>
           <p>{t("lg.tie")}</p>
           {anyRunning && <p>{t("lg.runningNote")}</p>}
+        </div>
+      )}
+      {onSaveConfig && data.loaded && (
+        <div>
+          <Button variant="outline" size="sm" onClick={() => setIdOpen((x) => !x)} className="min-h-[36px] text-xs" data-testid="identities-btn">
+            <Fingerprint className="w-3.5 h-3.5 mr-1" /> {t("lg.identities")}
+          </Button>
+          {idOpen && <LeagueIdentities cfg={cfg} comps={rounds} regs={data.regs} kinds={st.team ? ["player", "team"] : ["player"]} onSave={onSaveConfig} />}
         </div>
       )}
     </div>

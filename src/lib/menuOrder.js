@@ -50,7 +50,7 @@ export const DEFAULT_MENU_ORDER = {
     "/", "/active-session", "/be-prepared",
     "group:inventory",
     "/log-catch", "/catch-history", "/sessions", "/statistics", "/locations", "/personal-best",
-    "/commercial-venues", "/water-bodies", "/advertisers", "group:competitions", "/sector-reservations",
+    "/commercial-venues", "/water-bodies", "/advertisers", "group:competitions", "/leagues", "/sector-reservations",
     "/admin-users", "/admin-setup", "/admin-role-requests", "/admin-data-export", "/admin-translations",
     "group:traders",
     "group:ads",

@@ -21,7 +21,11 @@
 //     dropped first because it is the worst result);
 //   - equal total: most 1st places, then 2nd, then 3rd (in the counted rounds), then the heavier total catch of the
 //     counted rounds, then the better place in the last round both took part in, then a shared place;
-//   - the participant is identified by his name and the team by its name (case and extra spaces do not matter).
+//   - v6.049: the participant and the team are identified by a PERMANENT IDENTIFIER kept in the league (config.players /
+//     config.teams: { id, name, aliases }): every name written in a round that is the name or an alias of an entry belongs
+//     to it, so a changed name or a different spelling in another round does not split the results. A name that is in
+//     the registry of nobody is identified by its normalized text (case and extra spaces do not matter) until the
+//     organizer merges it or gives it an identifier (see mergeIdentity / renameIdentity).
 import { rankByPenaltyAndWeight } from "./competitionResults";
 import { teamStandings } from "./competitionTeams";
 import { competitionFinished } from "./competitionOver";
@@ -39,7 +43,13 @@ export function parseLeagueConfig(json) {
   const o = raw && typeof raw === "object" ? raw : {};
   const points = Array.isArray(o.points) ? o.points.map(Number).filter((n) => Number.isFinite(n) && n >= 0).slice(0, 100) : [];
   const best = Math.round(Number(o.best));
+  const ident = (list) => (Array.isArray(list) ? list : [])
+    .filter((e) => e && typeof e.id === "string" && e.id && typeof e.name === "string" && e.name.trim())
+    .map((e) => ({ id: e.id, name: e.name.trim(), aliases: (Array.isArray(e.aliases) ? e.aliases : []).filter((a) => typeof a === "string" && a.trim()).map((a) => a.trim()) }))
+    .slice(0, 500);
   return {
+    players: ident(o.players),
+    teams: ident(o.teams),
     standing: LEAGUE_STANDINGS.includes(o.standing) ? o.standing : "individual",
     system: LEAGUE_SYSTEMS.includes(o.system) ? o.system : "points",
     points: points.length > 0 ? points : DEFAULT_POINTS.slice(),
@@ -66,6 +76,82 @@ export const pointsText = (points) => (points || []).join(", ");
 
 export const normKey = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
 
+// ---- permanent identifiers of the participants (kind "player") and of the teams (kind "team") ----
+const listOf = (cfg, kind) => (kind === "team" ? cfg.teams : cfg.players);
+const withList = (cfg, kind, list) => (kind === "team" ? { ...cfg, teams: list } : { ...cfg, players: list });
+export const isRegistered = (key) => !String(key).startsWith("n:");
+
+// { key, name }: key = the id of the entry of the registry whose name / alias is `name`, else "n:" + the normalized name
+export function resolveIdentity(cfg, kind, name) {
+  const n = normKey(name);
+  for (const e of listOf(cfg, kind)) {
+    if (normKey(e.name) === n || e.aliases.some((a) => normKey(a) === n)) return { key: e.id, name: e.name };
+  }
+  return { key: `n:${n}`, name: String(name || "").trim() };
+}
+
+export function newIdentityId(kind, cfg) {
+  const used = new Set(listOf(cfg, kind).map((e) => e.id));
+  const pre = kind === "team" ? "tm" : "pl";
+  for (let i = 0; i < 1000; i++) {
+    const id = `${pre}_${Math.random().toString(36).slice(2, 8)}`;
+    if (!used.has(id)) return id;
+  }
+  return `${pre}_${Date.now().toString(36)}`;
+}
+
+// every name written in the rounds, joined by identifier: [{ key, name, seen: [the names as written] }]
+export function detectedIdentities(cfg, kind, comps, regs) {
+  const map = new Map();
+  const add = (written) => {
+    const w = String(written || "").trim();
+    if (!w) return;
+    const id = resolveIdentity(cfg, kind, w);
+    if (!map.has(id.key)) map.set(id.key, { key: id.key, name: id.name, seen: [] });
+    const row = map.get(id.key);
+    if (!row.seen.includes(w)) row.seen.push(w);
+  };
+  for (const e of listOf(cfg, kind)) map.set(e.id, { key: e.id, name: e.name, seen: [] });
+  if (kind === "team") {
+    for (const comp of comps || []) {
+      let tc = null;
+      try { tc = typeof comp.team_config === "string" && comp.team_config ? JSON.parse(comp.team_config) : null; } catch { tc = null; }
+      for (const t of (tc && tc.teams) || []) add(t.name);
+    }
+  } else {
+    for (const r of regs || []) if (r.status !== "cancelled" && r.slot_type !== "reserve") add(r.participant_name);
+  }
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// give the name of a detected row an identifier (when it has none) and set its display name
+export function renameIdentity(cfg, kind, row, newName) {
+  const name = String(newName || "").trim();
+  if (!name) return cfg;
+  const list = listOf(cfg, kind);
+  if (isRegistered(row.key)) return withList(cfg, kind, list.map((e) => (e.id === row.key ? { ...e, name, aliases: [...new Set([...e.aliases, ...(e.name !== name ? [e.name] : [])])] } : e)));
+  const id = newIdentityId(kind, cfg);
+  return withList(cfg, kind, [...list, { id, name, aliases: [...new Set([...row.seen, row.name].filter((x) => normKey(x) !== normKey(name)))] }]);
+}
+
+// the row `from` is the same participant / team as the row `into`: all its names become aliases of `into`
+export function mergeIdentity(cfg, kind, from, into) {
+  if (!from || !into || from.key === into.key) return cfg;
+  let next = cfg;
+  if (!isRegistered(into.key)) {
+    const id = newIdentityId(kind, next);
+    next = withList(next, kind, [...listOf(next, kind), { id, name: into.name, aliases: [...new Set(into.seen.filter((x) => normKey(x) !== normKey(into.name)))] }]);
+    into = { ...into, key: id };
+  }
+  const moved = [...new Set([...from.seen, from.name])];
+  const fromEntry = listOf(next, kind).find((e) => e.id === from.key);
+  if (fromEntry) moved.push(fromEntry.name, ...fromEntry.aliases);
+  const list = listOf(next, kind)
+    .filter((e) => e.id !== from.key)
+    .map((e) => (e.id === into.key ? { ...e, aliases: [...new Set([...e.aliases, ...moved].filter((x) => normKey(x) !== normKey(e.name)))] } : e));
+  return withList(next, kind, list);
+}
+
 const round2 = (n) => Math.round(n * 100) / 100;
 
 // the competitions of the league in the order of the rounds (cancelled ones are not rounds)
@@ -81,29 +167,53 @@ export function leagueRoundsOf(league, comps) {
     });
 }
 
+// The competitions that are rounds of the league: the accepted LeagueRound records joined with their competitions. The
+// competition gets league_id / league_round of the record (the number of the round is the one of the record).
+export function leagueCompsFor(league, roundRecords, comps) {
+  if (!league) return [];
+  const byId = new Map((comps || []).map((c) => [c.id, c]));
+  const out = [];
+  const used = new Set();
+  for (const r of roundRecords || []) {
+    if (r.league_id !== league.id || r.status !== "accepted" || !r.competition_id || used.has(r.competition_id)) continue;
+    const c = byId.get(r.competition_id);
+    if (!c || c.status === "cancelled") continue;
+    used.add(r.competition_id);
+    out.push({ ...c, league_id: league.id, league_round: String(r.round_no || "") });
+  }
+  return out;
+}
+
 export const nextLeagueRound = (league, comps) => {
   const used = leagueRoundsOf(league, comps).map((c) => Number(c.league_round) || 0);
   return Math.max(0, ...used) + 1;
 };
 
 // the result of one competition for the league: [{ key, name, place, penalty, weight }]
-function roundEntries(kind, comp, regs) {
+function roundEntries(kind, comp, regs, cfg) {
   const roundsCount = Math.max(1, (comp && comp.rounds_count) || 1);
   if (kind === "team") {
     const st = teamStandings(comp, regs);
     if (!st) return [];
-    return st.rows
-      .filter((row) => row.rank != null)
-      .map((row) => ({ key: normKey(row.team.name), name: row.team.name, place: row.rank, penalty: row.total, weight: row.weight }));
+    const out = [];
+    const seenTeams = new Set();
+    for (const row of st.rows) {
+      if (row.rank == null) continue;
+      const id = resolveIdentity(cfg, "team", row.team.name);
+      if (!id.key || seenTeams.has(id.key)) continue;
+      seenTeams.add(id.key);
+      out.push({ key: id.key, name: id.name, place: row.rank, penalty: row.total, weight: row.weight });
+    }
+    return out;
   }
   const main = (regs || []).filter((r) => r.competition_id === comp.id && r.status !== "cancelled" && r.slot_type !== "reserve");
   const seen = new Set();
   const out = [];
   for (const r of rankByPenaltyAndWeight(main, roundsCount, comp)) {
-    const key = normKey(r.participant_name);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    out.push({ key, name: r.participant_name, place: r.rank, penalty: r.penalty, weight: r.total });
+    const id = resolveIdentity(cfg, "player", r.participant_name);
+    if (!normKey(r.participant_name) || seen.has(id.key)) continue;
+    seen.add(id.key);
+    out.push({ key: id.key, name: id.name, place: r.rank, penalty: r.penalty, weight: r.total });
   }
   return out;
 }
@@ -130,7 +240,7 @@ function missedValue(cfg, entries) {
 function board(kind, cfg, rounds) {
   const lowerBetter = cfg.system === "classic";
   const prepared = rounds.map((r) => {
-    const entries = r.state === "pending" ? [] : roundEntries(kind, r.comp, r.regs);
+    const entries = r.state === "pending" ? [] : roundEntries(kind, r.comp, r.regs, cfg);
     const state = entries.length === 0 ? "pending" : r.state;
     return { comp: r.comp, state, entries };
   });

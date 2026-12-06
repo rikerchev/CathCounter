@@ -221,6 +221,26 @@ export const ENTITIES: Record<string, EntityDef> = {
       delete: { kind: "owner", field: "created_by_id" },
     },
   },
+  // v6.049 — a round of a league: an invitation to a water body that its owner confirms with one of his competitions
+  // (see server/routes/entities.ts guardLeagueRound). The table is created on first use together with `leagues`.
+  LeagueRound: {
+    name: "LeagueRound",
+    table: "league_rounds",
+    columns: [
+      { name: "league_id", type: "string", required: true },
+      { name: "round_no", type: "integer", required: false },
+      { name: "water_body_id", type: "string", required: true },
+      { name: "water_body_name", type: "string", required: false },
+      { name: "competition_id", type: "string", required: false },
+      { name: "status", type: "enum", required: false, enumValues: ["invited", "accepted", "declined"] },
+    ],
+    rules: {
+      read: { kind: "public" },
+      create: { kind: "authenticated" },
+      update: { kind: "owner_or_relation", field: "created_by_id", fk: "water_body_id", table: "water_bodies" },
+      delete: { kind: "owner_or_relation", field: "created_by_id", fk: "water_body_id", table: "water_bodies" },
+    },
+  },
   Competition: {
     name: "Competition",
     table: "competitions",
