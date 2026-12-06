@@ -108,7 +108,7 @@ export default function LeagueBoard({ league, reloadKey = 0, onSaveConfig = null
       {(st.individual || st.team) && (
         <div className="space-y-0.5 text-[10px] text-slate-400">
           <p>{t("lg.dropped")}</p>
-          <p>{t("lg.tie")}</p>
+          <p data-testid="league-tie">{cfg.tiebreak.length === 0 ? t("lg.tieNone") : `${t("lg.tieIntro")} ${cfg.tiebreak.map((k, i) => `${i + 1}) ${t(`lg.tb.${k}`)}`).join("; ")}; ${t("lg.tieEnd")}`}</p>
           {anyRunning && <p>{t("lg.runningNote")}</p>}
         </div>
       )}

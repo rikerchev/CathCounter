@@ -241,6 +241,25 @@ export const ENTITIES: Record<string, EntityDef> = {
       delete: { kind: "owner_or_relation", field: "created_by_id", fk: "water_body_id", table: "water_bodies" },
     },
   },
+  // v6.050 — the history of a league (rules changed, results corrected after the end, rounds changed); written only by the server
+  LeagueAudit: {
+    name: "LeagueAudit",
+    table: "league_audit",
+    columns: [
+      { name: "league_id", type: "string", required: true },
+      { name: "competition_id", type: "string", required: false },
+      { name: "kind", type: "string", required: false },
+      { name: "actor_id", type: "string", required: false },
+      { name: "actor_name", type: "string", required: false },
+      { name: "detail", type: "string", required: false },
+    ],
+    rules: {
+      read: { kind: "authenticated" },
+      create: { kind: "admin_only" },
+      update: { kind: "admin_only" },
+      delete: { kind: "admin_only" },
+    },
+  },
   Competition: {
     name: "Competition",
     table: "competitions",

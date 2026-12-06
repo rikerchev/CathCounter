@@ -174,8 +174,25 @@ function ensureLeagueTable(): Promise<void> {
       `);
       await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_rounds_league ON league_rounds(league_id)`);
       await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_rounds_wb ON league_rounds(water_body_id)`);
+      // v6.050 — the history of the league: a change of the rules, a correction of a result in a finished round, a change of a round
+      await sql.unsafe(`
+        CREATE TABLE IF NOT EXISTS league_audit (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          league_id TEXT,
+          competition_id TEXT,
+          kind TEXT,
+          actor_id TEXT,
+          actor_name TEXT,
+          detail TEXT,
+          created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_audit_league ON league_audit(league_id)`);
       dbColumnsCache.delete("leagues");
       dbColumnsCache.delete("league_rounds");
+      dbColumnsCache.delete("league_audit");
     })().catch((e) => {
       leagueTableEnsured = null;
       console.warn("[entities] could not create the leagues table:", e);
@@ -295,6 +312,88 @@ async function guardTeamFields(entityName: string, payload: Record<string, unkno
   }
 }
 
+// v6.050 — the history of a league. Written only by the server (the entity is read-only for everybody else). A failure
+// here never fails the request that caused it.
+async function logLeagueAudit(leagueId: unknown, competitionId: unknown, kind: string, user: AuthUser | null | undefined, detail: unknown): Promise<void> {
+  if (typeof leagueId !== "string" || !leagueId) return;
+  try {
+    await ensureLeagueTable();
+    await sql`
+      INSERT INTO league_audit (league_id, competition_id, kind, actor_id, actor_name, detail, created_by_id)
+      VALUES (${leagueId}, ${typeof competitionId === "string" ? competitionId : null}, ${kind}, ${user?.id ?? null}, ${user?.full_name || user?.email || null}, ${JSON.stringify(detail)}, ${user?.id ?? null})
+    `;
+  } catch (e) {
+    console.warn("[entities] could not write the league history:", e);
+  }
+}
+
+// The league a competition is a round of (an accepted LeagueRound), or null.
+async function leagueOfCompetition(competitionId: unknown): Promise<{ league_id: string; round_no: number | null } | null> {
+  if (typeof competitionId !== "string" || !competitionId) return null;
+  try {
+    await ensureLeagueTable();
+    const rows = await sql<{ league_id: string; round_no: number | null }[]>`SELECT league_id, round_no FROM league_rounds WHERE competition_id = ${competitionId} AND status = 'accepted' LIMIT 1`;
+    return rows[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// v6.050 — the regulation of a league (the points, the counting and the tie-break) is versioned and locked from the start of
+// the season: when the first round has started or finished, only the administrator can change it. Each change of the rules raises
+// the version (set here, never taken from the client) and goes to the history. Names, number of rounds and the registry of
+// the participants / teams are not part of the regulation. Returns { error } to refuse, or { audit } to write after the update.
+const LEAGUE_DEFAULT_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+const LEAGUE_DEFAULT_TIEBREAK = ["wins1", "wins2", "wins3", "weight", "lastRound"];
+const LEAGUE_TIEBREAK_KEYS = new Set(LEAGUE_DEFAULT_TIEBREAK);
+function leagueRulesOf(raw: unknown): Record<string, unknown> {
+  let o: any = raw;
+  if (typeof o === "string") { try { o = JSON.parse(o); } catch { o = null; } }
+  if (!o || typeof o !== "object") o = {};
+  const points = Array.isArray(o.points) ? o.points.map(Number).filter((n: number) => Number.isFinite(n) && n >= 0).slice(0, 100) : [];
+  const best = Math.round(Number(o.best));
+  const tb = Array.isArray(o.tiebreak) ? [...new Set(o.tiebreak.filter((k: unknown) => typeof k === "string" && LEAGUE_TIEBREAK_KEYS.has(k)))] : LEAGUE_DEFAULT_TIEBREAK;
+  return {
+    standing: ["individual", "team", "both"].includes(o.standing) ? o.standing : "individual",
+    system: ["points", "classic", "french", "percent", "weight"].includes(o.system) ? o.system : "points",
+    points: points.length > 0 ? points : LEAGUE_DEFAULT_POINTS,
+    counting: o.counting === "best" ? "best" : "all",
+    best: Number.isFinite(best) && best >= 1 ? Math.min(best, 30) : 1,
+    tiebreak: tb,
+  };
+}
+async function guardLeagueRules(payload: Record<string, unknown>, existing: Record<string, any>, user: AuthUser | null | undefined): Promise<{ error?: string; audit?: Record<string, unknown> }> {
+  if (!("config" in payload)) return {};
+  let oldCfg: any = {};
+  try { oldCfg = existing.config ? JSON.parse(existing.config) : {}; } catch { oldCfg = {}; }
+  let newCfg: any = {};
+  try { newCfg = typeof payload.config === "string" && payload.config ? JSON.parse(payload.config) : {}; } catch { newCfg = {}; }
+  if (!newCfg || typeof newCfg !== "object") newCfg = {};
+  const oldVersion = Number(oldCfg.version) >= 1 ? Math.round(Number(oldCfg.version)) : 1;
+  const before = leagueRulesOf(oldCfg);
+  const after = leagueRulesOf(newCfg);
+  if (JSON.stringify(before) === JSON.stringify(after)) {
+    newCfg.version = oldVersion; // the version is never set by a client
+    payload.config = JSON.stringify(newCfg);
+    return {};
+  }
+  if (!isAdmin(user ?? null)) {
+    let locked = false;
+    try {
+      const rows = await sql<{ status: string | null; date: string | null }[]>`
+        SELECT c.status, c.date FROM league_rounds lr JOIN competitions c ON c.id::text = lr.competition_id
+        WHERE lr.league_id = ${String(existing.id)} AND lr.status = 'accepted'
+      `;
+      const now = Date.now();
+      locked = rows.some((r) => r.status === "completed" || (r.date != null && Number.isFinite(new Date(r.date).getTime()) && new Date(r.date).getTime() <= now));
+    } catch { locked = false; }
+    if (locked) return { error: "The regulation of the league is locked - the season has started" };
+  }
+  newCfg.version = oldVersion + 1;
+  payload.config = JSON.stringify(newCfg);
+  return { audit: { version: newCfg.version, from: before, to: after } };
+}
+
 // v6.049 — the rules of a round of a league (see ensureLeagueTable). Returns an error text, or null when the change is fine.
 // - only the owner of the league creates / invites a round; the invitation goes to a water body;
 // - only the owner of the water body confirms it ("accepted") and only with a competition of that water body that he owns;
@@ -375,7 +474,7 @@ export async function handleEntitiesRoute(
   if (!entity) return json({ error: `Unknown entity: ${entityName}` }, 404);
   const table = entity.table;
   const cols = columnNames(entity);
-  if (entityName === "League" || entityName === "LeagueRound") await ensureLeagueTable(); // v6.048
+  if (entityName === "League" || entityName === "LeagueRound" || entityName === "LeagueAudit") await ensureLeagueTable(); // v6.048
 
   // ---- LIST: GET /api/entities/:name ----
   if (req.method === "GET" && !sub) {
@@ -481,6 +580,10 @@ export async function handleEntitiesRoute(
       INSERT INTO ${sql(table)} ${sql(payload, ...keys)}
       RETURNING *
     `;
+    if (entityName === "LeagueRound") { // v6.050
+      const r = rows[0] as Record<string, any>;
+      await logLeagueAudit(r.league_id, r.competition_id, "round", user, { round_no: r.round_no, water_body: r.water_body_name, status: r.status, was: null });
+    }
     return json(rows[0], 201);
   }
 
@@ -517,6 +620,12 @@ export async function handleEntitiesRoute(
     if (entityName === "LeagueRound") {
       const bad = await guardLeagueRound(payload, existing, user); // v6.049
       if (bad) return json({ error: bad }, 403);
+    }
+    let leagueRulesAudit: Record<string, unknown> | undefined;
+    if (entityName === "League") {
+      const res = await guardLeagueRules(payload, existing, user); // v6.050
+      if (res.error) return json({ error: res.error, code: "league_locked" }, 403);
+      leagueRulesAudit = res.audit;
     }
     // v2.90 — catch_results (the weigh-in results a competition is ranked
     // on) must only ever be entered by an admin or the competition's own
@@ -568,6 +677,28 @@ export async function handleEntitiesRoute(
     }
     if (entityName === "Competition" && "max_participants" in payload) {
       await rebalanceSafe(sub, user?.id ?? null);
+    }
+    // v6.050 — the history of the league
+    if (leagueRulesAudit) await logLeagueAudit(sub, null, "rules", user, leagueRulesAudit);
+    if (entityName === "LeagueRound") {
+      const r = rows[0] as Record<string, any>;
+      if (existing.status !== r.status || existing.round_no !== r.round_no || existing.competition_id !== r.competition_id) {
+        await logLeagueAudit(r.league_id, r.competition_id, "round", user, { round_no: r.round_no, water_body: r.water_body_name, status: r.status, was: existing.status, was_round_no: existing.round_no });
+      }
+    }
+    if (entityName === "CompetitionRegistration") {
+      const fields = ["catch_results", "catch_results_scale", "catch_big", "catch_scale_fish"].filter((k) => k in payload && (existing[k] ?? null) !== (payload[k] ?? null));
+      if (fields.length > 0) {
+        const lg = await leagueOfCompetition(existing.competition_id);
+        if (lg) {
+          const comp = await sql<{ status: string | null; date: string | null }[]>`SELECT status, date FROM competitions WHERE id = ${existing.competition_id}`;
+          if (competitionOverServer(comp[0])) {
+            for (const k of fields) {
+              await logLeagueAudit(lg.league_id, existing.competition_id, "result", user, { round_no: lg.round_no, name: existing.participant_name, field: k, old: existing[k] ?? null, new: payload[k] ?? null });
+            }
+          }
+        }
+      }
     }
     return json(rows[0]);
   }
@@ -635,6 +766,19 @@ export async function handleEntitiesRoute(
     // (only while the competition is open: deleting a finished competition removes all its registrations one by one)
     if (entityName === "CompetitionRegistration" && existing.status !== "cancelled" && existing.slot_type !== "reserve") {
       await rebalanceSafe(existing.competition_id, user?.id ?? null, ["open"]);
+    }
+    // v6.050 — the history of the league: a round removed, a registration of a finished round removed
+    if (entityName === "LeagueRound") {
+      await logLeagueAudit(existing.league_id, existing.competition_id, "round", user, { round_no: existing.round_no, water_body: existing.water_body_name, status: "removed", was: existing.status });
+    }
+    if (entityName === "CompetitionRegistration") {
+      const lg = await leagueOfCompetition(existing.competition_id);
+      if (lg) {
+        const comp = await sql<{ status: string | null; date: string | null }[]>`SELECT status, date FROM competitions WHERE id = ${existing.competition_id}`;
+        if (competitionOverServer(comp[0])) {
+          await logLeagueAudit(lg.league_id, existing.competition_id, "result", user, { round_no: lg.round_no, name: existing.participant_name, field: "registration", old: existing.participant_name, new: null });
+        }
+      }
     }
     return json({ success: true });
   }

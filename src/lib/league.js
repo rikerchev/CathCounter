@@ -19,8 +19,9 @@
 //       weight  - the catch in kg (more is better); a missed round = 0;
 //   - counting: all the finished rounds, or only the K best results (the others are dropped, and a missed round is
 //     dropped first because it is the worst result);
-//   - equal total: most 1st places, then 2nd, then 3rd (in the counted rounds), then the heavier total catch of the
-//     counted rounds, then the better place in the last round both took part in, then a shared place;
+//   - equal total: the criteria of config.tiebreak in the order the organizer set (default: most 1st places, then 2nd,
+//     then 3rd in the counted rounds, then the heavier total catch of the counted rounds, then the better place in the last
+//     round both took part in); what is still equal is a shared place;
 //   - v6.049: the participant and the team are identified by a PERMANENT IDENTIFIER kept in the league (config.players /
 //     config.teams: { id, name, aliases }): every name written in a round that is the name or an alias of an entry belongs
 //     to it, so a changed name or a different spelling in another round does not split the results. A name that is in
@@ -32,6 +33,8 @@ import { competitionFinished } from "./competitionOver";
 
 export const LEAGUE_SYSTEMS = ["points", "classic", "french", "percent", "weight"];
 export const LEAGUE_STANDINGS = ["individual", "team", "both"];
+// the criteria of the tie-break (the organizer orders and switches them); a tie that remains is a shared place
+export const TIEBREAK_KEYS = ["wins1", "wins2", "wins3", "weight", "lastRound"];
 export const DEFAULT_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 export const MAX_LEAGUE_ROUNDS = 30;
 
@@ -55,7 +58,27 @@ export function parseLeagueConfig(json) {
     points: points.length > 0 ? points : DEFAULT_POINTS.slice(),
     counting: o.counting === "best" ? "best" : "all",
     best: Number.isFinite(best) && best >= 1 ? Math.min(best, MAX_LEAGUE_ROUNDS) : 1,
+    // v6.050 — the order of the tie-break criteria (a missing list = all of them in the default order, [] = none)
+    tiebreak: Array.isArray(o.tiebreak) ? [...new Set(o.tiebreak.filter((k) => TIEBREAK_KEYS.includes(k)))] : TIEBREAK_KEYS.slice(),
+    // v6.050 — the version of the regulation (raised by the server on every change of the rules)
+    version: Number(o.version) >= 1 ? Math.round(Number(o.version)) : 1,
   };
+}
+
+// The rules part of a config (what the version and the lock are about)
+export function leagueRules(cfg) {
+  const c = parseLeagueConfig(cfg);
+  return { standing: c.standing, system: c.system, points: c.points, counting: c.counting, best: c.best, tiebreak: c.tiebreak };
+}
+export const sameRules = (a, b) => JSON.stringify(leagueRules(a)) === JSON.stringify(leagueRules(b));
+
+// The regulation is locked from the start of the season: a round has started (its date has come) or has finished.
+export function leagueLocked(rounds, now = Date.now()) {
+  return (rounds || []).some((c) => {
+    if (c.status === "completed") return true;
+    const d = c.date ? new Date(c.date).getTime() : NaN;
+    return Number.isFinite(d) && d <= now;
+  });
 }
 
 export function stringifyLeagueConfig(cfg) {
@@ -275,14 +298,25 @@ function board(kind, cfg, rounds) {
     const wins = [1, 2, 3].map((pl) => counted.filter((i) => cells[i].played && cells[i].place === pl).length);
     rows.push({ key: p.key, name: p.name, cells, total, weight, wins, played: counted.filter((i) => cells[i].played).length, rank: null });
   }
+  const tie = {
+    wins1: (a, b) => b.wins[0] - a.wins[0],
+    wins2: (a, b) => b.wins[1] - a.wins[1],
+    wins3: (a, b) => b.wins[2] - a.wins[2],
+    weight: (a, b) => b.weight - a.weight,
+    lastRound: (a, b) => {
+      for (let i = doneIdx.length - 1; i >= 0; i--) {
+        const x = a.cells[doneIdx[i]];
+        const y = b.cells[doneIdx[i]];
+        if (x.played && y.played && x.place !== y.place) return x.place - y.place;
+      }
+      return 0;
+    },
+  };
   const cmp = (a, b) => {
     if (a.total !== b.total) return lowerBetter ? a.total - b.total : b.total - a.total;
-    for (let k = 0; k < 3; k++) if (a.wins[k] !== b.wins[k]) return b.wins[k] - a.wins[k];
-    if (a.weight !== b.weight) return b.weight - a.weight;
-    for (let i = doneIdx.length - 1; i >= 0; i--) {
-      const x = a.cells[doneIdx[i]];
-      const y = b.cells[doneIdx[i]];
-      if (x.played && y.played && x.place !== y.place) return x.place - y.place;
+    for (const k of cfg.tiebreak) {
+      const d = tie[k](a, b);
+      if (d !== 0) return d;
     }
     return 0;
   };

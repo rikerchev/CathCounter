@@ -158,7 +158,7 @@ export default function Leagues() {
                 </div>
                 {open[l.id] === "standings" && <LeagueBoard league={l} />}
                 {open[l.id] === "manage" && mineOrAdmin(l) && (
-                  <LeagueManager league={l} user={user} onSaved={load} onDeleted={async () => { setOpen((o) => ({ ...o, [l.id]: null })); await load(); }} />
+                  <LeagueManager league={l} user={user} onSaved={load} onCopied={async (n) => { await load(); if (n && n.id) setOpen((o) => ({ ...o, [l.id]: null, [n.id]: "manage" })); }} onDeleted={async () => { setOpen((o) => ({ ...o, [l.id]: null })); await load(); }} />
                 )}
               </div>
             );

@@ -43,6 +43,7 @@ import { cal13Translations } from "./translations/cal13";
 import { team14Translations } from "./translations/team14";
 import { lg15Translations } from "./translations/lg15";
 import { lg16Translations } from "./translations/lg16";
+import { lg17Translations } from "./translations/lg17";
 
 const baseTranslations = {
   en,
@@ -53,7 +54,7 @@ const baseTranslations = {
 // v4.039 — the sign-up / password-recovery / demo strings ("auth.*", see
 // translations/authTranslations.js) are merged into every language here.
 export const translations = Object.fromEntries(
-  Object.entries(baseTranslations).map(([code, dict]) => [code, { ...dict, ...(authTranslations[code] || {}), ...(spots5Translations[code] || {}), ...(links5Translations[code] || {}), ...(inv7Translations[code] || {}), ...(keepnet8Translations[code] || {}), ...(scale9Translations[code] || {}), ...(map6Translations[code] || {}), ...(geo6Translations[code] || {}), ...(link6Translations[code] || {}), ...(pause6Translations[code] || {}), ...(notice6Translations[code] || {}), ...(ack6Translations[code] || {}), ...(msg6Translations[code] || {}), ...(seen6Translations[code] || {}), ...(final7Translations[code] || {}), ...(spots6Translations[code] || {}), ...(press48Translations[code] || {}), ...(fai10Translations[code] || {}), ...(vis11Translations[code] || {}), ...(sc12Translations[code] || {}), ...(cal13Translations[code] || {}), ...(team14Translations[code] || {}), ...(lg15Translations[code] || {}), ...(lg16Translations[code] || {}) }])
+  Object.entries(baseTranslations).map(([code, dict]) => [code, { ...dict, ...(authTranslations[code] || {}), ...(spots5Translations[code] || {}), ...(links5Translations[code] || {}), ...(inv7Translations[code] || {}), ...(keepnet8Translations[code] || {}), ...(scale9Translations[code] || {}), ...(map6Translations[code] || {}), ...(geo6Translations[code] || {}), ...(link6Translations[code] || {}), ...(pause6Translations[code] || {}), ...(notice6Translations[code] || {}), ...(ack6Translations[code] || {}), ...(msg6Translations[code] || {}), ...(seen6Translations[code] || {}), ...(final7Translations[code] || {}), ...(spots6Translations[code] || {}), ...(press48Translations[code] || {}), ...(fai10Translations[code] || {}), ...(vis11Translations[code] || {}), ...(sc12Translations[code] || {}), ...(cal13Translations[code] || {}), ...(team14Translations[code] || {}), ...(lg15Translations[code] || {}), ...(lg16Translations[code] || {}), ...(lg17Translations[code] || {}) }])
 );
 
 const LanguageContext = createContext();
