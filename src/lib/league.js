@@ -60,6 +60,10 @@ export function parseLeagueConfig(json) {
     best: Number.isFinite(best) && best >= 1 ? Math.min(best, MAX_LEAGUE_ROUNDS) : 1,
     // v6.050 — the order of the tie-break criteria (a missing list = all of them in the default order, [] = none)
     tiebreak: Array.isArray(o.tiebreak) ? [...new Set(o.tiebreak.filter((k) => TIEBREAK_KEYS.includes(k)))] : TIEBREAK_KEYS.slice(),
+    // v6.051 — registration: "open" = everybody who takes part in a round is in the general standing; "season" = only the
+    // participants / teams registered for the season (LeagueMember); lateJoin = they may still register after the season started
+    registration: o.registration === "season" ? "season" : "open",
+    lateJoin: o.lateJoin !== false,
     // v6.050 — the version of the regulation (raised by the server on every change of the rules)
     version: Number(o.version) >= 1 ? Math.round(Number(o.version)) : 1,
   };
@@ -68,7 +72,7 @@ export function parseLeagueConfig(json) {
 // The rules part of a config (what the version and the lock are about)
 export function leagueRules(cfg) {
   const c = parseLeagueConfig(cfg);
-  return { standing: c.standing, system: c.system, points: c.points, counting: c.counting, best: c.best, tiebreak: c.tiebreak };
+  return { standing: c.standing, system: c.system, points: c.points, counting: c.counting, best: c.best, tiebreak: c.tiebreak, registration: c.registration, lateJoin: c.lateJoin };
 }
 export const sameRules = (a, b) => JSON.stringify(leagueRules(a)) === JSON.stringify(leagueRules(b));
 
@@ -260,7 +264,7 @@ function missedValue(cfg, entries) {
 }
 
 // the board of one kind ("individual" | "team")
-function board(kind, cfg, rounds) {
+function board(kind, cfg, rounds, members = []) {
   const lowerBetter = cfg.system === "classic";
   const prepared = rounds.map((r) => {
     const entries = r.state === "pending" ? [] : roundEntries(kind, r.comp, r.regs, cfg);
@@ -268,9 +272,20 @@ function board(kind, cfg, rounds) {
     return { comp: r.comp, state, entries };
   });
   const doneIdx = prepared.map((r, i) => (r.state === "done" ? i : -1)).filter((i) => i >= 0);
-  const people = new Map();
+  // v6.051 — registration for the season: only the registered participants / teams are in the standing (even before any result)
+  const season = cfg.registration === "season";
+  const memberKind = kind === "team" ? "team" : "player";
+  const registered = new Map();
+  if (season) {
+    for (const m of members || []) {
+      if (m.kind !== memberKind || m.status === "withdrawn" || !normKey(m.name)) continue;
+      const id = resolveIdentity(cfg, memberKind, m.name);
+      if (!registered.has(id.key)) registered.set(id.key, { key: id.key, name: id.name });
+    }
+  }
+  const people = new Map(registered);
   for (const i of doneIdx) {
-    for (const e of prepared[i].entries) if (!people.has(e.key)) people.set(e.key, { key: e.key, name: e.name });
+    for (const e of prepared[i].entries) if (!people.has(e.key) && (!season || registered.has(e.key))) people.set(e.key, { key: e.key, name: e.name });
   }
   const rows = [];
   for (const p of people.values()) {
@@ -322,23 +337,52 @@ function board(kind, cfg, rounds) {
   };
   rows.sort((a, b) => cmp(a, b) || a.name.localeCompare(b.name));
   rows.forEach((row, i) => {
-    row.rank = i > 0 && cmp(rows[i - 1], row) === 0 ? rows[i - 1].rank : i + 1;
+    row.rank = doneIdx.length === 0 ? null : i > 0 && cmp(rows[i - 1], row) === 0 ? rows[i - 1].rank : i + 1;
   });
   return { rows, rounds: prepared.map((r) => ({ comp: r.comp, state: r.state })), doneCount: doneIdx.length, lowerBetter };
 }
 
 // The general standing(s) of a league. `comps` = competitions (any), `regs` = registrations of the league's competitions.
-export function leagueStandings(league, comps, regs, now = Date.now()) {
-  const cfg = parseLeagueConfig(league && league.config);
-  const rounds = leagueRoundsOf(league, comps).map((comp) => {
+function roundsOf(league, comps, regs, now) {
+  return leagueRoundsOf(league, comps).map((comp) => {
     const own = (regs || []).filter((r) => r.competition_id === comp.id);
     return { comp, regs: own, state: competitionFinished(comp, now) ? "done" : "running" };
   });
+}
+
+export function leagueStandings(league, comps, regs, now = Date.now(), members = []) {
+  const cfg = parseLeagueConfig(league && league.config);
+  const rounds = roundsOf(league, comps, regs, now);
   return {
     cfg,
     rounds: rounds.map((r) => r.comp),
-    individual: cfg.standing === "team" ? null : board("individual", cfg, rounds),
-    team: cfg.standing === "individual" ? null : board("team", cfg, rounds),
+    individual: cfg.standing === "team" ? null : board("individual", cfg, rounds, members),
+    team: cfg.standing === "individual" ? null : board("team", cfg, rounds, members),
+  };
+}
+
+// v6.051 — the dynamics of the general standing: the standing (points and place) after each finished round, under the same
+// rules (counting of the best K results, tie-break). { labels: [the numbers of the finished rounds], series: [{ key, name,
+// points: [...], ranks: [...] }] } for the participants of the final standing, in its order; null when fewer than 2 rounds are finished.
+export function leagueProgress(league, comps, regs, now = Date.now(), members = []) {
+  const cfg = parseLeagueConfig(league && league.config);
+  const rounds = roundsOf(league, comps, regs, now);
+  const doneIdx = rounds.map((r, i) => (r.state === "done" ? i : -1)).filter((i) => i >= 0);
+  const one = (kind) => {
+    const final = board(kind, cfg, rounds, members);
+    if (final.doneCount < 2) return null;
+    const steps = doneIdx.map((idx) => board(kind, cfg, rounds.slice(0, idx + 1), members));
+    const series = final.rows.map((row) => ({
+      key: row.key,
+      name: row.name,
+      points: steps.map((b) => { const r = b.rows.find((x) => x.key === row.key); return r ? r.total : 0; }),
+      ranks: steps.map((b) => { const r = b.rows.find((x) => x.key === row.key); return r ? r.rank : null; }),
+    }));
+    return { labels: doneIdx.map((i) => Number(rounds[i].comp.league_round) || i + 1), series, lowerBetter: final.lowerBetter };
+  };
+  return {
+    individual: cfg.standing === "team" ? null : one("individual"),
+    team: cfg.standing === "individual" ? null : one("team"),
   };
 }
 

@@ -8,6 +8,7 @@ import { hasAnyRole, hasRole } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
 import LeagueBoard from "@/components/LeagueBoard";
 import LeagueManager from "@/components/LeagueManager";
+import LeagueJoin from "@/components/LeagueJoin";
 import { parseLeagueConfig } from "@/lib/league";
 
 // v6.049 — CatchCount League: the leagues of the app (a championship of several competitions on one or on different water
@@ -94,6 +95,7 @@ export default function Leagues() {
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState({}); // id -> "standings" | "manage"
   const [creating, setCreating] = useState(false);
+  const [tick, setTick] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -156,7 +158,8 @@ export default function Leagues() {
                     </Button>
                   )}
                 </div>
-                {open[l.id] === "standings" && <LeagueBoard league={l} />}
+                {cfg.registration === "season" && <LeagueJoin league={l} user={user} onChanged={() => setTick((x) => x + 1)} />}
+                {open[l.id] === "standings" && <LeagueBoard league={l} reloadKey={tick} />}
                 {open[l.id] === "manage" && mineOrAdmin(l) && (
                   <LeagueManager league={l} user={user} onSaved={load} onCopied={async (n) => { await load(); if (n && n.id) setOpen((o) => ({ ...o, [l.id]: null, [n.id]: "manage" })); }} onDeleted={async () => { setOpen((o) => ({ ...o, [l.id]: null })); await load(); }} />
                 )}

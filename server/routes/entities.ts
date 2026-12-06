@@ -190,9 +190,24 @@ function ensureLeagueTable(): Promise<void> {
         )
       `);
       await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_audit_league ON league_audit(league_id)`);
+      // v6.051 — the participants / teams registered for the season of a league
+      await sql.unsafe(`
+        CREATE TABLE IF NOT EXISTS league_members (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          league_id TEXT,
+          kind TEXT,
+          name TEXT,
+          status TEXT,
+          created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_members_league ON league_members(league_id)`);
       dbColumnsCache.delete("leagues");
       dbColumnsCache.delete("league_rounds");
       dbColumnsCache.delete("league_audit");
+      dbColumnsCache.delete("league_members");
     })().catch((e) => {
       leagueTableEnsured = null;
       console.warn("[entities] could not create the leagues table:", e);
@@ -360,8 +375,72 @@ function leagueRulesOf(raw: unknown): Record<string, unknown> {
     counting: o.counting === "best" ? "best" : "all",
     best: Number.isFinite(best) && best >= 1 ? Math.min(best, 30) : 1,
     tiebreak: tb,
+    registration: o.registration === "season" ? "season" : "open",
+    lateJoin: o.lateJoin !== false,
   };
 }
+// v6.051 — has the season started: a round has finished or its date has come
+async function leagueStartedServer(leagueId: string): Promise<boolean> {
+  try {
+    const rows = await sql<{ status: string | null; date: string | null }[]>`
+      SELECT c.status, c.date FROM league_rounds lr JOIN competitions c ON c.id::text = lr.competition_id
+      WHERE lr.league_id = ${leagueId} AND lr.status = 'accepted'
+    `;
+    const now = Date.now();
+    return rows.some((r) => r.status === "completed" || (r.date != null && Number.isFinite(new Date(r.date).getTime()) && new Date(r.date).getTime() <= now));
+  } catch {
+    return false;
+  }
+}
+
+// v6.051 — registration of a participant / team for the season of a league (LeagueMember).
+// - create: the owner of the league (and the administrator) registers anybody at any time; everybody else only himself
+//   (one participant per account, up to 3 teams), only when the league has registration "season", and, when the league
+//   does not allow late registration, only before the season starts; the same name cannot be registered twice;
+// - update: only the owner of the league / the administrator;
+// - delete: the owner of the league / the administrator at any time; the one who registered - until the season starts.
+// Returns an error text or null. Sets the name / status of a new record.
+const memberNorm = (s: unknown) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+async function guardLeagueMember(op: "create" | "update" | "delete", payload: Record<string, unknown>, existing: Record<string, any> | null, user: AuthUser | null | undefined): Promise<string | null> {
+  const uid = user?.id;
+  if (!uid) return "Forbidden";
+  const admin = isAdmin(user ?? null);
+  const leagueId = String((existing ? existing.league_id : payload.league_id) ?? "");
+  let league: { id: string; config: string | null; created_by_id: string | null } | undefined;
+  try {
+    const rows = await sql<{ id: string; config: string | null; created_by_id: string | null }[]>`SELECT id, config, created_by_id FROM leagues WHERE id = ${leagueId}`;
+    league = rows[0];
+  } catch { return "League not found"; }
+  if (!league) return "League not found";
+  const owner = admin || league.created_by_id === uid;
+  if (op === "update") {
+    if (!owner) return "Forbidden";
+    delete payload.league_id;
+    if ("kind" in payload && !["player", "team"].includes(String(payload.kind))) return "Bad kind";
+    return null;
+  }
+  if (op === "delete") {
+    if (owner) return null;
+    if (existing && existing.created_by_id === uid && !(await leagueStartedServer(leagueId))) return null;
+    return "Registration can be withdrawn only before the season starts";
+  }
+  const kind = String(payload.kind ?? "");
+  if (!["player", "team"].includes(kind)) return "Bad kind";
+  const name = String(payload.name ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+  if (!name) return "Name is required";
+  payload.name = name;
+  payload.status = "active";
+  const same = await sql<{ name: string | null; kind: string | null; created_by_id: string | null }[]>`SELECT name, kind, created_by_id FROM league_members WHERE league_id = ${leagueId}`;
+  if (same.some((m) => m.kind === kind && memberNorm(m.name) === memberNorm(name))) return "Already registered";
+  if (owner) return null;
+  const rules = leagueRulesOf(league.config);
+  if (rules.registration !== "season") return "Registration for the season is not open";
+  if (kind === "player" && same.some((m) => m.kind === "player" && m.created_by_id === uid)) return "Already registered";
+  if (kind === "team" && same.filter((m) => m.kind === "team" && m.created_by_id === uid).length >= 3) return "Too many teams";
+  if (rules.lateJoin === false && (await leagueStartedServer(leagueId))) return "Registration is closed - the season has started";
+  return null;
+}
+
 async function guardLeagueRules(payload: Record<string, unknown>, existing: Record<string, any>, user: AuthUser | null | undefined): Promise<{ error?: string; audit?: Record<string, unknown> }> {
   if (!("config" in payload)) return {};
   let oldCfg: any = {};
@@ -474,7 +553,7 @@ export async function handleEntitiesRoute(
   if (!entity) return json({ error: `Unknown entity: ${entityName}` }, 404);
   const table = entity.table;
   const cols = columnNames(entity);
-  if (entityName === "League" || entityName === "LeagueRound" || entityName === "LeagueAudit") await ensureLeagueTable(); // v6.048
+  if (entityName === "League" || entityName === "LeagueRound" || entityName === "LeagueAudit" || entityName === "LeagueMember") await ensureLeagueTable(); // v6.048
 
   // ---- LIST: GET /api/entities/:name ----
   if (req.method === "GET" && !sub) {
@@ -566,6 +645,10 @@ export async function handleEntitiesRoute(
     const payload = await stripMissingColumns(table, sanitizePayload(entity, body));
     payload.created_by_id = user?.id ?? null;
     await guardTeamFields(entityName, payload, payload.competition_id, user);
+    if (entityName === "LeagueMember") {
+      const bad = await guardLeagueMember("create", payload, null, user); // v6.051
+      if (bad) return json({ error: bad }, 403);
+    }
     if (entityName === "LeagueRound") {
       const bad = await guardLeagueRound(payload, null, user); // v6.049
       if (bad) return json({ error: bad }, 403);
@@ -584,12 +667,16 @@ export async function handleEntitiesRoute(
       const r = rows[0] as Record<string, any>;
       await logLeagueAudit(r.league_id, r.competition_id, "round", user, { round_no: r.round_no, water_body: r.water_body_name, status: r.status, was: null });
     }
+    if (entityName === "LeagueMember") { // v6.051
+      const r = rows[0] as Record<string, any>;
+      await logLeagueAudit(r.league_id, null, "member", user, { op: "added", kind: r.kind, name: r.name });
+    }
     return json(rows[0], 201);
   }
 
   // ---- BULK CREATE: POST /api/entities/:name/bulk-create  (body = { records: [...] }) ----
   if (req.method === "POST" && sub === "bulk-create") {
-    if (entityName === "LeagueRound") return json({ error: "Not supported" }, 405); // v6.049 - every round goes through guardLeagueRound
+    if (entityName === "LeagueRound" || entityName === "LeagueMember") return json({ error: "Not supported" }, 405); // v6.049 - every round / member goes through its guard
     const body = await req.json().catch(() => ({ records: [] }));
     const records = Array.isArray(body.records) ? body.records : [];
     if (!(await isAllowed(entity, "create", user))) return json({ error: "Forbidden" }, 403);
@@ -619,6 +706,10 @@ export async function handleEntitiesRoute(
     await guardTeamFields(entityName, payload, existing.competition_id, user);
     if (entityName === "LeagueRound") {
       const bad = await guardLeagueRound(payload, existing, user); // v6.049
+      if (bad) return json({ error: bad }, 403);
+    }
+    if (entityName === "LeagueMember") {
+      const bad = await guardLeagueMember("update", payload, existing, user); // v6.051
       if (bad) return json({ error: bad }, 403);
     }
     let leagueRulesAudit: Record<string, unknown> | undefined;
@@ -705,7 +796,7 @@ export async function handleEntitiesRoute(
 
   // ---- BULK UPDATE: PUT /api/entities/:name/bulk-update (body = { records: [{id, ...}] }) ----
   if (req.method === "PUT" && sub === "bulk-update") {
-    if (entityName === "LeagueRound") return json({ error: "Not supported" }, 405); // v6.049
+    if (entityName === "LeagueRound" || entityName === "LeagueMember") return json({ error: "Not supported" }, 405); // v6.049
     const body = await req.json().catch(() => ({ records: [] }));
     const records = Array.isArray(body.records) ? body.records : [];
     const updated = [];
@@ -758,6 +849,10 @@ export async function handleEntitiesRoute(
     if (existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) {
       return json({ error: "The competition has finished - unregistering is not possible", code: "competition_finished" }, 403);
     }
+    if (entityName === "LeagueMember") {
+      const bad = await guardLeagueMember("delete", {}, existing, user); // v6.051
+      if (bad) return json({ error: bad }, 403);
+    }
     await sql`DELETE FROM ${sql(table)} WHERE id = ${sub}`;
     if (entityName === "Catch" && existing.photo_url) {
       await gcOldCatchPhoto(existing.photo_url);
@@ -770,6 +865,9 @@ export async function handleEntitiesRoute(
     // v6.050 — the history of the league: a round removed, a registration of a finished round removed
     if (entityName === "LeagueRound") {
       await logLeagueAudit(existing.league_id, existing.competition_id, "round", user, { round_no: existing.round_no, water_body: existing.water_body_name, status: "removed", was: existing.status });
+    }
+    if (entityName === "LeagueMember") {
+      await logLeagueAudit(existing.league_id, null, "member", user, { op: "removed", kind: existing.kind, name: existing.name });
     }
     if (entityName === "CompetitionRegistration") {
       const lg = await leagueOfCompetition(existing.competition_id);

@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import LeagueIdentities from "@/components/LeagueIdentities";
 import { base44 } from "@/api/base44Client";
 import { useLanguage } from "@/lib/i18n";
-import { leagueStandings, parseLeagueConfig, leagueCompsFor } from "@/lib/league";
+import { leagueStandings, leagueProgress, parseLeagueConfig, leagueCompsFor } from "@/lib/league";
+import LeagueChart from "@/components/LeagueChart";
 
 // v6.048 — the general standing(s) of a league: individual and/or team. The rounds (accepted LeagueRound records), their
 // competitions and registrations are loaded here, so the standing is always computed from the current results.
@@ -19,7 +20,9 @@ function useLeagueData(league, reloadKey) {
     let alive = true;
     (async () => {
       let records = [];
+      let members = [];
       try { records = (await base44.entities.LeagueRound.filter({ league_id: id })) || []; } catch { records = []; }
+      try { members = (await base44.entities.LeagueMember.filter({ league_id: id })) || []; } catch { members = []; }
       const comps = [];
       const regs = [];
       for (const r of records.filter((x) => x.status === "accepted" && x.competition_id)) {
@@ -30,7 +33,7 @@ function useLeagueData(league, reloadKey) {
           regs.push(...((await base44.entities.CompetitionRegistration.filter({ competition_id: c.id })) || []));
         } catch { /* a round that cannot be read simply has no results yet */ }
       }
-      if (alive) setData({ records, comps, regs, loaded: true });
+      if (alive) setData({ records, members, comps, regs, loaded: true });
     })();
     return () => { alive = false; };
   }, [id, reloadKey]);
@@ -46,7 +49,7 @@ function Table({ b, kind }) {
         <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
         <p className="text-sm font-bold text-slate-800 dark:text-foreground">{kind === "team" ? t("lg.teamTitle") : t("lg.indTitle")}</p>
       </div>
-      {b.doneCount === 0 ? (
+      {b.doneCount === 0 && b.rows.length === 0 ? (
         <p className="text-xs text-slate-400" data-testid={`league-${kind}-none`}>{t("lg.noRounds")}</p>
       ) : (
         <div className="overflow-x-auto -mx-1 px-1">
@@ -64,7 +67,7 @@ function Table({ b, kind }) {
             <tbody>
               {b.rows.map((row) => (
                 <tr key={row.key} className="border-t border-slate-100 dark:border-border" data-testid={`league-${kind}-row`}>
-                  <td className="py-1.5 pr-2 font-bold text-slate-600 dark:text-muted-foreground" data-testid="league-rank">{row.rank}</td>
+                  <td className="py-1.5 pr-2 font-bold text-slate-600 dark:text-muted-foreground" data-testid="league-rank">{row.rank ?? "–"}</td>
                   <td className="py-1.5 pr-2 font-medium text-slate-800 dark:text-foreground max-w-[9rem] truncate">{row.name}</td>
                   {row.cells.map((c, i) => (
                     <td key={i} className="py-1.5 px-1.5 text-center whitespace-nowrap">
@@ -96,7 +99,8 @@ export default function LeagueBoard({ league, reloadKey = 0, onSaveConfig = null
   if (!league) return null;
   const cfg = parseLeagueConfig(league.config);
   const rounds = leagueCompsFor(league, data.records || [], data.comps);
-  const st = leagueStandings(league, rounds, data.regs);
+  const st = leagueStandings(league, rounds, data.regs, Date.now(), data.members || []);
+  const pr = leagueProgress(league, rounds, data.regs, Date.now(), data.members || []);
   const anyRunning = (st.individual || st.team) && (st.individual || st.team).rounds.some((r) => r.state === "running");
   return (
     <div className="space-y-4" data-testid="league-board">
@@ -105,6 +109,8 @@ export default function LeagueBoard({ league, reloadKey = 0, onSaveConfig = null
       </p>
       <Table b={st.individual} kind="individual" />
       <Table b={st.team} kind="team" />
+      {pr.individual && <LeagueChart progress={pr.individual} kind="individual" />}
+      {pr.team && <LeagueChart progress={pr.team} kind="team" />}
       {(st.individual || st.team) && (
         <div className="space-y-0.5 text-[10px] text-slate-400">
           <p>{t("lg.dropped")}</p>

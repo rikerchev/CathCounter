@@ -29,6 +29,7 @@ export function describeEntry(e, t) {
     return fill(t("lg.h.result"), { n: d.round_no ?? "?", name: d.name || "", field: t(`lg.f.${d.field}`), old: showValue(d.old), new: showValue(d.new) });
   }
   if (e.kind === "round") return fill(t("lg.h.round"), { n: d.round_no ?? "?", wb: d.water_body || "", status: t(`lg.rs.${d.status}`) });
+  if (e.kind === "member") return fill(t(d.op === "removed" ? "lg.h.memberOut" : "lg.h.memberIn"), { kind: d.kind === "team" ? t("team.teamWord") : t("lg.player"), name: d.name || "" });
   return e.kind || "";
 }
 

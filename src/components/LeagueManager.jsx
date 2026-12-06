@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Trash2, Loader2, ArrowUp, ArrowDown, Copy, Lock } from "lucide-react";
+import { Plus, Trash2, Loader2, ArrowUp, ArrowDown, Copy, Lock, UserPlus, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
@@ -24,6 +24,7 @@ const formOf = (l) => {
   return {
     id: l ? l.id : null, name: l ? l.name || "" : "", rounds_count: String(l ? l.rounds_count || 1 : 6), standing: cfg.standing, system: cfg.system, pointsText: pointsText(cfg.points), counting: cfg.counting, best: String(cfg.best),
     tbOrder: [...cfg.tiebreak, ...TIEBREAK_KEYS.filter((k) => !cfg.tiebreak.includes(k))], tbOn: cfg.tiebreak.slice(),
+    registration: cfg.registration, lateJoin: cfg.lateJoin !== false,
   };
 };
 
@@ -38,6 +39,8 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
   const [pickOwn, setPickOwn] = useState("");
   const [pickWb, setPickWb] = useState("");
   const [tick, setTick] = useState(0);
+  const [members, setMembers] = useState([]);
+  const [newMember, setNewMember] = useState({ kind: "player", name: "" });
 
   useEffect(() => { setForm(formOf(league)); }, [league && league.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -52,6 +55,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
       setRecords((recs || []).sort((a, b) => (a.round_no || 0) - (b.round_no || 0)));
       setComps(cs || []);
       setWaterBodies((wbs || []).filter((w) => w.status === "approved"));
+      try { setMembers((await base44.entities.LeagueMember.filter({ league_id: league.id })) || []); } catch { setMembers([]); }
     } catch (e) {
       toast({ title: t("lg.error"), description: e.message, variant: "destructive" });
     }
@@ -87,7 +91,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
     const payload = {
       name: form.name.trim(),
       rounds_count: Math.min(MAX_LEAGUE_ROUNDS, Math.max(1, Math.round(Number(form.rounds_count)) || 1)),
-      config: stringifyLeagueConfig({ ...cfg, standing: form.standing, system: form.system, points: parsePointsText(form.pointsText), counting: form.counting, best: Number(form.best), tiebreak: form.tbOrder.filter((k) => form.tbOn.includes(k)) }),
+      config: stringifyLeagueConfig({ ...cfg, standing: form.standing, system: form.system, points: parsePointsText(form.pointsText), counting: form.counting, best: Number(form.best), tiebreak: form.tbOrder.filter((k) => form.tbOn.includes(k)), registration: form.registration, lateJoin: form.lateJoin }),
     };
     setSaving(true);
     try {
@@ -145,6 +149,13 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
   async function guard(fn) {
     try { await fn(); await reload(); setTick((x) => x + 1); } catch (e) { toast({ title: t("lg.error"), description: e.message, variant: "destructive" }); }
   }
+
+  const addMember = () => guard(async () => {
+    if (!newMember.name.trim()) return;
+    await base44.entities.LeagueMember.create({ league_id: league.id, kind: newMember.kind, name: newMember.name });
+    setNewMember((m) => ({ ...m, name: "" }));
+  });
+  const removeMember = (m) => guard(async () => { await base44.entities.LeagueMember.delete(m.id); });
 
   const addOwn = () => guard(async () => {
     const c = comps.find((x) => x.id === pickOwn);
@@ -237,6 +248,20 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
           </div>
           <p className="text-[11px] text-slate-400 mt-1">{t("lg.tieEnd")}</p>
         </div>
+        <div>
+          <label className="text-xs text-slate-500">{t("lg.registration")}</label>
+          <select className={SELECT_CLS} value={form.registration} onChange={(e) => set({ registration: e.target.value })} disabled={rulesDisabled} data-testid="league-registration">
+            <option value="open">{t("lg.reg.open")}</option>
+            <option value="season">{t("lg.reg.season")}</option>
+          </select>
+          {form.registration === "season" && (
+            <label className="flex items-center gap-2 text-sm mt-2 text-slate-700 dark:text-foreground">
+              <input type="checkbox" checked={form.lateJoin} onChange={(e) => set({ lateJoin: e.target.checked })} disabled={rulesDisabled} className="h-4 w-4 accent-cyan-600" data-testid="league-latejoin" />
+              {t("lg.lateJoin")}
+            </label>
+          )}
+          <p className="text-[11px] text-slate-400 mt-1">{form.registration === "season" ? t("lg.reg.seasonHint") : t("lg.reg.openHint")}</p>
+        </div>
         <p className="text-[11px] text-slate-400">{t("lg.missedHint")}</p>
         {league && <p className="text-[11px] text-slate-500" data-testid="league-version">{t("lg.version")}: {cfgNow.version}</p>}
         {locked && (
@@ -297,6 +322,30 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
             </div>
           ) : <p className="text-xs text-slate-400">{t("lg.full")}</p>}
           {warnings.map((w) => <p key={w} className="text-xs text-amber-700 dark:text-amber-400" data-testid="league-warning">{t(`lg.w.${w}`)}</p>)}
+        </div>
+      )}
+
+      {league && form.registration === "season" && (
+        <div className="rounded-xl border border-slate-100 dark:border-border p-3 space-y-2" data-testid="league-members">
+          <p className="text-sm font-bold text-slate-800 dark:text-foreground">{t("lg.members")} ({members.length})</p>
+          {members.length === 0 && <p className="text-xs text-slate-400">{t("lg.noMembers")}</p>}
+          {members.map((m) => (
+            <div key={m.id} className="flex items-center gap-2 text-sm" data-testid="member-row">
+              <span className="text-[10px] uppercase rounded bg-slate-100 dark:bg-accent px-1.5 py-0.5 text-slate-500">{m.kind === "team" ? t("team.teamWord") : t("lg.player")}</span>
+              <span className="flex-1 min-w-0 truncate text-slate-700 dark:text-foreground">{m.name}</span>
+              <Button size="sm" variant="ghost" onClick={() => removeMember(m)} aria-label={t("lg.memberRemove")} data-testid="member-remove"><X className="w-4 h-4" /></Button>
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            {form.standing !== "individual" && (
+              <select className={`${SELECT_CLS} w-28`} value={newMember.kind} onChange={(e) => setNewMember((m) => ({ ...m, kind: e.target.value }))} data-testid="member-kind">
+                <option value="player">{t("lg.player")}</option>
+                <option value="team">{t("team.teamWord")}</option>
+              </select>
+            )}
+            <Input value={newMember.name} onChange={(e) => setNewMember((m) => ({ ...m, name: e.target.value }))} placeholder={t("lg.memberName")} className="min-h-[40px] flex-1 min-w-[10rem]" data-testid="member-name" />
+            <Button size="sm" onClick={addMember} disabled={!newMember.name.trim()} className="bg-cyan-600 hover:bg-cyan-700 min-h-[40px]" data-testid="member-add"><UserPlus className="w-4 h-4 mr-1" /> {t("lg.memberAdd")}</Button>
+          </div>
         </div>
       )}
 

@@ -241,6 +241,23 @@ export const ENTITIES: Record<string, EntityDef> = {
       delete: { kind: "owner_or_relation", field: "created_by_id", fk: "water_body_id", table: "water_bodies" },
     },
   },
+  // v6.051 — a participant / team registered for the season of a league (see server/routes/entities.ts guardLeagueMember)
+  LeagueMember: {
+    name: "LeagueMember",
+    table: "league_members",
+    columns: [
+      { name: "league_id", type: "string", required: true },
+      { name: "kind", type: "string", required: true },
+      { name: "name", type: "string", required: true },
+      { name: "status", type: "string", required: false },
+    ],
+    rules: {
+      read: { kind: "public" },
+      create: { kind: "authenticated" },
+      update: { kind: "owner_or_relation", field: "created_by_id", fk: "league_id", table: "leagues" },
+      delete: { kind: "owner_or_relation", field: "created_by_id", fk: "league_id", table: "leagues" },
+    },
+  },
   // v6.050 — the history of a league (rules changed, results corrected after the end, rounds changed); written only by the server
   LeagueAudit: {
     name: "LeagueAudit",
