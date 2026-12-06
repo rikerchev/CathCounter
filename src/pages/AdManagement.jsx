@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import DatePicker from "@/components/DatePicker";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -1216,11 +1217,9 @@ Description: ${adForm.description}`;
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label>{t("ca.startsAt")}</Label>
-                  <Input
-                    type="date"
+                  <DatePicker
                     value={adForm.starts_at}
-                    onChange={(e) => setAdForm({ ...adForm, starts_at: e.target.value })}
-                    className="min-h-[44px]"
+                    onChange={(v) => setAdForm({ ...adForm, starts_at: v })}
                   />
                 </div>
                 <div>

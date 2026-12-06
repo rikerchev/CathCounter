@@ -4,7 +4,7 @@ import { isSameDay } from "date-fns";
 import "react-day-picker/dist/style.css";
 import { useLanguage } from "@/lib/i18n";
 import { getDateFnsLocale, getBcp47Locale } from "@/lib/dateLocales";
-import { CompDayContent, CalendarLegend } from "@/components/CompDayMarker";
+import { CalendarLegend, markProps, MARK_CSS } from "@/components/CompDayMarker";
 
 export default function CompetitionCalendar({ competitions }) {
   const { t, lang } = useLanguage();
@@ -14,10 +14,6 @@ export default function CompetitionCalendar({ competitions }) {
   const compDays = competitions
     .filter((c) => c.date)
     .map((c) => new Date(c.date));
-
-  const dayModifiers = {
-    hasEvent: (date) => compDays.some((d) => isSameDay(d, date)),
-  };
 
   const selectedDayComps = selected
     ? competitions.filter((c) => c.date && isSameDay(new Date(c.date), selected))
@@ -31,14 +27,13 @@ export default function CompetitionCalendar({ competitions }) {
         .rdp-day_selected { background-color: rgb(6 182 212) !important; color: white !important; }
         .dark .rdp { color: hsl(var(--foreground)); }
         .dark .rdp-day_outside { opacity: 0.4; }
+        ${MARK_CSS}
       `}</style>
       <DayPicker
         mode="single"
         selected={selected}
         onSelect={setSelected}
-        modifiers={dayModifiers}
-        modifiersClassNames={{ hasEvent: "rdp-day_hasEvent" }}
-        components={{ DayContent: (props) => <CompDayContent date={props.date} compDays={compDays} /> }}
+        {...markProps(compDays)}
         // v3.01 — was always `undefined` (react-day-picker's English
         // default) regardless of the user's chosen language; now follows it
         // via date-fns' own locale objects (see src/lib/dateLocales.js).

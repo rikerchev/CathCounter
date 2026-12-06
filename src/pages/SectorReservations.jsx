@@ -7,6 +7,7 @@ import { useLanguage } from "@/lib/i18n";
 import { CalendarCheck, Waves, MapPin, Users, Lock, Clock, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import DatePicker from "@/components/DatePicker";
 import { Label } from "@/components/ui/label";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
@@ -482,13 +483,12 @@ export default function SectorReservations() {
               {reserveFor.avail.end_date && reserveFor.avail.end_date !== reserveFor.avail.date && (
                 <div className="space-y-1.5">
                   <Label>{t("sr.date")} *</Label>
-                  <Input
-                    type="date"
+                  <DatePicker
+                    required
                     value={resDate}
                     min={reserveFor.avail.date > localToday() ? reserveFor.avail.date : localToday()}
                     max={reserveFor.avail.end_date}
-                    onChange={(e) => changeResDate(e.target.value)}
-                    className="min-h-[44px]"
+                    onChange={(v) => changeResDate(v)}
                   />
                 </div>
               )}

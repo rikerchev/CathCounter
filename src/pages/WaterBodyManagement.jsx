@@ -37,6 +37,7 @@ import { COMP_KEYS } from "@/lib/competition";
 import FrenchSectorWarning, { frenchWarningLines } from "@/components/FrenchSectorWarning";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import DatePicker from "@/components/DatePicker";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -2214,11 +2215,11 @@ export default function WaterBodyManagement() {
                         <div className="flex flex-wrap items-end gap-2">
                           <div>
                             <Label className="text-[11px] text-slate-500">{t("wb.periodFrom")}</Label>
-                            <Input type="date" value={periodFrom} max={periodTo || undefined} onChange={(e) => setPeriodFrom(e.target.value)} className="min-h-[36px] h-9 text-xs w-[9.5rem]" />
+                            <DatePicker value={periodFrom} max={periodTo || undefined} onChange={setPeriodFrom} className="min-h-[36px] h-9 text-xs w-[9.5rem]" />
                           </div>
                           <div>
                             <Label className="text-[11px] text-slate-500">{t("wb.periodTo")}</Label>
-                            <Input type="date" value={periodTo} min={periodFrom || undefined} onChange={(e) => setPeriodTo(e.target.value)} className="min-h-[36px] h-9 text-xs w-[9.5rem]" />
+                            <DatePicker value={periodTo} min={periodFrom || undefined} onChange={setPeriodTo} className="min-h-[36px] h-9 text-xs w-[9.5rem]" />
                           </div>
                           {filterOn && (
                             <Button type="button" variant="outline" size="sm" className="min-h-[36px] text-xs" onClick={() => { setPeriodFrom(""); setPeriodTo(""); }}>
@@ -2467,11 +2468,11 @@ export default function WaterBodyManagement() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>{t("wb.dateAndTime")} *</Label>
-                <Input type="datetime-local" value={compForm.date} onChange={(e) => setCompForm((f) => ({ ...f, date: e.target.value }))} required className="min-h-[44px]" />
+                <DatePicker withTime required value={compForm.date} onChange={(v) => setCompForm((f) => ({ ...f, date: v }))} />
               </div>
               <div className="space-y-1.5">
                 <Label>{t("wb.registrationDeadline")}</Label>
-                <Input type="datetime-local" value={compForm.registration_deadline} onChange={(e) => setCompForm((f) => ({ ...f, registration_deadline: e.target.value }))} className="min-h-[44px]" />
+                <DatePicker withTime value={compForm.registration_deadline} onChange={(v) => setCompForm((f) => ({ ...f, registration_deadline: v }))} />
               </div>
             </div>
             {/* v6.005 — the times of the race: every participant gets them as his timers, without typing them */}
@@ -2651,11 +2652,11 @@ export default function WaterBodyManagement() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>{t("wb.startDate")} *</Label>
-                <Input type="date" value={sectorForm.date} onChange={(e) => setSectorForm((f) => ({ ...f, date: e.target.value }))} required className="min-h-[44px]" />
+                <DatePicker required value={sectorForm.date} onChange={(v) => setSectorForm((f) => ({ ...f, date: v }))} />
               </div>
               <div className="space-y-1.5">
                 <Label>{t("wb.endDate")}</Label>
-                <Input type="date" value={sectorForm.end_date} min={sectorForm.date} onChange={(e) => setSectorForm((f) => ({ ...f, end_date: e.target.value }))} className="min-h-[44px]" />
+                <DatePicker value={sectorForm.end_date} min={sectorForm.date} onChange={(v) => setSectorForm((f) => ({ ...f, end_date: v }))} />
               </div>
             </div>
             <div className="space-y-1.5">
@@ -2827,14 +2828,12 @@ export default function WaterBodyManagement() {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label>{t("wb.resDate")} *</Label>
-                    <Input
-                      type="date"
+                    <DatePicker
+                      required
                       value={editResForm.date}
                       min={a.date}
                       max={a.end_date || a.date}
-                      onChange={(e) => setEditResForm((f) => ({ ...f, date: e.target.value }))}
-                      required
-                      className="min-h-[44px]"
+                      onChange={(v) => setEditResForm((f) => ({ ...f, date: v }))}
                     />
                   </div>
                   <div className="space-y-1.5">
