@@ -109,6 +109,28 @@ export function buildPlan({ forecast, dateStr }) {
   const faiSeries = { temp: f.temp, press: f.press, speed: f.speed };
   const wRec = waterRecursive(f.temp);
   const hourFai = (i) => faiAt(faiSeries, i, { month, water: estimateWaterTemp(f.temp, i) ?? wRec[i] });
+  // the percent of one hour of the plan = the FAI of that hour x the factor of the time of day for the season (the
+  // rules of PERIOD_RATING: e.g. winter - midday and afternoon, summer - dawn, dusk and night). The factor is
+  // multiplicative (best x1.1, weak x0.85), so a good time of day can never lift a day with ice-cold water.
+  const periodOfHour = (h) => {
+    for (let k = 0; k < PERIODS.length; k++) if (h >= PERIODS[k].from && h < PERIODS[k].to) return k;
+    return PERIODS.length - 1; // 00:00-05:00 belongs to the night
+  };
+  const hourCache = new Map();
+  const hourScore = (h) => {
+    if (hourCache.has(h)) return hourCache.get(h);
+    let out = null;
+    const i = d0 + h;
+    if (i < f.times.length) {
+      const x = hourFai(i);
+      if (x) {
+        const todH = PERIOD_RATING[habitatSeason(month, x.water)][periodOfHour(h)];
+        out = Math.max(0, Math.min(100, Math.round(x.score * (todH === 2 ? 1.1 : todH === 0 ? 0.85 : 1))));
+      }
+    }
+    hourCache.set(h, out);
+    return out;
+  };
 
   const periods = PERIODS.map((p, pi) => {
     const hours = [];
@@ -146,11 +168,16 @@ export function buildPlan({ forecast, dateStr }) {
     const zone = decideZone(r, cur, month);
     const season = habitatSeason(month, cur.water_temperature);
     const tod = PERIOD_RATING[season][pi];
-    // v6.037 - the weather part of the percent is the CatchCount FAI: the mean of the hourly indices of the period, each
-    // analysing the 48 hours before it (history + forecast); the time of day is added on top as before
-    const fv = hours.map((i) => hourFai(i)).filter((x) => x != null);
-    const wx = fv.length ? Math.round(mean(fv.map((x) => x.score))) : r.score;
-    const score = Math.max(0, Math.min(100, wx + (tod === 2 ? 8 : tod === 0 ? -12 : 0)));
+    // v6.037 - the percent of the period = the mean of its hourly percents (CatchCount FAI of the hour, analysing the 48
+    // hours before it, x the factor of the time of day); without a FAI the simple rating with the old additive tweak
+    const hv = [];
+    for (let h = p.from; h < p.to; h++) {
+      const v = hourScore(h);
+      if (v != null) hv.push(v);
+    }
+    const score = hv.length
+      ? Math.round(mean(hv))
+      : Math.max(0, Math.min(100, r.score + (tod === 2 ? 8 : tod === 0 ? -12 : 0)));
 
     const hourNow = range.hour;
     const passed = isToday && (p.to <= 24 ? p.to <= hourNow : false);
@@ -171,7 +198,8 @@ export function buildPlan({ forecast, dateStr }) {
     periods,
     best,
     bestLevel: ranked.length ? ranked[0].level : null,
-    fai: faiDay(Array.from({ length: 24 }, (_, h) => (d0 + h < f.times.length ? (hourFai(d0 + h) || {}).score ?? null : null))),
+    // the day line: the same hourly percents as the periods; for today only the hours that are still to come
+    fai: faiDay(Array.from({ length: 24 }, (_, h) => (isToday && h < range.hour ? null : hourScore(h)))),
     season: noon ? noon.season : null,
     water: noon && noon.cur ? noon.cur.water_temperature : null,
   };
