@@ -279,7 +279,7 @@ export default function Competitions() {
     try {
       const roundsCount = Math.max(1, comp.rounds_count || 1);
       await downloadStandingsImage({
-        ranked: rankByPenaltyAndWeight(regsFor(comp.id), roundsCount),
+        ranked: rankByPenaltyAndWeight(regsFor(comp.id), roundsCount, comp),
         title: comp.title,
         competition: comp,
         waterBody: waterBodies.find((w) => w.id === comp.water_body_id),
@@ -440,7 +440,7 @@ export default function Competitions() {
                 // rankByPenaltyAndWeight. rankedMap looks a single
                 // registration's own placing up for the myRegs badges below.
                 const regsForComp = regsFor(c.id);
-                const standings = rankByPenaltyAndWeight(regsForComp, roundsCount);
+                const standings = rankByPenaltyAndWeight(regsForComp, roundsCount, c);
                 const rankedMap = new Map(standings.map((x) => [x.id, x]));
                 return (
                   <div key={c.id} className={`rounded-2xl bg-white border p-4 shadow-sm transition-all ${highlightComp === c.id ? "border-cyan-400 ring-2 ring-cyan-200 dark:bg-card dark:border-cyan-500" : "border-slate-100 dark:bg-card dark:border-border"}`}>
@@ -723,7 +723,7 @@ export default function Competitions() {
           </DialogHeader>
           {standingsFor && (() => {
             const roundsCount = Math.max(1, standingsFor.rounds_count || 1);
-            const ranked = rankByPenaltyAndWeight(regsFor(standingsFor.id), roundsCount);
+            const ranked = rankByPenaltyAndWeight(regsFor(standingsFor.id), roundsCount, standingsFor);
             return (
               <div className="bg-white p-3 rounded-xl space-y-3">
                 <div className="flex items-center gap-2 pb-1 border-b border-slate-100">

@@ -34,6 +34,7 @@ import MerchantRegistrationsDialog from "@/components/MerchantRegistrationsDialo
 import { TimeField } from "@/components/CompetitionPanel";
 import { parseRaceTimes, stringifyRaceTimes } from "@/lib/competitionLink";
 import { COMP_KEYS } from "@/lib/competition";
+import FrenchSectorWarning, { frenchWarningLines } from "@/components/FrenchSectorWarning";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -384,7 +385,7 @@ export default function WaterBodyManagement() {
     title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
     conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
     sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
-    visible_all: true, live_all: false,
+    visible_all: true, live_all: false, scoring_system: "classic",
     race_times: { settle: "", heavy: "", start: "", end: "" },
   });
   // v2.83 — editing one participant's name/phone/slot/payment status from
@@ -608,7 +609,7 @@ export default function WaterBodyManagement() {
       title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
       conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
       sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
-      visible_all: true, live_all: false,
+      visible_all: true, live_all: false, scoring_system: "classic",
     race_times: { settle: "", heavy: "", start: "", end: "" },
     });
     setShowCompForm(true);
@@ -659,6 +660,7 @@ export default function WaterBodyManagement() {
       rounds_count: String(comp.rounds_count || 1),
       visible_all: comp.visible_all !== false,
       live_all: comp.live_all === true,
+      scoring_system: comp.scoring_system === "french" ? "french" : "classic",
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
     });
     setShowCompForm(true);
@@ -691,6 +693,7 @@ export default function WaterBodyManagement() {
       rounds_count: String(comp.rounds_count || 1),
       visible_all: comp.visible_all !== false,
       live_all: comp.live_all === true,
+      scoring_system: comp.scoring_system === "french" ? "french" : "classic",
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
     });
     setShowCompForm(true);
@@ -1130,6 +1133,8 @@ export default function WaterBodyManagement() {
       // v6.038 — who sees the competition / may open its live view (besides the organizer, the administrator and the participants)
       visible_all: compForm.visible_all !== false,
       live_all: compForm.live_all === true,
+      // v6.039 — the system of scoring: "classic" or "french" (see src/lib/frenchScoring.js)
+      scoring_system: compForm.scoring_system === "french" ? "french" : "classic",
     };
     // v6.005 — the times of the race: they become the timers of every participant ("" = none set).
     // v6.008 — set when the competition is created; afterwards they are changed with the "Часове" button
@@ -1150,6 +1155,10 @@ export default function WaterBodyManagement() {
           }
           if (!window.confirm(t("wb.confirmSectorsRedraw"))) return;
         }
+        // v6.039 — a change of the scoring system changes the standings: ask when there are results already
+        if ((compEditing.scoring_system === "french" ? "french" : "classic") !== payload.scoring_system
+          && regsFor(compEditing.id).some((r) => [r.catch_results, r.catch_results_scale].some((j) => parseCatchResults(j).some((w) => typeof w === "number")))
+          && !window.confirm(t("sc.confirmChange"))) return;
         await base44.entities.Competition.update(compEditing.id, payload);
         if (redraw) {
           const drawn = newBoxCount > 0 && mainRegs.length > 0 && (await runDraw({ ...compEditing, ...payload }, newSectors, mainRegs));
@@ -1275,6 +1284,12 @@ export default function WaterBodyManagement() {
         });
       }
       toast({ title: t("wb.drawSuccess") });
+      // v6.039 — French system: tell the organizer at once when the draw leaves the sectors unequal
+      if (comp.scoring_system === "french") {
+        const byId = new Map(assignments.map((a) => [a.id, a]));
+        const lines = frenchWarningLines(sectors, allRegs.map((r) => (byId.has(r.id) ? { ...r, assigned_sector: byId.get(r.id).sector, assigned_box: byId.get(r.id).box } : r)), t);
+        if (lines.length > 0) toast({ title: t("sc.warn.title"), description: lines.join(" "), variant: "destructive" });
+      }
       await load();
       // v3.07 — sent automatically, every time a draw runs (first draw AND
       // any re-draw after an edit) — see server/routes/functions.ts's
@@ -1720,7 +1735,7 @@ export default function WaterBodyManagement() {
     try {
       const roundsCount = Math.max(1, comp.rounds_count || 1);
       await downloadStandingsImage({
-        ranked: rankByPenaltyAndWeight(regsFor(comp.id), roundsCount),
+        ranked: rankByPenaltyAndWeight(regsFor(comp.id), roundsCount, comp),
         title: comp.title,
         competition: comp,
         waterBody: wbMap[comp.water_body_id],
@@ -2121,7 +2136,9 @@ export default function WaterBodyManagement() {
                         <div className="flex items-center gap-3 mt-2 text-xs text-slate-500 dark:text-muted-foreground">
                           <span className="flex items-center gap-1"><Users className="w-3 h-3" /> {regs.filter((r) => r.slot_type === "main").length}/{c.max_participants}</span>
                           <span className="flex items-center gap-1"><Medal className="w-3 h-3" /> {regs.filter((r) => r.slot_type === "reserve").length}/{c.max_reserves}</span>
+                          {c.scoring_system === "french" && <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400" data-testid="french-badge">{t("sc.badge")}</span>}
                         </div>
+                        <FrenchSectorWarning comp={c} sectors={parseSectorsConfig(c.sectors_config)} regs={regs} className="mt-2" />
                         <div className="flex flex-wrap gap-2 mt-2">
                           <Button variant="outline" size="sm" onClick={() => openEditCompForm(c)} className="min-h-[36px] text-xs">
                             <Pencil className="w-3.5 h-3.5 mr-1" /> {t("wb.edit")}
@@ -2487,6 +2504,20 @@ export default function WaterBodyManagement() {
               <Textarea value={compForm.conditions} onChange={(e) => setCompForm((f) => ({ ...f, conditions: e.target.value }))} rows={3} />
             </div>
 
+            {/* v6.039 — the system of scoring: classic or French (see src/lib/frenchScoring.js) */}
+            <div className="space-y-2 rounded-xl border border-slate-200 dark:border-border p-3" data-testid="scoring-system">
+              <Label>{t("sc.label")}</Label>
+              <div className="grid grid-cols-2 gap-2">
+                {["classic", "french"].map((k) => (
+                  <label key={k} className={`flex items-center gap-2 min-h-[44px] px-3 rounded-lg border cursor-pointer text-sm ${compForm.scoring_system === k ? "border-cyan-500 bg-cyan-50 text-cyan-800 dark:bg-cyan-900/20 dark:text-cyan-300" : "border-slate-200 dark:border-border text-slate-600 dark:text-muted-foreground"}`}>
+                    <input type="checkbox" checked={compForm.scoring_system === k} onChange={() => setCompForm((f) => ({ ...f, scoring_system: k }))} className="h-4 w-4 accent-cyan-600" data-testid={`scoring-${k}`} />
+                    {t(`sc.${k}`)}
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-slate-400 dark:text-muted-foreground">{compForm.scoring_system === "french" ? t("sc.hintFrench") : t("sc.hintClassic")}</p>
+            </div>
+
             {/* v6.038 — visibility of the competition and of its live view for all the users of the app */}
             <div className="space-y-2" data-testid="comp-visibility">
               <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-accent/50">
@@ -2589,6 +2620,12 @@ export default function WaterBodyManagement() {
               </div>
             </div>
 
+            {/* v6.039 — French system: the organizer is told when the sectors do not give equal conditions */}
+            <FrenchSectorWarning
+              comp={{ scoring_system: compForm.scoring_system }}
+              sectors={parseSectorsConfig(stringifySectorsConfig(compForm.sectors))}
+              regs={compEditing ? regsFor(compEditing.id) : []}
+            />
           </form>
         </DialogContent>
       </Dialog>
@@ -2890,8 +2927,8 @@ export default function WaterBodyManagement() {
             // the overall penalty-points ranking, both computed once here
             // from the SAME regs list every ParticipantRow reads from below,
             // so every row's numbers are always consistent with each other.
-            const roundPointsMatrix = Array.from({ length: roundsCount }, (_, i) => roundSectorPoints(regsWithDraft, i));
-            const rankedMap = new Map(rankByPenaltyAndWeight(regsWithDraft, roundsCount).map((x) => [x.id, x]));
+            const roundPointsMatrix = Array.from({ length: roundsCount }, (_, i) => roundSectorPoints(regsWithDraft, i, participantsFor));
+            const rankedMap = new Map(rankByPenaltyAndWeight(regsWithDraft, roundsCount, participantsFor).map((x) => [x.id, x]));
             // v3.14 — ParticipantRow itself moved to module scope (see its
             // own comment there for why) — this closure only assembles the
             // per-render data it needs as props now.
@@ -3172,7 +3209,7 @@ export default function WaterBodyManagement() {
           </DialogHeader>
           {standingsFor && (() => {
             const roundsCount = Math.max(1, standingsFor.rounds_count || 1);
-            const ranked = rankByPenaltyAndWeight(regsFor(standingsFor.id), roundsCount);
+            const ranked = rankByPenaltyAndWeight(regsFor(standingsFor.id), roundsCount, standingsFor);
             return (
               <div className="bg-white p-3 rounded-xl space-y-3">
                 <div className="flex items-center gap-2 pb-1 border-b border-slate-100">

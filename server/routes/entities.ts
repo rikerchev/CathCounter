@@ -109,8 +109,9 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   // v6.020 — race_msgs: the private messages of the organizer to chosen participants (JSON list, see src/lib/compInbox.js);
   // msg_out (registration): what the participant sends to the organizer - his messages and the scale fish alerts
   // v6.038 — visible_all (BOOLEAN): the competition is visible for every registered user (NULL = yes, the old ones);
+  // v6.039 — scoring_system (TEXT): "classic" (NULL = classic) or "french" (see src/lib/frenchScoring.js)
   // live_all (BOOLEAN): every user may open "Състезание в реално време" of it (NULL = no, only organizer / admin / participants)
-  competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all"],
+  competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system"],
 };
 const BOOLEAN_COLUMNS = new Set(["visible_all", "live_all"]);
 const merchantBannerEnsured = new Map<string, Promise<void>>();

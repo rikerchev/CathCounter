@@ -34,9 +34,9 @@ export function effectiveRegs(active, roundsCount) {
 
 // { id -> { rank, penalty } } of the temporary ranking: first those that are in the penalty ranking (a box is drawn),
 // then the ones with a weight but without a box, by weight
-export function temporaryStanding(active, roundsCount) {
+export function temporaryStanding(active, roundsCount, comp) {
   const eff = effectiveRegs(active, roundsCount);
-  const ranked = rankByPenaltyAndWeight(eff, roundsCount);
+  const ranked = rankByPenaltyAndWeight(eff, roundsCount, comp);
   const out = new Map(ranked.map((r) => [r.id, { rank: r.rank, penalty: r.penalty, total: r.total }]));
   const loose = eff
     .filter((r) => !out.has(r.id) && hasAnyResult(combinedResults(r)))
@@ -58,7 +58,7 @@ export function buildRows(comp, regs, userId) {
   const roundsCount = Math.max(1, comp.rounds_count || 1);
   const active = (regs || []).filter((r) => r.competition_id === comp.id && r.status === "active");
   // v6.032 — the place and the points are those of the temporary ranking (official results, else the reported catch)
-  const standing = temporaryStanding(active, roundsCount);
+  const standing = temporaryStanding(active, roundsCount, comp);
   return active.map((r, i) => {
     const results = combinedResults(r);
     // v6.003 — the catch the participant reports from Competition mode (unofficial). The official result of the

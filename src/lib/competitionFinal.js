@@ -55,7 +55,7 @@ export function finalStandings(comp, regs) {
   const roundsCount = Math.max(1, (comp && comp.rounds_count) || 1);
   const sectorsCount = parseSectorsConfig(comp && comp.sectors_config).length;
   const active = (regs || []).filter((r) => comp && r.competition_id === comp.id && r.status === "active");
-  const ranked = rankByPenaltyAndWeight(active, roundsCount);
+  const ranked = rankByPenaltyAndWeight(active, roundsCount, comp);
   const rankedIds = new Set(ranked.map((r) => r.id));
   // weighed but not in the penalty ranking (no box drawn): by the weight, after the others
   const loose = active

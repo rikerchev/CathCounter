@@ -11,6 +11,8 @@ import CompetitionTimerCard from "@/components/CompetitionTimerCard";
 import CompetitionInboxCard, { pendingInbox } from "@/components/CompetitionInboxCard";
 import CompetitionFinalCard from "@/components/CompetitionFinalCard";
 import CompetitionFinder from "@/components/CompetitionFinder";
+import FrenchSectorWarning from "@/components/FrenchSectorWarning";
+import { parseSectorsConfig } from "@/lib/competitionSectors";
 import { competitionEnded } from "@/lib/competitionFinal";
 import { markOutDone, markOutSeen } from "@/lib/compInbox";
 import { scheduleBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
@@ -484,7 +486,7 @@ export default function CompetitionLive() {
           <div className="grid gap-2.5 lg:grid-cols-2 items-start">
           <div className="rounded-xl bg-white border border-slate-100 dark:bg-card dark:border-border p-3 shadow-sm space-y-1">
             <h2 className="font-bold text-sm text-slate-800 dark:text-foreground">{comp.title}</h2>
-            <p className="text-[11px] text-slate-400">{comp.water_body_name || wb?.name || ""}</p>
+            <p className="text-[11px] text-slate-400">{comp.water_body_name || wb?.name || ""}{comp.scoring_system === "french" ? ` · ${t("sc.badge")}` : ""}</p>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-muted-foreground">
               <span className="inline-flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {formatDate(comp.date, lang)}</span>
               <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {t("cl.participants")}: {rows.length}</span>
@@ -518,6 +520,9 @@ export default function CompetitionLive() {
             onChanged={() => load(true)}
           />
           </div>
+
+          {/* v6.039 — French system: the organizer / the administrator see when the sectors are unequal */}
+          {canManage && <FrenchSectorWarning comp={comp} sectors={parseSectorsConfig(comp.sectors_config)} regs={compRegs} />}
 
           {/* v6.028 — after the end of the race: the real weighing, the final ranking and its export */}
           {competitionEnded(comp) && (

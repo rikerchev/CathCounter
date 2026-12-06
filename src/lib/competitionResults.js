@@ -1,3 +1,12 @@
+import { frenchRoundPoints } from "./frenchScoring";
+import { parseSectorsConfig } from "./competitionSectors";
+
+// v6.039 — the system of scoring of a competition: "classic" (the default, also for the old competitions) or "french"
+// (see frenchScoring.js). The functions below take the competition as an optional last argument.
+export const SCORING_CLASSIC = "classic";
+export const SCORING_FRENCH = "french";
+export const isFrench = (comp) => !!comp && comp.scoring_system === SCORING_FRENCH;
+
 // src/lib/competitionResults.js — v2.87, extended v2.89
 //
 // Multi-round ("манш") catch-weight results for a competition. A competition
@@ -141,7 +150,17 @@ export function rankByTotalWeight(registrations) {
 // a weight.
 //
 // Returns Map<registrationId, points> for this one round.
-export function roundSectorPoints(registrations, roundIndex) {
+export function roundSectorPoints(registrations, roundIndex, comp) {
+  // v6.039 — the French system: every participant is compared with his four neighbours in the sector
+  if (isFrench(comp)) {
+    const entries = (registrations || [])
+      .filter((r) => r.status !== "cancelled" && r.assigned_sector && r.assigned_box != null)
+      .map((r) => {
+        const w = combinedResults(r)[roundIndex];
+        return { id: r.id, sector: r.assigned_sector, box: r.assigned_box, weight: typeof w === "number" ? w : null };
+      });
+    return frenchRoundPoints(entries, parseSectorsConfig(comp.sectors_config));
+  }
   const bySector = new Map();
   for (const r of registrations || []) {
     if (!r.assigned_sector || r.assigned_box == null) continue;
@@ -169,10 +188,10 @@ export function roundSectorPoints(registrations, roundIndex) {
 // registration only contributes for the rounds it actually has a weight
 // recorded for — a round nobody's weighed in for yet adds nothing to
 // anyone's total (it isn't treated as a free pass or a penalty).
-export function totalPenaltyPoints(registrations, roundsCount) {
+export function totalPenaltyPoints(registrations, roundsCount, comp) {
   const totals = new Map();
   for (let i = 0; i < Math.max(1, roundsCount || 1); i++) {
-    for (const [id, pts] of roundSectorPoints(registrations, i)) {
+    for (const [id, pts] of roundSectorPoints(registrations, i, comp)) {
       totals.set(id, (totals.get(id) || 0) + pts);
     }
   }
@@ -193,15 +212,19 @@ export function totalPenaltyPoints(registrations, roundsCount) {
 // Same "shared lower position, next block skips ahead" convention as
 // roundSectorPoints above, so a sector-level tie and the overall standings
 // it feeds into read consistently.
-export function rankByPenaltyAndWeight(registrations, roundsCount) {
-  const penaltyMap = totalPenaltyPoints(registrations, roundsCount);
+export function rankByPenaltyAndWeight(registrations, roundsCount, comp) {
+  const french = isFrench(comp);
+  const penaltyMap = totalPenaltyPoints(registrations, roundsCount, comp);
   const sorted = (registrations || [])
     .filter((r) => penaltyMap.has(r.id))
+    // v6.039 — French: somebody who did not show up (no weight in any round) is not ranked, only compared with
+    .filter((r) => !french || hasAnyResult(combinedResults(r)))
     .map((r) => {
       const results = combinedResults(r); // v3.69 — кантарни риби + улов combined, see above
-      return { ...r, results, total: totalCatchWeight(results), penalty: penaltyMap.get(r.id) };
+      return { ...r, results, total: totalCatchWeight(results), penalty: penaltyMap.get(r.id), scoring: french ? SCORING_FRENCH : SCORING_CLASSIC };
     })
-    .sort((a, b) => (a.penalty !== b.penalty ? a.penalty - b.penalty : b.total - a.total));
+    // classic: FEWER points is better; French: MORE points is better (the heavier catch decides in both)
+    .sort((a, b) => (a.penalty !== b.penalty ? (french ? b.penalty - a.penalty : a.penalty - b.penalty) : b.total - a.total));
   const out = [];
   for (let i = 0; i < sorted.length; i++) {
     const prev = out[i - 1];

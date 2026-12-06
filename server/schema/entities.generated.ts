@@ -256,6 +256,8 @@ export const ENTITIES: Record<string, EntityDef> = {
       // added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
       { name: "visible_all", type: "boolean", required: false },
       { name: "live_all", type: "boolean", required: false },
+      // v6.039 — the system of scoring: "classic" (NULL = classic) or "french" (src/lib/frenchScoring.js)
+      { name: "scoring_system", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },
