@@ -35,7 +35,10 @@
 // v6.002 — bumped (v4 -> v5): the map tiles (OpenStreetMap and the others) were kept here too, one copy for
 // every tile ever looked at, and fetched again each time. They are left to the browser's own HTTP cache now
 // (see the tile check in the fetch handler), as the OpenStreetMap tile policy asks, so the old copies go.
-const CACHE_NAME = "catchcount-shell-v5";
+//
+// v6.037 - bumped (v5 -> v6): the new, sharper logo replaced icon-192.png / icon-512.png (both are in APP_SHELL below,
+// cached cache-first), so a device that already had the old ones would keep showing them.
+const CACHE_NAME = "catchcount-shell-v6";
 const APP_SHELL = ["/", "/index.html", "/manifest.json", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
