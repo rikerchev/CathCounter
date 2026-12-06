@@ -57,6 +57,7 @@ import { publicSiteUrl } from "@/lib/publicSite";
 import { hasRole, hasAnyRole } from "@/lib/roles";
 import { useRodTimerMonitor } from "@/hooks/useRodTimerMonitor";
 import { useCompetitionAlerts } from "@/hooks/useCompetitionAlerts";
+import { useKeepnetAlert } from "@/hooks/useKeepnetAlert";
 import { useCompetitionLiveSync } from "@/hooks/useCompetitionLiveSync";
 import { useLanguageSync } from "@/hooks/useLanguageSync";
 import { ALL_MENU_ITEMS, parseMenuItems, isMenuItemAllowed } from "@/lib/menuItems";
@@ -410,6 +411,7 @@ export default function Layout() {
   }, []);
   useRodTimerMonitor();
   useCompetitionAlerts();
+  useKeepnetAlert(); // v6.037 - the signal of a full keepnet
   useCompetitionLiveSync();
   useLanguageSync();
 

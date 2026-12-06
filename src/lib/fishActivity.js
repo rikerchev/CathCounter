@@ -51,6 +51,16 @@ const r1 = (n) => Math.round(n * 10) / 10;
 const r0 = (n) => Math.round(n);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+/**
+ * v6.037 - the stability of the pressure over the last 48 hours: the range (highest - lowest hourly reading, hPa).
+ * "stable" up to 5 hPa, "moderate" up to 10, "unstable" above. Fish that had two quiet days feed regularly;
+ * a pressure that swung back and forth keeps them tense.
+ */
+export function pressure48State(range) {
+  if (range == null || !Number.isFinite(range)) return null;
+  return range <= 5 ? "stable" : range <= 10 ? "moderate" : "unstable";
+}
+
 export function pressureState(p, d3) {
   if (d3 != null && d3 <= -3) return "fastFall";
   if (d3 != null && d3 <= -1) return "slowFall";
@@ -145,6 +155,9 @@ export function rateConditions(c, ctx = {}) {
   if (ps === "stable" && c.air_pressure != null && c.air_pressure < 1005) press = 17; // stable but low
   const ch24 = c.pressure_change_24h;
   if (ch24 != null && Math.abs(ch24) >= 10) press -= 4; // a big swing in a day: the fish are still adjusting
+  // v6.037 - the 48-hour stability: two quiet days +3; a swing of 10-15 hPa -3, above 15 -5 (the pressure part stays 0..30)
+  const r48 = c.pressure_range_48h;
+  if (r48 != null && Number.isFinite(r48)) press += r48 <= 5 ? 3 : r48 <= 10 ? 0 : r48 <= 15 ? -3 : -5;
   press = clamp(press, 0, 30);
 
   // 3. wind — 0..20
@@ -364,6 +377,9 @@ export function buildAdvice({ kind, prev, cur, t, extra = {} }) {
     }
     const stateKey = r.ps === "stable" && cur.air_pressure < 1005 ? "stableLow" : r.ps;
     pressText = fmt(t("fa.a.p"), { v: r0(cur.air_pressure), trend }) + " " + t("fa.a.p." + stateKey) + " " + effText("press");
+    // v6.037 - the stability over the last 48 hours
+    const s48 = pressure48State(cur.pressure_range_48h);
+    if (s48) pressText += " " + fmt(t("fa.p48." + s48), { r: n(cur.pressure_range_48h) });
   }
 
   // ---- 3. wind ----------------------------------------------------------------

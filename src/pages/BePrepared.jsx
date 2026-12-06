@@ -415,9 +415,14 @@ export default function BePrepared() {
                 <span className="font-semibold text-emerald-700 dark:text-emerald-300">{t("fa.w.h.edge")}: </span>
                 {t("fa.w.edge")}
               </p>
+              {sum.main.p48 && (
+                <p className="text-xs text-slate-600 dark:text-muted-foreground" data-testid="plan-p48">
+                  {sum.main.p48}
+                </p>
+              )}
             </div>
 
-            {/* the chart on request */}
+            {/* the chart on request (v6.037: for today it starts 48 hours back from now) */}
             <div className="space-y-2">
               <Button type="button" variant="outline" className="h-9 text-sm gap-1.5" onClick={() => setShowChart((v) => !v)} aria-pressed={showChart}>
                 <ChartIcon className="w-4 h-4" />
@@ -425,7 +430,7 @@ export default function BePrepared() {
               </Button>
               {chartData && (
                 <div className="rounded-xl border border-slate-200 dark:border-border bg-white dark:bg-card px-2 py-2">
-                  <PlanChart data={chartData} sel={chartSel} onSel={setChartSel} />
+                  <PlanChart data={chartData} sel={chartSel} onSel={setChartSel} title={chartData.fromNow ? t("fa.chart.title") : undefined} />
                 </div>
               )}
             </div>

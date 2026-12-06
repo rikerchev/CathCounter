@@ -167,6 +167,13 @@ export async function fetchWeather(lat, lng) {
     else if (ahead3 != null) result.pressure_trend = r1(ahead3 - press);
     const back24 = num(s.press, idx - 24);
     if (back24 != null) result.pressure_change_24h = r1(press - back24);
+    // v6.037 - the stability of the pressure over the last 48 hours (range of the hourly readings; at least 24 known)
+    const win = [];
+    for (let i = Math.max(0, idx - 47); i <= idx; i++) {
+      const v = num(s.press, i);
+      if (v != null) win.push(v);
+    }
+    if (win.length >= 24) result.pressure_range_48h = r1(Math.max(...win) - Math.min(...win));
   }
   // v3.176 — the water temperature is always the ESTIMATE (nobody measures it)
   const water = estimateWaterTemp(s.temp, idx);

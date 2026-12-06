@@ -3,7 +3,7 @@
 // route /api/weather (server/routes/weather.ts), because their terms forbid the key
 // in a browser. A point forecast for the exact coordinates, hourly:
 //
-//   past      1 day back
+//   past      2 days back (v6.037: the whole last 48 hours, at any hour of the day)
 //   forecast  3 days (today + 2) — what the free plan gives; the limits are set by the
 //             server (env WEATHERAPI_FORECAST_DAYS / WEATHERAPI_HISTORY_DAYS), so a
 //             bigger plan or a premium-only longer calendar changes no code here.

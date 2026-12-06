@@ -14,7 +14,9 @@ import { env } from "../env.js";
 // How far the free plan reaches is set by two env vars, so a bigger plan (or a
 // premium-only longer calendar) is a settings change, not a code change:
 //   WEATHERAPI_FORECAST_DAYS  days of forecast incl. today (default 3 = the free plan)
-//   WEATHERAPI_HISTORY_DAYS   past days (default 1 = the free plan)
+//   WEATHERAPI_HISTORY_DAYS   past days (default 2 since v6.037: yesterday and the day before,
+//                             i.e. always the full last 48 hours; a plan that allows only 1 day
+//                             still works - the older day is optional and just stays empty)
 
 const BASE = "https://api.weatherapi.com/v1";
 const STEP_TIMEOUT_MS = 3500; // the router gives a read 9 s in all: the two steps must fit
@@ -67,7 +69,7 @@ export async function handleWeatherRoute(req: Request, _path: string[]): Promise
   // 2 decimals (~1 km): fewer distinct addresses for the CDN cache to remember
   const point = `${lat.toFixed(2)},${lon.toFixed(2)}`;
   const days = Math.max(1, Math.min(14, Math.floor(Number(env.WEATHERAPI_FORECAST_DAYS) || 3)));
-  const past = Math.max(0, Math.min(7, Math.floor(Number(env.WEATHERAPI_HISTORY_DAYS) || 1)));
+  const past = Math.max(0, Math.min(7, Math.floor(Number(env.WEATHERAPI_HISTORY_DAYS) || 2)));
 
   try {
     const fc = await call(`${BASE}/forecast.json?key=${encodeURIComponent(key)}&q=${point}&days=${days}&aqi=no&alerts=no`);

@@ -3,7 +3,7 @@
 // wind, the depth/distance zone, relief and bottom type by season) on the hourly
 // FORECAST, and splits the day into six periods. Nothing here changes the advice
 // of the active session.
-import { rateConditions, decideZone, habitatSeason, fmt, PS_ARROW, compassKey, waveBank } from "@/lib/fishActivity";
+import { rateConditions, decideZone, habitatSeason, fmt, PS_ARROW, compassKey, waveBank, pressure48State } from "@/lib/fishActivity";
 import { getSeries, estimateWaterTemp } from "@/lib/weatherSource";
 
 /** the calendar shows as many days as the weather source gives (WeatherAPI free plan: today + 2); never more than this */
@@ -45,7 +45,7 @@ export function fromYmd(s) {
 }
 
 /**
- * Hourly series for the place: 1 day back + the forecast (3 days of WeatherAPI.com on the free
+ * Hourly series for the place: 2 days back (v6.037) + the forecast (3 days of WeatherAPI.com on the free
  * plan, then MET Norway to ~9 days), see weatherSource.js, in the LOCAL time of the place
  * (`cc` = its country code, for the time zone). Throws when there is no usable answer.
  */
@@ -129,6 +129,13 @@ export function buildPlan({ forecast, dateStr }) {
       else if (at(f.press, mid + 3) != null) cur.pressure_trend = r1(f.press[mid + 3] - cur.air_pressure);
     }
     if (cur.air_pressure != null && at(f.press, mid - 24) != null) cur.pressure_change_24h = r1(cur.air_pressure - f.press[mid - 24]);
+    // v6.037 - the stability of the pressure over the 48 hours before this period (at least 24 readings known)
+    const win48 = [];
+    for (let i = Math.max(0, mid - 47); i <= mid; i++) {
+      const v = at(f.press, i);
+      if (v != null) win48.push(v);
+    }
+    if (win48.length >= 24) cur.pressure_range_48h = r1(Math.max(...win48) - Math.min(...win48));
     const airD24 = at(f.temp, mid) != null && at(f.temp, mid - 24) != null ? r1(f.temp[mid] - f.temp[mid - 24]) : null;
 
     const r = rateConditions(cur, { month, airD24 });
@@ -244,6 +251,11 @@ export function summarizeDay(plan, t) {
     rel: mode(pool.map((p) => descs[p.id].rel), descs[top.id].rel),
     bot: mode(pool.map((p) => descs[p.id].bot), descs[top.id].bot),
   };
+  // v6.037 - the stability of the pressure over the 48 hours before the best period (one sentence for the day)
+  const r48 = top && top.cur ? top.cur.pressure_range_48h : null;
+  const s48 = pressure48State(r48);
+  const decSep = t("fa.dec") === "fa.dec" ? "." : t("fa.dec");
+  main.p48 = s48 ? fmt(t("fa.p48." + s48), { r: String(r1(r48)).replace(".", decSep) }) : null;
   const diff = {};
   for (const p of periods) {
     const d = descs[p.id];
@@ -280,11 +292,18 @@ const utcMs = (iso) => {
  * The weather around the chosen day for the chart: from 48 h before midday of the
  * day to 12 h after it (= to the end of that day), in the local time of the place
  * (the x values are UTC-labelled local times). `areas` mark the best periods.
+ * v6.037 - for TODAY the chart starts 48 hours back from the current hour (the readings of the free
+ * provider for the place - the stability of the pressure over the last 48 hours is one of the main
+ * things for the activity of the fish) and runs to the end of the day; `fromNow` marks that. Taken from
+ * the series that is already loaded; nothing is stored.
  */
 export function forecastSeries(f, dateStr, bestIds = []) {
   const ref = f.times.indexOf(`${dateStr}T12:00`);
   if (ref < 0) return null;
-  const from = Math.max(0, ref - 48);
+  const range = forecastRange(f);
+  const nowIdx = dateStr === range.today ? f.times.indexOf(`${range.today}T${pad(range.hour)}:00`) : -1;
+  const fromNow = nowIdx >= 0;
+  const from = Math.max(0, fromNow ? nowIdx - 47 : ref - 48);
   const to = Math.min(f.times.length - 1, ref + 12);
   const points = [];
   for (let i = from; i <= to; i++) {
@@ -296,7 +315,7 @@ export function forecastSeries(f, dateStr, bestIds = []) {
   const areas = PERIODS.filter((p) => bestIds.includes(p.id))
     .map((p) => ({ id: p.id, x1: dayStart + p.from * 3600000, x2: Math.min(dayStart + p.to * 3600000, end) }))
     .filter((a) => a.x1 < a.x2);
-  return { points, dayStart, areas };
+  return { points, dayStart, areas, fromNow };
 }
 
 // ---- saved plans (this device only) -------------------------------------------

@@ -3,10 +3,10 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Fish, RefreshCw } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
-import { useToast } from "@/components/ui/use-toast";
 import * as sessionStore from "@/lib/sessionStore";
 import { keepnetDue } from "@/lib/keepnet";
-import { playBeeps } from "@/lib/beep";
+import { unlockAudioOnFirstTouch } from "@/lib/beep";
+import { ensureNotificationPermission } from "@/lib/compAlert";
 
 // v5.008 — the reminder to change the keepnet, the same in the normal session and in the
 // competition. One slim row: the switch, the weight in the keepnet against the limit (the
@@ -14,7 +14,6 @@ import { playBeeps } from "@/lib/beep";
 // button "Сменен" (asks, then starts the count again from zero).
 export default function KeepNetReminder() {
   const { t } = useLanguage();
-  const { toast } = useToast();
   const [k, setK] = useState(() => ({ ...sessionStore.getKeepnet() }));
   const [limitText, setLimitText] = useState(String(k.limit));
   const [editing, setEditing] = useState(false);
@@ -26,23 +25,7 @@ export default function KeepNetReminder() {
 
   const due = keepnetDue(k);
 
-  // the reminder itself: once for a keepnet (the flag is saved, so a reload or another device
-  // does not repeat it)
-  useEffect(() => {
-    if (!due || k.alerted) return;
-    sessionStore.markKeepnetAlerted();
-    toast({ title: t("keepnet.toastDue").replace("{kg}", String(Math.round(k.net * 10) / 10)) });
-    try {
-      playBeeps(3, 0.6);
-    } catch {
-      // no sound
-    }
-    try {
-      if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
-    } catch {
-      // no vibration
-    }
-  }, [due, k.alerted, k.net, t, toast]);
+  // v6.037 - the signal itself (5 beeps of 0.4 s + vibration + notification) is in hooks/useKeepnetAlert.js, mounted in Layout
 
   const commitLimit = () => {
     setEditing(false);
@@ -72,7 +55,14 @@ export default function KeepNetReminder() {
           <input
             type="checkbox"
             checked={k.enabled}
-            onChange={(e) => sessionStore.setKeepnetEnabled(e.target.checked)}
+            onChange={(e) => {
+              if (e.target.checked) {
+                // from a tap: the browser allows the sound, the vibration and the notification of the signal
+                unlockAudioOnFirstTouch();
+                ensureNotificationPermission();
+              }
+              sessionStore.setKeepnetEnabled(e.target.checked);
+            }}
             className="w-4 h-4 accent-cyan-600 flex-shrink-0"
           />
           <Fish className="w-4 h-4 text-cyan-600 flex-shrink-0" />

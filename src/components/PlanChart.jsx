@@ -35,7 +35,7 @@ function ChartTooltip({ active, payload, label, t, dark }) {
   );
 }
 
-export default function PlanChart({ data, sel, onSel }) {
+export default function PlanChart({ data, sel, onSel, title, note }) {
   const { t } = useLanguage();
   const dark = useIsDark();
   if (!data || !data.points || data.points.length < 2) return null;
@@ -49,7 +49,7 @@ export default function PlanChart({ data, sel, onSel }) {
 
   return (
     <div className="space-y-1.5">
-      <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{t("plan.chart.title")}</p>
+      <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{title || t("plan.chart.title")}</p>
       <div className="flex flex-wrap gap-1">
         {Object.keys(SERIES).map((k) => (
           <button
@@ -95,7 +95,7 @@ export default function PlanChart({ data, sel, onSel }) {
             {data.areas.map((a) => (
               <ReferenceArea key={a.id} yAxisId="temp" x1={a.x1} x2={a.x2} fill={dark ? "#34d399" : "#10b981"} fillOpacity={0.16} stroke="none" />
             ))}
-            <ReferenceLine yAxisId="temp" x={data.dayStart} stroke={axisText} strokeDasharray="4 3" />
+            {data.dayStart != null && <ReferenceLine yAxisId="temp" x={data.dayStart} stroke={axisText} strokeDasharray="4 3" />}
             <Tooltip content={<ChartTooltip t={t} dark={dark} />} />
             {Object.keys(SERIES).map((k) => (
               <Line
@@ -115,7 +115,9 @@ export default function PlanChart({ data, sel, onSel }) {
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{t("plan.chart.note")}</p>
+      {(note === undefined ? t("plan.chart.note") : note) ? (
+        <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{note === undefined ? t("plan.chart.note") : note}</p>
+      ) : null}
     </div>
   );
 }
