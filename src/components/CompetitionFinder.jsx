@@ -15,6 +15,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import DialogSaveBar from "@/components/DialogSaveBar";
 import { matchRegistrations } from "@/lib/competitionLink";
 import { canSee, canFollow, isVisibleAll } from "@/lib/competitionLive";
+import { competitionFinished } from "@/lib/competitionOver";
 import { CalendarLegend, markProps, MARK_CSS } from "@/components/CompDayMarker";
 
 // v6.038 — "Състезание в реално време": the competitions are opened by the date in the calendar and the filters by
@@ -220,6 +221,7 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
             const mainFull = n.main >= c.max_participants;
             const allFull = mainFull && n.reserve >= (c.max_reserves || 0);
             const mine = matchRegistrations(registrations, c.id, user);
+            const finished = competitionFinished(c);
             const live = canFollow(c, wb, registrations, user, isAdmin);
             return (
               <div key={c.id} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-4 shadow-sm space-y-3" data-testid="cf-card">
@@ -249,10 +251,10 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
                           {slotOf(r) === "main" ? <CheckCircle2 className="w-3 h-3 shrink-0" /> : <Clock className="w-3 h-3 shrink-0" />}
                           <span className="truncate">{r.participant_name} — {slotOf(r) === "main" ? t("comp.registeredAsMain") : t("comp.registeredAsReserve")}</span>
                         </span>
-                        <Button variant="outline" size="sm" onClick={() => unregister(r)} className="min-h-[40px] text-xs shrink-0">{t("comp.unregister")}</Button>
+                        {!finished && <Button variant="outline" size="sm" onClick={() => unregister(r)} className="min-h-[40px] text-xs shrink-0">{t("comp.unregister")}</Button>}
                       </div>
                     ))}
-                    {mine.some((r) => slotOf(r) === "reserve") && <p className="text-[11px] text-slate-400">{t("cf.reserveInfo")}</p>}
+                    {finished ? <p className="text-[11px] text-slate-400" data-testid="cf-finished">{t("comp.finishedNoUnregister")}</p> : mine.some((r) => slotOf(r) === "reserve") && <p className="text-[11px] text-slate-400">{t("cf.reserveInfo")}</p>}
                   </div>
                 )}
 

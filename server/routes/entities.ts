@@ -7,6 +7,7 @@ import { isAdmin } from "../middleware/auth.js";
 import { isAllowed } from "../middleware/authorize.js";
 import { handleUserEntityRoute } from "./userEntity.js";
 import { gcPhotoUrl } from "../lib/photoGc.js";
+import { competitionOverServer } from "../lib/competitionOver.js";
 import { rebalanceCompetition } from "../lib/competitionRebalance.js";
 
 // Best-effort cleanup of a catch's OLD photo, called only after the row
@@ -228,6 +229,18 @@ async function deactivateDeadSessions(rows: Record<string, any>[]): Promise<Reco
   return rows;
 }
 
+// v6.043 — a participant cannot unregister (cancel / delete his registration) once the competition has finished; the
+// organizer of the competition and the administrator still can. Returns true when the change must be refused.
+async function lockedAfterFinish(entityName: string, user: AuthUser | null | undefined, existing: Record<string, any>): Promise<boolean> {
+  if (entityName !== "CompetitionRegistration" || isAdmin(user ?? null)) return false;
+  const rows = await sql<{ status: string | null; date: string | Date | null; created_by_id: string | null }[]>`
+    SELECT status, date, created_by_id FROM competitions WHERE id = ${existing.competition_id}
+  `;
+  const comp = rows[0];
+  if (!comp || comp.created_by_id === user?.id) return false;
+  return competitionOverServer(comp);
+}
+
 export async function handleEntitiesRoute(
   req: Request,
   path: string[], // e.g. ["Catch"] or ["Catch", "abc-123"] or ["Catch", "filter"]
@@ -373,6 +386,9 @@ export async function handleEntitiesRoute(
     if (!(await isAllowed(entity, "update", user, existing))) return json({ error: "Forbidden" }, 403);
     const body = await req.json().catch(() => ({}));
     const payload = await stripMissingColumns(table, sanitizePayload(entity, body));
+    if (payload.status === "cancelled" && existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) {
+      return json({ error: "The competition has finished - unregistering is not possible", code: "competition_finished" }, 403);
+    }
     // v2.90 — catch_results (the weigh-in results a competition is ranked
     // on) must only ever be entered by an admin or the competition's own
     // organizer, never by the registrant who merely submitted the
@@ -438,6 +454,7 @@ export async function handleEntitiesRoute(
       if (!existing) continue;
       if (!(await isAllowed(entity, "update", user, existing))) continue;
       const payload = await stripMissingColumns(table, sanitizePayload(entity, rest));
+      if (payload.status === "cancelled" && existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) continue;
       // v2.90 — same catch_results carve-out as the single-record UPDATE
       // branch above (see its comment): bulk-update is currently only used
       // by the draw/reset flows (assigned_sector/assigned_box), but nothing
@@ -476,6 +493,9 @@ export async function handleEntitiesRoute(
     const existing = await fetchRow(table, sub);
     if (!existing) return json({ error: "Not found" }, 404);
     if (!(await isAllowed(entity, "delete", user, existing))) return json({ error: "Forbidden" }, 403);
+    if (existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) {
+      return json({ error: "The competition has finished - unregistering is not possible", code: "competition_finished" }, 403);
+    }
     await sql`DELETE FROM ${sql(table)} WHERE id = ${sub}`;
     if (entityName === "Catch" && existing.photo_url) {
       await gcOldCatchPhoto(existing.photo_url);

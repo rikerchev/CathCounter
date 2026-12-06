@@ -22,6 +22,7 @@ import {
 import { downloadStandingsImage, downloadParticipantsImage } from "@/lib/standingsImage";
 import DialogSaveBar from "@/components/DialogSaveBar";
 import { canSee } from "@/lib/competitionLive";
+import { competitionFinished } from "@/lib/competitionOver";
 import { hasRole } from "@/lib/roles";
 
 // v2.83 — fishing_type used to be a fixed enum; competition creation now
@@ -434,6 +435,7 @@ export default function Competitions() {
                 const reserveFull = counts.reserve >= c.max_reserves;
                 const allFull = mainFull && reserveFull;
                 const myRegs = myRegistrations(c.id);
+                const finished = competitionFinished(c);
                 const roundsCount = Math.max(1, c.rounds_count || 1);
                 // v2.89 — ranked by sector penalty points first (fewer is
                 // better), total catch weight only the tie-break — see
@@ -536,6 +538,7 @@ export default function Competitions() {
                               row shows WHO it's for (participant_name) since
                               they can be different people, and cancels
                               independently of the others. */}
+                          {finished && <p className="text-[11px] text-slate-400" data-testid="comp-finished">{t("comp.finishedNoUnregister")}</p>}
                           {myRegs.map((r) => (
                             <div key={r.id} className="space-y-1.5">
                               <div className="flex items-start justify-between gap-2">
@@ -549,9 +552,11 @@ export default function Competitions() {
                                     {r.participant_name} — {r.slot_type === "main" ? t("comp.registeredAsMain") : t("comp.registeredAsReserve")}
                                   </span>
                                 </span>
-                                <Button variant="outline" size="sm" onClick={() => cancelRegistration(r)} className="min-h-[40px] text-xs shrink-0">
-                                  {t("comp.unregister")}
-                                </Button>
+                                {!finished && (
+                                  <Button variant="outline" size="sm" onClick={() => cancelRegistration(r)} className="min-h-[40px] text-xs shrink-0">
+                                    {t("comp.unregister")}
+                                  </Button>
+                                )}
                               </div>
                               {/* v2.83 — set once the organizer runs the draw
                                   (WaterBodyManagement.jsx). Shown as soon as

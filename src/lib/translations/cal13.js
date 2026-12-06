@@ -12,7 +12,8 @@ export const cal13Translations = {
   "cf.legendPast": "Червен кръг — имало е състезание",
   "cf.legendFuture": "Зелен кръг — предстои състезание",
   "cf.legendTodayYes": "Запълнен син кръг — днес има състезание",
-  "cf.legendTodayNo": "Син кръг — днес няма състезание"
+  "cf.legendTodayNo": "Син кръг — днес няма състезание",
+  "comp.finishedNoUnregister": "Състезанието е приключило — отписване вече не е възможно."
  },
  "en": {
   "dp.pick": "Pick a date",
@@ -25,7 +26,8 @@ export const cal13Translations = {
   "cf.legendPast": "Red ring — a competition took place",
   "cf.legendFuture": "Green ring — a competition is coming up",
   "cf.legendTodayYes": "Filled blue circle — a competition today",
-  "cf.legendTodayNo": "Blue ring — no competition today"
+  "cf.legendTodayNo": "Blue ring — no competition today",
+  "comp.finishedNoUnregister": "The competition has finished — unregistering is no longer possible."
  },
  "cs": {
   "dp.pick": "Vyberte datum",
@@ -38,7 +40,8 @@ export const cal13Translations = {
   "cf.legendPast": "Červený kruh — soutěž proběhla",
   "cf.legendFuture": "Zelený kruh — soutěž se chystá",
   "cf.legendTodayYes": "Plný modrý kruh — dnes je soutěž",
-  "cf.legendTodayNo": "Modrý kruh — dnes není soutěž"
+  "cf.legendTodayNo": "Modrý kruh — dnes není soutěž",
+  "comp.finishedNoUnregister": "Soutěž skončila — odhlášení již není možné."
  },
  "de": {
   "dp.pick": "Datum wählen",
@@ -51,7 +54,8 @@ export const cal13Translations = {
   "cf.legendPast": "Roter Ring — Wettbewerb hat stattgefunden",
   "cf.legendFuture": "Grüner Ring — Wettbewerb steht bevor",
   "cf.legendTodayYes": "Gefüllter blauer Kreis — heute ist ein Wettbewerb",
-  "cf.legendTodayNo": "Blauer Ring — heute kein Wettbewerb"
+  "cf.legendTodayNo": "Blauer Ring — heute kein Wettbewerb",
+  "comp.finishedNoUnregister": "Der Wettbewerb ist beendet — eine Abmeldung ist nicht mehr möglich."
  },
  "es": {
   "dp.pick": "Elegir fecha",
@@ -64,7 +68,8 @@ export const cal13Translations = {
   "cf.legendPast": "Círculo rojo — hubo una competición",
   "cf.legendFuture": "Círculo verde — habrá una competición",
   "cf.legendTodayYes": "Círculo azul relleno — hoy hay competición",
-  "cf.legendTodayNo": "Círculo azul — hoy no hay competición"
+  "cf.legendTodayNo": "Círculo azul — hoy no hay competición",
+  "comp.finishedNoUnregister": "La competición ha terminado: ya no es posible darse de baja."
  },
  "fr": {
   "dp.pick": "Choisir une date",
@@ -77,7 +82,8 @@ export const cal13Translations = {
   "cf.legendPast": "Cercle rouge — une compétition a eu lieu",
   "cf.legendFuture": "Cercle vert — une compétition est à venir",
   "cf.legendTodayYes": "Cercle bleu plein — compétition aujourd'hui",
-  "cf.legendTodayNo": "Cercle bleu — pas de compétition aujourd'hui"
+  "cf.legendTodayNo": "Cercle bleu — pas de compétition aujourd'hui",
+  "comp.finishedNoUnregister": "La compétition est terminée — le désistement n'est plus possible."
  },
  "hu": {
   "dp.pick": "Dátum kiválasztása",
@@ -90,7 +96,8 @@ export const cal13Translations = {
   "cf.legendPast": "Piros kör — volt verseny",
   "cf.legendFuture": "Zöld kör — verseny lesz",
   "cf.legendTodayYes": "Teli kék kör — ma verseny van",
-  "cf.legendTodayNo": "Kék kör — ma nincs verseny"
+  "cf.legendTodayNo": "Kék kör — ma nincs verseny",
+  "comp.finishedNoUnregister": "A verseny véget ért — a lemondás már nem lehetséges."
  },
  "it": {
   "dp.pick": "Scegli la data",
@@ -103,7 +110,8 @@ export const cal13Translations = {
   "cf.legendPast": "Cerchio rosso — c'è stata una competizione",
   "cf.legendFuture": "Cerchio verde — è in programma una competizione",
   "cf.legendTodayYes": "Cerchio blu pieno — oggi c'è una competizione",
-  "cf.legendTodayNo": "Cerchio blu — oggi nessuna competizione"
+  "cf.legendTodayNo": "Cerchio blu — oggi nessuna competizione",
+  "comp.finishedNoUnregister": "La competizione è terminata — non è più possibile annullare l'iscrizione."
  },
  "mk": {
   "dp.pick": "Избери датум",
@@ -116,7 +124,8 @@ export const cal13Translations = {
   "cf.legendPast": "Црвен круг — имало е натпревар",
   "cf.legendFuture": "Зелен круг — предстои натпревар",
   "cf.legendTodayYes": "Исполнет син круг — денес има натпревар",
-  "cf.legendTodayNo": "Син круг — денес нема натпревар"
+  "cf.legendTodayNo": "Син круг — денес нема натпревар",
+  "comp.finishedNoUnregister": "Натпреварот е завршен — одјавувањето повеќе не е можно."
  },
  "nl": {
   "dp.pick": "Kies een datum",
@@ -129,7 +138,8 @@ export const cal13Translations = {
   "cf.legendPast": "Rode ring — er was een wedstrijd",
   "cf.legendFuture": "Groene ring — er komt een wedstrijd",
   "cf.legendTodayYes": "Gevulde blauwe cirkel — vandaag is er een wedstrijd",
-  "cf.legendTodayNo": "Blauwe ring — vandaag geen wedstrijd"
+  "cf.legendTodayNo": "Blauwe ring — vandaag geen wedstrijd",
+  "comp.finishedNoUnregister": "De wedstrijd is afgelopen — afmelden is niet meer mogelijk."
  },
  "pl": {
   "dp.pick": "Wybierz datę",
@@ -142,7 +152,8 @@ export const cal13Translations = {
   "cf.legendPast": "Czerwony okrąg — odbyły się zawody",
   "cf.legendFuture": "Zielony okrąg — zawody się odbędą",
   "cf.legendTodayYes": "Pełne niebieskie koło — dziś są zawody",
-  "cf.legendTodayNo": "Niebieski okrąg — dziś brak zawodów"
+  "cf.legendTodayNo": "Niebieski okrąg — dziś brak zawodów",
+  "comp.finishedNoUnregister": "Zawody zakończyły się — wypisanie nie jest już możliwe."
  },
  "ro": {
   "dp.pick": "Alege data",
@@ -155,7 +166,8 @@ export const cal13Translations = {
   "cf.legendPast": "Cerc roșu — a avut loc o competiție",
   "cf.legendFuture": "Cerc verde — urmează o competiție",
   "cf.legendTodayYes": "Cerc albastru plin — azi este o competiție",
-  "cf.legendTodayNo": "Cerc albastru — azi nu este competiție"
+  "cf.legendTodayNo": "Cerc albastru — azi nu este competiție",
+  "comp.finishedNoUnregister": "Competiția s-a încheiat — retragerea nu mai este posibilă."
  },
  "ru": {
   "dp.pick": "Выберите дату",
@@ -168,7 +180,8 @@ export const cal13Translations = {
   "cf.legendPast": "Красный круг — соревнование состоялось",
   "cf.legendFuture": "Зелёный круг — соревнование предстоит",
   "cf.legendTodayYes": "Закрашенный синий круг — сегодня есть соревнование",
-  "cf.legendTodayNo": "Синий круг — сегодня соревнований нет"
+  "cf.legendTodayNo": "Синий круг — сегодня соревнований нет",
+  "comp.finishedNoUnregister": "Соревнование завершено — отписаться уже нельзя."
  },
  "sk": {
   "dp.pick": "Vyberte dátum",
@@ -181,7 +194,8 @@ export const cal13Translations = {
   "cf.legendPast": "Červený kruh — súťaž sa konala",
   "cf.legendFuture": "Zelený kruh — súťaž sa pripravuje",
   "cf.legendTodayYes": "Plný modrý kruh — dnes je súťaž",
-  "cf.legendTodayNo": "Modrý kruh — dnes nie je súťaž"
+  "cf.legendTodayNo": "Modrý kruh — dnes nie je súťaž",
+  "comp.finishedNoUnregister": "Súťaž sa skončila — odhlásenie už nie je možné."
  },
  "sr": {
   "dp.pick": "Изабери датум",
@@ -194,7 +208,8 @@ export const cal13Translations = {
   "cf.legendPast": "Црвена кружница — такмичење је одржано",
   "cf.legendFuture": "Зелена кружница — такмичење предстоји",
   "cf.legendTodayYes": "Попуњен плави круг — данас има такмичења",
-  "cf.legendTodayNo": "Плава кружница — данас нема такмичења"
+  "cf.legendTodayNo": "Плава кружница — данас нема такмичења",
+  "comp.finishedNoUnregister": "Такмичење је завршено — одјава више није могућа."
  },
  "tr": {
   "dp.pick": "Tarih seçin",
@@ -207,7 +222,8 @@ export const cal13Translations = {
   "cf.legendPast": "Kırmızı halka — yarışma yapıldı",
   "cf.legendFuture": "Yeşil halka — yarışma yapılacak",
   "cf.legendTodayYes": "Dolu mavi daire — bugün yarışma var",
-  "cf.legendTodayNo": "Mavi halka — bugün yarışma yok"
+  "cf.legendTodayNo": "Mavi halka — bugün yarışma yok",
+  "comp.finishedNoUnregister": "Yarışma sona erdi — kayıt silme artık mümkün değil."
  },
  "uk": {
   "dp.pick": "Оберіть дату",
@@ -220,6 +236,7 @@ export const cal13Translations = {
   "cf.legendPast": "Червоне коло — змагання відбулося",
   "cf.legendFuture": "Зелене коло — змагання попереду",
   "cf.legendTodayYes": "Заповнене синє коло — сьогодні є змагання",
-  "cf.legendTodayNo": "Синє коло — сьогодні змагань немає"
+  "cf.legendTodayNo": "Синє коло — сьогодні змагань немає",
+  "comp.finishedNoUnregister": "Змагання завершено — відписатися вже неможливо."
  }
 };
