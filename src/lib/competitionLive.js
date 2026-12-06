@@ -101,12 +101,34 @@ export function buildRows(comp, regs, userId) {
   });
 }
 
+// v6.038 — the two switches of the organizer (set when the competition is created): visible for all the users of the
+// app (an old competition has no value = visible) and "Състезание в реално време" open for all the users (no value = no)
+export const isVisibleAll = (comp) => !comp || comp.visible_all !== false;
+export const isLiveAll = (comp) => !!comp && comp.live_all === true;
+
+export function isOrganizer(comp, waterBody, user, isAdmin) {
+  if (!comp || !user) return false;
+  if (isAdmin) return true;
+  return !!user.id && (comp.created_by_id === user.id || (!!waterBody && waterBody.created_by_id === user.id));
+}
+
+// v6.038 — who sees a competition at all (the search of the competitions): everybody when it is visible for all, else
+// only the administrator, the organizer and the participants registered in it
+export function canSee(comp, waterBody, regs, user, isAdmin) {
+  if (!comp) return false;
+  if (isVisibleAll(comp)) return true;
+  if (!user) return false;
+  return isOrganizer(comp, waterBody, user, isAdmin) || matchRegistrations(regs, comp.id, user).length > 0;
+}
+
 // v6.006 — who may follow a competition live: the administrator, the organizer (the owner of the competition /
 // of the water body) and the participants registered in it
+// v6.038 — and everybody when the organizer switched "live for all" on
 export function canFollow(comp, waterBody, regs, user, isAdmin) {
   if (!comp || !user) return false;
   if (isAdmin) return true;
-  if (user.id && (comp.created_by_id === user.id || (waterBody && waterBody.created_by_id === user.id))) return true;
+  if (isLiveAll(comp)) return true;
+  if (isOrganizer(comp, waterBody, user, false)) return true;
   return matchRegistrations(regs, comp.id, user).length > 0;
 }
 

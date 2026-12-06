@@ -384,6 +384,7 @@ export default function WaterBodyManagement() {
     title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
     conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
     sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
+    visible_all: true, live_all: false,
     race_times: { settle: "", heavy: "", start: "", end: "" },
   });
   // v2.83 — editing one participant's name/phone/slot/payment status from
@@ -607,6 +608,7 @@ export default function WaterBodyManagement() {
       title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
       conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
       sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
+      visible_all: true, live_all: false,
     race_times: { settle: "", heavy: "", start: "", end: "" },
     });
     setShowCompForm(true);
@@ -655,6 +657,8 @@ export default function WaterBodyManagement() {
       registration_deadline: toDatetimeLocal(comp.registration_deadline),
       sectors: parsed.length > 0 ? parsed : [EMPTY_SECTOR_ROW],
       rounds_count: String(comp.rounds_count || 1),
+      visible_all: comp.visible_all !== false,
+      live_all: comp.live_all === true,
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
     });
     setShowCompForm(true);
@@ -685,6 +689,8 @@ export default function WaterBodyManagement() {
       registration_deadline: "",
       sectors: parsed.length > 0 ? parsed : [EMPTY_SECTOR_ROW],
       rounds_count: String(comp.rounds_count || 1),
+      visible_all: comp.visible_all !== false,
+      live_all: comp.live_all === true,
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
     });
     setShowCompForm(true);
@@ -1121,6 +1127,9 @@ export default function WaterBodyManagement() {
       registration_deadline: compForm.registration_deadline ? new Date(compForm.registration_deadline).toISOString() : null,
       sectors_config: stringifySectorsConfig(compForm.sectors),
       rounds_count: Math.max(1, Number(compForm.rounds_count) || 1),
+      // v6.038 — who sees the competition / may open its live view (besides the organizer, the administrator and the participants)
+      visible_all: compForm.visible_all !== false,
+      live_all: compForm.live_all === true,
     };
     // v6.005 — the times of the race: they become the timers of every participant ("" = none set).
     // v6.008 — set when the competition is created; afterwards they are changed with the "Часове" button
@@ -2476,6 +2485,20 @@ export default function WaterBodyManagement() {
             <div className="space-y-1.5">
               <Label>{t("wb.conditions")}</Label>
               <Textarea value={compForm.conditions} onChange={(e) => setCompForm((f) => ({ ...f, conditions: e.target.value }))} rows={3} />
+            </div>
+
+            {/* v6.038 — visibility of the competition and of its live view for all the users of the app */}
+            <div className="space-y-2" data-testid="comp-visibility">
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-accent/50">
+                <Label className="text-sm text-slate-700 dark:text-foreground cursor-pointer" htmlFor="comp-visible-all">{t("wb.visibleAll")}</Label>
+                <Switch id="comp-visible-all" checked={compForm.visible_all !== false} onCheckedChange={(checked) => setCompForm((f) => ({ ...f, visible_all: checked }))} />
+              </div>
+              <p className="text-xs text-slate-400 dark:text-muted-foreground">{t("wb.visibleAllHint")}</p>
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-accent/50">
+                <Label className="text-sm text-slate-700 dark:text-foreground cursor-pointer" htmlFor="comp-live-all">{t("wb.liveAll")}</Label>
+                <Switch id="comp-live-all" checked={compForm.live_all === true} onCheckedChange={(checked) => setCompForm((f) => ({ ...f, live_all: checked }))} />
+              </div>
+              <p className="text-xs text-slate-400 dark:text-muted-foreground">{t("wb.liveAllHint")}</p>
             </div>
 
             {/* v3.165 — announce the new competition to all users. Only when

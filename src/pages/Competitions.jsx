@@ -21,6 +21,8 @@ import {
 } from "@/lib/competitionResults";
 import { downloadStandingsImage, downloadParticipantsImage } from "@/lib/standingsImage";
 import DialogSaveBar from "@/components/DialogSaveBar";
+import { canSee } from "@/lib/competitionLive";
+import { hasRole } from "@/lib/roles";
 
 // v2.83 — fishing_type used to be a fixed enum; competition creation now
 // takes free text instead (see WaterBodyManagement.jsx). Old competitions
@@ -115,6 +117,9 @@ export default function Competitions() {
         return false;
       });
       if (waterBodyFilter) filtered = filtered.filter((c) => c.water_body_id === waterBodyFilter);
+      // v6.038 — a competition the organizer did not make visible for all is seen only by him, the administrator and its participants
+      const admin = hasRole(user, "admin");
+      filtered = filtered.filter((c) => canSee(c, (allWb || []).find((w) => w.id === c.water_body_id), regs || [], user, admin));
       setCompetitions(filtered);
     } catch (e) {
       toast({ title: t("wb.errorLoading"), description: e.message, variant: "destructive" });

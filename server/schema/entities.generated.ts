@@ -251,6 +251,11 @@ export const ENTITIES: Record<string, EntityDef> = {
       { name: "race_notice", type: "string", required: false },
       // v6.020 — the private messages of the organizer to chosen participants (JSON list, see src/lib/compInbox.js)
       { name: "race_msgs", type: "string", required: false },
+      // v6.038 — visible_all: the competition is visible for every user registered in the app (NULL = yes, the old
+      // competitions); live_all: every user may open "Състезание в реално време" of it (NULL = no). Both columns are
+      // added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
+      { name: "visible_all", type: "boolean", required: false },
+      { name: "live_all", type: "boolean", required: false },
     ],
     rules: {
       read: { kind: "public" },

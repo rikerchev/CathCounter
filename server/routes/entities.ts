@@ -7,6 +7,7 @@ import { isAdmin } from "../middleware/auth.js";
 import { isAllowed } from "../middleware/authorize.js";
 import { handleUserEntityRoute } from "./userEntity.js";
 import { gcPhotoUrl } from "../lib/photoGc.js";
+import { rebalanceCompetition } from "../lib/competitionRebalance.js";
 
 // Best-effort cleanup of a catch's OLD photo, called only after the row
 // that used to point at it has already been updated/deleted — never lets a
@@ -107,8 +108,11 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   // v6.013 — race_notice: the pop-up message of the organizer to the participants (JSON, see parseNotice)
   // v6.020 — race_msgs: the private messages of the organizer to chosen participants (JSON list, see src/lib/compInbox.js);
   // msg_out (registration): what the participant sends to the organizer - his messages and the scale fish alerts
-  competitions: ["race_times", "race_pause", "race_notice", "race_msgs"],
+  // v6.038 — visible_all (BOOLEAN): the competition is visible for every registered user (NULL = yes, the old ones);
+  // live_all (BOOLEAN): every user may open "Състезание в реално време" of it (NULL = no, only organizer / admin / participants)
+  competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all"],
 };
+const BOOLEAN_COLUMNS = new Set(["visible_all", "live_all"]);
 const merchantBannerEnsured = new Map<string, Promise<void>>();
 function ensureMerchantBannerColumns(table: string): Promise<void> {
   let p = merchantBannerEnsured.get(table);
@@ -116,7 +120,7 @@ function ensureMerchantBannerColumns(table: string): Promise<void> {
     p = (async () => {
       // names come from the constant above, never from a request
       for (const col of MERCHANT_BANNER_COLUMNS[table]) {
-        await sql.unsafe(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} TEXT`);
+        await sql.unsafe(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${BOOLEAN_COLUMNS.has(col) ? "BOOLEAN" : "TEXT"}`);
       }
       dbColumnsCache.delete(table);
     })().catch((e) => {
@@ -126,6 +130,17 @@ function ensureMerchantBannerColumns(table: string): Promise<void> {
     merchantBannerEnsured.set(table, p);
   }
   return p;
+}
+
+// v6.038 — a place of the main list became free (a participant cancelled / was deleted, the number of places grew): the
+// first reserve takes it (see lib/competitionRebalance.ts). A failure here never fails the request that caused it.
+async function rebalanceSafe(competitionId: unknown, actorId: string | null, statuses?: string[]): Promise<void> {
+  if (typeof competitionId !== "string" || !competitionId) return;
+  try {
+    await rebalanceCompetition(competitionId, actorId, statuses);
+  } catch (e) {
+    console.error("rebalanceCompetition error:", e);
+  }
 }
 
 async function stripMissingColumns(
@@ -401,6 +416,13 @@ export async function handleEntitiesRoute(
     ) {
       await gcOldCatchPhoto(existing.photo_url);
     }
+    // v6.038 — a cancelled registration frees a place; more places in the competition too
+    if (entityName === "CompetitionRegistration" && payload.status === "cancelled" && existing.status !== "cancelled") {
+      await rebalanceSafe(existing.competition_id, user?.id ?? null);
+    }
+    if (entityName === "Competition" && "max_participants" in payload) {
+      await rebalanceSafe(sub, user?.id ?? null);
+    }
     return json(rows[0]);
   }
 
@@ -441,6 +463,9 @@ export async function handleEntitiesRoute(
       ) {
         await gcOldCatchPhoto(existing.photo_url);
       }
+      if (entityName === "CompetitionRegistration" && payload.status === "cancelled" && existing.status !== "cancelled") {
+        await rebalanceSafe(existing.competition_id, user?.id ?? null);
+      }
     }
     return json(updated);
   }
@@ -453,6 +478,11 @@ export async function handleEntitiesRoute(
     await sql`DELETE FROM ${sql(table)} WHERE id = ${sub}`;
     if (entityName === "Catch" && existing.photo_url) {
       await gcOldCatchPhoto(existing.photo_url);
+    }
+    // v6.038 — a registration removed by the organizer frees its place too
+    // (only while the competition is open: deleting a finished competition removes all its registrations one by one)
+    if (entityName === "CompetitionRegistration" && existing.status !== "cancelled" && existing.slot_type !== "reserve") {
+      await rebalanceSafe(existing.competition_id, user?.id ?? null, ["open"]);
     }
     return json({ success: true });
   }

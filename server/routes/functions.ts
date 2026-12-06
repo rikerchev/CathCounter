@@ -68,6 +68,9 @@ export async function handleFunctionsRoute(
         (waterBody && waterBody.created_by_id === user.id);
       if (!isAuthorized) return json({ error: "Forbidden" }, 403);
 
+      // v6.038 — a competition the organizer did not make visible for all the users is never announced to them
+      if (competition.visible_all === false) return json({ notified: 0, country: "—", message: "Competition is not visible for all" });
+
       // v3.166 — regional: only the organizer's country (see
       // competitionNotify.ts). Unknown country → nobody (never "everyone").
       const targetCountry = await organizerCountry(waterBody, competition);

@@ -4,12 +4,13 @@ import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/i18n";
-import { Radio, RefreshCw, Calendar, Users, Trophy, Map as MapIcon, LayoutGrid, Scale, CheckCheck, Clock, Check } from "lucide-react";
+import { Radio, RefreshCw, Calendar, Users, Map as MapIcon, LayoutGrid, Scale, CheckCheck, Clock, Check, ArrowLeft } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import BoxMapView from "@/components/BoxMapView";
 import CompetitionTimerCard from "@/components/CompetitionTimerCard";
 import CompetitionInboxCard, { pendingInbox } from "@/components/CompetitionInboxCard";
 import CompetitionFinalCard from "@/components/CompetitionFinalCard";
+import CompetitionFinder from "@/components/CompetitionFinder";
 import { competitionEnded } from "@/lib/competitionFinal";
 import { markOutDone, markOutSeen } from "@/lib/compInbox";
 import { scheduleBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
@@ -18,7 +19,7 @@ import { parseBoxMap, normLabel } from "@/lib/boxMap";
 import { hasRole } from "@/lib/roles";
 import { latestEvent, competitionEvents } from "@/lib/competitionLink";
 import { markAckManual } from "@/lib/eventAck";
-import { canFollow, buildRows, isDrawn, isAssigned, groupBySector, byCatch, rowsByPin, pickDefault, fmtKg } from "@/lib/competitionLive";
+import { canFollow, buildRows, isDrawn, isAssigned, groupBySector, byCatch, rowsByPin, fmtKg } from "@/lib/competitionLive";
 
 // v6.001 — "Състезание в реално време": the results of the participants of an announced competition, live
 // (the page asks the server again every few seconds), in three views:
@@ -177,6 +178,9 @@ export default function CompetitionLive() {
   const { t, lang } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const [allComps, setAllComps] = useState([]);
+  // v6.038 — every announced / closed competition: the search by date and country / region shows them (the live view
+  // only the ones that have something to follow)
+  const [finderComps, setFinderComps] = useState([]);
   const [registrations, setRegistrations] = useState([]);
   const [waterBodies, setWaterBodies] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -204,6 +208,7 @@ export default function CompetitionLive() {
         return (regs || []).some((r) => r.competition_id === c.id && r.status === "active" && hasAnyResult(combinedResults(r)));
       });
       setAllComps(list);
+      setFinderComps((all || []).filter((c) => c.status === "open" || c.status === "closed"));
       setUpdatedAt(new Date());
       failedRef.current = false;
     } catch (e) {
@@ -233,9 +238,10 @@ export default function CompetitionLive() {
     [allComps, waterBodies, registrations, user, isAdmin],
   );
   const compId = searchParams.get("comp") || "";
+  // v6.038 — the live view opens only for a chosen competition; without one the search by date / country / region shows
   const comp = useMemo(
-    () => competitions.find((c) => c.id === compId) || pickDefault(competitions, registrations, user?.id),
-    [competitions, registrations, compId, user?.id],
+    () => competitions.find((c) => c.id === compId) || null,
+    [competitions, compId],
   );
   const wb = comp ? waterBodies.find((w) => w.id === comp.water_body_id) : null;
   const compRegs = useMemo(() => (comp ? registrations.filter((r) => r.competition_id === comp.id) : []), [comp, registrations]);
@@ -444,13 +450,21 @@ export default function CompetitionLive() {
         </span>
       </div>
 
-      {competitions.length === 0 || !comp ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          <Trophy className="w-12 h-12 text-slate-200 mb-3" />
-          <p className="text-slate-400 text-sm" data-testid="cl-empty">{allComps.length > 0 && competitions.length === 0 ? t("cl.noAccess") : t("cl.none")}</p>
-        </div>
+      {!comp ? (
+        <CompetitionFinder
+          competitions={finderComps}
+          registrations={registrations}
+          waterBodies={waterBodies}
+          user={user}
+          isAdmin={isAdmin}
+          onOpen={chooseComp}
+          onReload={() => load(true)}
+        />
       ) : (
         <>
+          <button type="button" onClick={() => { setSelected(""); setSearchParams({}, { replace: true }); }} className="inline-flex items-center gap-1 text-xs text-cyan-700 hover:underline dark:text-cyan-400" data-testid="cl-back">
+            <ArrowLeft className="w-3.5 h-3.5" /> {t("cf.back")}
+          </button>
           {competitions.length > 1 && (
             <Select value={comp.id} onValueChange={chooseComp}>
               <SelectTrigger className="min-h-[38px] h-9 text-sm" aria-label={t("cl.pick")}>
