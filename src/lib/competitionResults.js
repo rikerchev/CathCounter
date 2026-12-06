@@ -1,4 +1,5 @@
 import { frenchRoundPoints } from "./frenchScoring";
+import { placeOf } from "./competitionRounds";
 import { parseSectorsConfig } from "./competitionSectors";
 
 // v6.039 — the system of scoring of a competition: "classic" (the default, also for the old competitions) or "french"
@@ -153,21 +154,24 @@ export function rankByTotalWeight(registrations) {
 export function roundSectorPoints(registrations, roundIndex, comp) {
   // v6.039 — the French system: every participant is compared with his four neighbours in the sector
   if (isFrench(comp)) {
+    // v6.045 — the place of the participant in THIS round (a team competition has a draw for every round)
     const entries = (registrations || [])
-      .filter((r) => r.status !== "cancelled" && r.assigned_sector && r.assigned_box != null)
+      .filter((r) => r.status !== "cancelled" && placeOf(r, roundIndex, comp))
       .map((r) => {
         const w = combinedResults(r)[roundIndex];
-        return { id: r.id, sector: r.assigned_sector, box: r.assigned_box, weight: typeof w === "number" ? w : null };
+        const p = placeOf(r, roundIndex, comp);
+        return { id: r.id, sector: p.sector, box: p.box, weight: typeof w === "number" ? w : null };
       });
     return frenchRoundPoints(entries, parseSectorsConfig(comp.sectors_config));
   }
   const bySector = new Map();
   for (const r of registrations || []) {
-    if (!r.assigned_sector || r.assigned_box == null) continue;
+    const place = placeOf(r, roundIndex, comp); // v6.045 — the place in THIS round
+    if (!place) continue;
     const w = combinedResults(r)[roundIndex]; // v3.69 — кантарни риби + улов combined, see above
     if (typeof w !== "number") continue;
-    if (!bySector.has(r.assigned_sector)) bySector.set(r.assigned_sector, []);
-    bySector.get(r.assigned_sector).push({ id: r.id, weight: w });
+    if (!bySector.has(place.sector)) bySector.set(place.sector, []);
+    bySector.get(place.sector).push({ id: r.id, weight: w });
   }
   const points = new Map();
   for (const entries of bySector.values()) {

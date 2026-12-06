@@ -101,7 +101,9 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   baits: ["brand"],
   // v6.003 — live_catch: the unofficial catch a participant reports from Competition mode (JSON, see src/lib/competitionLink.js)
   // v6.018 — ack_state: which messages (pause, resume, message, new times) the participant confirmed with "Разбрах" (JSON, see parseAck)
-  competition_registrations: ["live_catch", "ack_state", "msg_out", "catch_big", "catch_scale_fish"],
+  // v6.045 — team_id (registration): the team of the participant in a team competition; round_draw (registration): his place
+  // (sector + box) in EVERY round of a team competition (JSON, see src/lib/competitionRounds.js)
+  competition_registrations: ["live_catch", "ack_state", "msg_out", "catch_big", "catch_scale_fish", "team_id", "round_draw"],
   // v6.028 — catch_big (registration): the biggest fish of the participant per round, weighed after the race (JSON array like catch_results)
   // v6.032 — catch_scale_fish (registration): the weights of the scale fish per round when there are several (JSON list of lists)
   // v6.005 — race_times: the times of the race the organizer sets (JSON, see src/lib/competitionLink.js)
@@ -112,7 +114,8 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   // v6.038 — visible_all (BOOLEAN): the competition is visible for every registered user (NULL = yes, the old ones);
   // v6.039 — scoring_system (TEXT): "classic" (NULL = classic) or "french" (see src/lib/frenchScoring.js)
   // live_all (BOOLEAN): every user may open "Състезание в реално време" of it (NULL = no, only organizer / admin / participants)
-  competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system"],
+  // v6.045 — team_config (TEXT): a team competition - the size of a team and the teams (JSON, see src/lib/competitionRounds.js)
+  competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system", "team_config"],
 };
 const BOOLEAN_COLUMNS = new Set(["visible_all", "live_all"]);
 const merchantBannerEnsured = new Map<string, Promise<void>>();
@@ -227,6 +230,22 @@ async function deactivateDeadSessions(rows: Record<string, any>[]): Promise<Reco
     }
   }
   return rows;
+}
+
+// v6.045 — the team of a participant and his places in the rounds of a team competition (team_id, round_draw) are set
+// only by the administrator or the organizer of the competition; for anybody else they are dropped from the request
+// (the registrant may otherwise edit his own row, which would let him move himself to another team / place).
+async function guardTeamFields(entityName: string, payload: Record<string, unknown>, competitionId: unknown, user: AuthUser | null | undefined): Promise<void> {
+  if (entityName !== "CompetitionRegistration" || !("team_id" in payload || "round_draw" in payload) || isAdmin(user ?? null)) return;
+  let owner: string | null = null;
+  if (typeof competitionId === "string" && competitionId) {
+    const rows = await sql<{ created_by_id: string | null }[]>`SELECT created_by_id FROM competitions WHERE id = ${competitionId}`;
+    owner = rows[0]?.created_by_id ?? null;
+  }
+  if (!owner || owner !== user?.id) {
+    delete payload.team_id;
+    delete payload.round_draw;
+  }
 }
 
 // v6.043 — a participant cannot unregister (cancel / delete his registration) once the competition has finished; the
@@ -350,6 +369,7 @@ export async function handleEntitiesRoute(
     if (!(await isAllowed(entity, "create", user, body))) return json({ error: "Forbidden" }, 403);
     const payload = await stripMissingColumns(table, sanitizePayload(entity, body));
     payload.created_by_id = user?.id ?? null;
+    await guardTeamFields(entityName, payload, payload.competition_id, user);
     if (APPROVAL_ENTITIES.has(entityName) && !isAdmin(user)) payload.status = "pending";
     // v3.150 — a dead (10 h+ untouched) session is stored as closed, never live.
     if (entityName === "SessionSync" && isDeadSessionData(payload.session_data)) payload.is_active = false;
@@ -371,6 +391,7 @@ export async function handleEntitiesRoute(
     for (const rec of records) {
       const payload = await stripMissingColumns(table, sanitizePayload(entity, rec));
       payload.created_by_id = user?.id ?? null;
+      await guardTeamFields(entityName, payload, payload.competition_id, user);
       if (APPROVAL_ENTITIES.has(entityName) && !isAdmin(user)) payload.status = "pending";
       const keys = Object.keys(payload);
       const rows = await sql`INSERT INTO ${sql(table)} ${sql(payload, ...keys)} RETURNING *`;
@@ -389,6 +410,7 @@ export async function handleEntitiesRoute(
     if (payload.status === "cancelled" && existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) {
       return json({ error: "The competition has finished - unregistering is not possible", code: "competition_finished" }, 403);
     }
+    await guardTeamFields(entityName, payload, existing.competition_id, user);
     // v2.90 — catch_results (the weigh-in results a competition is ranked
     // on) must only ever be entered by an admin or the competition's own
     // organizer, never by the registrant who merely submitted the
@@ -455,6 +477,7 @@ export async function handleEntitiesRoute(
       if (!(await isAllowed(entity, "update", user, existing))) continue;
       const payload = await stripMissingColumns(table, sanitizePayload(entity, rest));
       if (payload.status === "cancelled" && existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) continue;
+      await guardTeamFields(entityName, payload, existing.competition_id, user);
       // v2.90 — same catch_results carve-out as the single-record UPDATE
       // branch above (see its comment): bulk-update is currently only used
       // by the draw/reset flows (assigned_sector/assigned_box), but nothing

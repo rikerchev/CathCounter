@@ -38,6 +38,11 @@ import FrenchSectorWarning, { frenchWarningLines } from "@/components/FrenchSect
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import DatePicker from "@/components/DatePicker";
+import TeamsDialog from "@/components/TeamsDialog";
+import TeamPlaces from "@/components/TeamPlaces";
+import TeamStandings from "@/components/TeamStandings";
+import { isTeamComp, parseTeamConfig, stringifyTeamConfig, stringifyRoundDraw, MIN_TEAM_SIZE, MAX_TEAM_SIZE } from "@/lib/competitionRounds";
+import { drawTeamRounds, ERR_FEW_TEAMS, ERR_MEMBERS, ERR_BOXES, ERR_UNASSIGNED } from "@/lib/teamDraw";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -230,7 +235,7 @@ const PAYMENT_STATUS_LABEL_KEYS = {
 // node, so focus and scroll position are left alone.
 function ParticipantRow({
   r, seqById, rankedMap, roundPointsMatrix, roundsCount, resultsDraft, updateResultDraft,
-  scaleDraft, updateScaleDraft, openEditReg, t,
+  scaleDraft, updateScaleDraft, openEditReg, t, comp,
 }) {
   const draftResults = resultsDraft[r.id] || Array.from({ length: roundsCount }, () => "");
   // v3.69 — "Кантарни риби" (scaleDraft), a parallel per-round draft next to
@@ -347,6 +352,7 @@ function ParticipantRow({
           </span>
         )}
       </div>
+      <TeamPlaces reg={r} comp={comp} />
       {/* v2.89 — per-round placing within the participant's own sector (see
           roundSectorPoints); a round with no points yet (not weighed in yet
           for anyone in the sector, or no box assigned) simply isn't shown
@@ -386,7 +392,7 @@ export default function WaterBodyManagement() {
     title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
     conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
     sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
-    visible_all: true, live_all: false, scoring_system: "classic",
+    visible_all: true, live_all: false, scoring_system: "classic", team_mode: false, team_size: "3",
     race_times: { settle: "", heavy: "", start: "", end: "" },
   });
   // v2.83 — editing one participant's name/phone/slot/payment status from
@@ -423,6 +429,7 @@ export default function WaterBodyManagement() {
   // като снимка" button (src/lib/standingsImage.js draws its own canvas
   // now, no DOM screenshot involved).
   const [standingsFor, setStandingsFor] = useState(null);
+  const [teamsFor, setTeamsFor] = useState(null); // v6.045 — the team competition whose teams are being composed
   const [generatingImage, setGeneratingImage] = useState(false);
   // v2.94 — separate busy flag for the "Списък участници" button (next to
   // "Класиране" in the participants dialog footer): its own
@@ -610,7 +617,7 @@ export default function WaterBodyManagement() {
       title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
       conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
       sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
-      visible_all: true, live_all: false, scoring_system: "classic",
+      visible_all: true, live_all: false, scoring_system: "classic", team_mode: false, team_size: "3",
     race_times: { settle: "", heavy: "", start: "", end: "" },
     });
     setShowCompForm(true);
@@ -662,6 +669,7 @@ export default function WaterBodyManagement() {
       visible_all: comp.visible_all !== false,
       live_all: comp.live_all === true,
       scoring_system: comp.scoring_system === "french" ? "french" : "classic",
+      team_mode: !!parseTeamConfig(comp.team_config), team_size: String(parseTeamConfig(comp.team_config)?.size || 3),
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
     });
     setShowCompForm(true);
@@ -695,6 +703,7 @@ export default function WaterBodyManagement() {
       visible_all: comp.visible_all !== false,
       live_all: comp.live_all === true,
       scoring_system: comp.scoring_system === "french" ? "french" : "classic",
+      team_mode: !!parseTeamConfig(comp.team_config), team_size: String(parseTeamConfig(comp.team_config)?.size || 3),
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
     });
     setShowCompForm(true);
@@ -1136,6 +1145,10 @@ export default function WaterBodyManagement() {
       live_all: compForm.live_all === true,
       // v6.039 — the system of scoring: "classic" or "french" (see src/lib/frenchScoring.js)
       scoring_system: compForm.scoring_system === "french" ? "french" : "classic",
+      // v6.045 — a team competition: the size of a team + the teams (the teams of an edited competition are kept)
+      team_config: compForm.team_mode
+        ? stringifyTeamConfig({ size: Math.min(MAX_TEAM_SIZE, Math.max(MIN_TEAM_SIZE, Number(compForm.team_size) || 3)), teams: compEditing ? (parseTeamConfig(compEditing.team_config)?.teams || []) : [] })
+        : "",
     };
     // v6.005 — the times of the race: they become the timers of every participant ("" = none set).
     // v6.008 — set when the competition is created; afterwards they are changed with the "Часове" button
@@ -1147,6 +1160,11 @@ export default function WaterBodyManagement() {
         const mainRegs = regsFor(compEditing.id).filter((r) => r.slot_type !== "reserve");
         const newSectors = parseSectorsConfig(payload.sectors_config);
         const newBoxCount = totalBoxes(newSectors);
+        // v6.045 — after the draw a competition cannot become a team one (or the other way round, or change the size of the teams)
+        if (drawnRegs.length > 0 && stringifyTeamConfig({ ...parseTeamConfig(payload.team_config), teams: [] }) !== stringifyTeamConfig({ ...parseTeamConfig(compEditing.team_config), teams: [] })) {
+          toast({ title: t("team.lockedMode"), variant: "destructive" });
+          return;
+        }
         const redraw = drawnRegs.length > 0 && sectorsSignature(payload.sectors_config) !== sectorsSignature(compEditing.sectors_config);
         if (redraw) {
           // not enough boxes for the main participants: nothing is saved (no half-done state)
@@ -1241,7 +1259,22 @@ export default function WaterBodyManagement() {
   async function runDraw(comp, sectors, mainRegs) {
     const boxCount = totalBoxes(sectors);
     try {
-      const assignments = drawBoxes(mainRegs, sectors);
+      // v6.045 — a team competition: the draw of EVERY round at once (rotation + balance, see lib/teamDraw.js)
+      let assignments;
+      let roundDraws = null;
+      if (isTeamComp(comp)) {
+        const cfg = parseTeamConfig(comp.team_config);
+        if (mainRegs.some((r) => !cfg.teams.some((x) => x.id === r.team_id))) throw new Error(ERR_UNASSIGNED);
+        const plan = drawTeamRounds({
+          teams: cfg.teams.map((x) => ({ id: x.id, members: mainRegs.filter((r) => r.team_id === x.id).map((r) => r.id) })).filter((x) => x.members.length > 0),
+          sectors,
+          rounds: Math.max(1, comp.rounds_count || 1),
+        });
+        roundDraws = plan.byReg;
+        assignments = mainRegs.map((r) => ({ id: r.id, sector: roundDraws.get(r.id)[0].sector, box: roundDraws.get(r.id)[0].box }));
+      } else {
+        assignments = drawBoxes(mainRegs, sectors);
+      }
       const assignedIds = new Set(assignments.map((a) => a.id));
       // v3.09 — a (re)draw always wipes every participant's already-entered
       // catch results, main AND reserve — the organizer's own request: once
@@ -1260,6 +1293,7 @@ export default function WaterBodyManagement() {
         ...assignments.map((a) => ({
           id: a.id, assigned_sector: a.sector, assigned_box: a.box, box_manual: false,
           catch_results: null, catch_results_scale: null,
+          ...(roundDraws ? { round_draw: stringifyRoundDraw(roundDraws.get(a.id)) } : {}),
         })),
         ...allRegs
           .filter((r) => !assignedIds.has(r.id) && (r.catch_results || r.catch_results_scale))
@@ -1308,6 +1342,9 @@ export default function WaterBodyManagement() {
     } catch (err) {
       if (err.message === NOT_ENOUGH_BOXES) {
         toast({ title: t("wb.notEnoughBoxes"), description: `${mainRegs.length} / ${boxCount}`, variant: "destructive" });
+      } else if ([ERR_FEW_TEAMS, ERR_MEMBERS, ERR_BOXES, ERR_UNASSIGNED].includes(err.message)) {
+        // v6.045 — the teams / sectors do not fit each other: the organizer is told exactly what to change
+        toast({ title: t("team.drawFailed"), description: t(`team.err.${err.message}`), variant: "destructive" });
       } else {
         toast({ title: t("common.couldNotLoad"), description: err.message, variant: "destructive" });
       }
@@ -2138,6 +2175,7 @@ export default function WaterBodyManagement() {
                           <span className="flex items-center gap-1"><Users className="w-3 h-3" /> {regs.filter((r) => r.slot_type === "main").length}/{c.max_participants}</span>
                           <span className="flex items-center gap-1"><Medal className="w-3 h-3" /> {regs.filter((r) => r.slot_type === "reserve").length}/{c.max_reserves}</span>
                           {c.scoring_system === "french" && <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400" data-testid="french-badge">{t("sc.badge")}</span>}
+                          {isTeamComp(c) && <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" data-testid="team-badge">{t("team.badge")} · {parseTeamConfig(c.team_config).size}</span>}
                         </div>
                         <FrenchSectorWarning comp={c} sectors={parseSectorsConfig(c.sectors_config)} regs={regs} className="mt-2" />
                         <div className="flex flex-wrap gap-2 mt-2">
@@ -2157,6 +2195,11 @@ export default function WaterBodyManagement() {
                           >
                             <ClipboardList className="w-3.5 h-3.5 mr-1" /> {t("wb.participants")} ({regs.length})
                           </Button>
+                          {isTeamComp(c) && (
+                            <Button variant="outline" size="sm" onClick={() => setTeamsFor(c)} className="min-h-[36px] text-xs" data-testid="teams-btn">
+                              <Users className="w-3.5 h-3.5 mr-1" /> {t("team.manage")} ({parseTeamConfig(c.team_config).teams.length})
+                            </Button>
+                          )}
                           <Button variant="outline" size="sm" onClick={() => drawLotsFor(c)} className="min-h-[36px] text-xs">
                             <Shuffle className="w-3.5 h-3.5 mr-1" /> {t("wb.drawLots")}
                           </Button>
@@ -2517,6 +2560,33 @@ export default function WaterBodyManagement() {
                 ))}
               </div>
               <p className="text-xs text-slate-400 dark:text-muted-foreground">{compForm.scoring_system === "french" ? t("sc.hintFrench") : t("sc.hintClassic")}</p>
+            </div>
+
+            {/* v6.045 — a team competition: teams of N members, the draw of every round (rotation + balance) */}
+            <div className="space-y-2 rounded-xl border border-slate-200 dark:border-border p-3" data-testid="team-mode">
+              <div className="flex items-center justify-between gap-3">
+                <Label className="text-sm text-slate-700 dark:text-foreground cursor-pointer" htmlFor="comp-team-mode">{t("team.mode")}</Label>
+                <Switch id="comp-team-mode" checked={!!compForm.team_mode} onCheckedChange={(checked) => setCompForm((f) => ({ ...f, team_mode: checked }))} />
+              </div>
+              {compForm.team_mode && (
+                <>
+                  <div className="flex items-center gap-2">
+                    <Label className="text-xs text-slate-600 dark:text-muted-foreground">{t("team.size")}</Label>
+                    <select
+                      value={compForm.team_size}
+                      onChange={(e) => setCompForm((f) => ({ ...f, team_size: e.target.value }))}
+                      className="h-10 rounded-md border border-input bg-transparent px-2 text-sm dark:bg-card dark:border-border"
+                      data-testid="team-size"
+                    >
+                      {Array.from({ length: MAX_TEAM_SIZE - MIN_TEAM_SIZE + 1 }, (_, i) => MIN_TEAM_SIZE + i).map((n) => <option key={n} value={String(n)}>{n}</option>)}
+                    </select>
+                  </div>
+                  <p className="text-xs text-slate-400 dark:text-muted-foreground">{t("team.hintMode")}</p>
+                  {compForm.sectors.filter((x) => x.name && x.name.trim()).length !== Number(compForm.team_size) && (
+                    <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="team-size-warn">{t("team.sectorsWarn").replace("{n}", String(compForm.team_size))}</p>
+                  )}
+                </>
+              )}
             </div>
 
             {/* v6.038 — visibility of the competition and of its live view for all the users of the app */}
@@ -3021,6 +3091,7 @@ export default function WaterBodyManagement() {
                               scaleDraft={scaleDraft}
                               updateScaleDraft={updateScaleDraft}
                               openEditReg={openEditReg}
+                              comp={participantsFor}
                               t={t}
                             />
                           ))}
@@ -3046,6 +3117,7 @@ export default function WaterBodyManagement() {
                               scaleDraft={scaleDraft}
                               updateScaleDraft={updateScaleDraft}
                               openEditReg={openEditReg}
+                              comp={participantsFor}
                               t={t}
                             />
                           ))}
@@ -3192,6 +3264,9 @@ export default function WaterBodyManagement() {
         </DialogContent>
       </Dialog>
 
+      {/* v6.045 — the teams of a team competition */}
+      <TeamsDialog open={!!teamsFor} onClose={() => setTeamsFor(null)} comp={teamsFor ? competitions.find((x) => x.id === teamsFor.id) || teamsFor : null} regs={teamsFor ? regsFor(teamsFor.id) : []} onSaved={load} />
+
       {/* v2.87 — standings for one competition; v2.89 — ranked by penalty
           points first (fewer is better — see rankByPenaltyAndWeight),
           total catch weight only the tie-break. Read-only — weights are
@@ -3215,6 +3290,7 @@ export default function WaterBodyManagement() {
                   <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
                   <p className="text-sm font-bold text-slate-800 break-words">{standingsFor.title}</p>
                 </div>
+                {isTeamComp(standingsFor) && <TeamStandings comp={standingsFor} regs={regsFor(standingsFor.id)} plain />}
                 {ranked.length === 0 ? (
                   <p className="text-sm text-slate-400">{t("wb.noResultsYet")}</p>
                 ) : (
@@ -3239,6 +3315,7 @@ export default function WaterBodyManagement() {
                               {t("wb.competitionSector")} {r.assigned_sector} — {t("wb.assignedBox")} {r.assigned_box}{r.box_manual ? " *" : ""}
                             </p>
                           )}
+                          <TeamPlaces reg={r} comp={standingsFor} />
                         </div>
                         <div className="shrink-0 text-right">
                           <p className="text-xs font-bold text-indigo-700">{r.penalty} {t("comp.pointsUnit")}</p>

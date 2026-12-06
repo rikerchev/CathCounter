@@ -23,6 +23,9 @@ import { downloadStandingsImage, downloadParticipantsImage } from "@/lib/standin
 import DialogSaveBar from "@/components/DialogSaveBar";
 import { canSee } from "@/lib/competitionLive";
 import { competitionFinished } from "@/lib/competitionOver";
+import { isTeamComp } from "@/lib/competitionRounds";
+import TeamPlaces from "@/components/TeamPlaces";
+import TeamStandings from "@/components/TeamStandings";
 import { hasRole } from "@/lib/roles";
 
 // v2.83 — fishing_type used to be a fixed enum; competition creation now
@@ -567,6 +570,7 @@ export default function Competitions() {
                                   {t("comp.yourBox")}: {r.assigned_sector} — {r.assigned_box}{r.box_manual ? " *" : ""}
                                 </div>
                               )}
+                              <TeamPlaces reg={r} comp={c} />
                               {/* v2.90 — read-only: catch weight is now
                                   entered only by the organizer/admin (see
                                   WaterBodyManagement.jsx) — this just shows
@@ -735,6 +739,7 @@ export default function Competitions() {
                   <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
                   <p className="text-sm font-bold text-slate-800 break-words">{standingsFor.title}</p>
                 </div>
+                {isTeamComp(standingsFor) && <TeamStandings comp={standingsFor} regs={regsFor(standingsFor.id)} plain />}
                 {ranked.length === 0 ? (
                   <p className="text-sm text-slate-400">{t("comp.noResultsYet")}</p>
                 ) : (
@@ -759,6 +764,7 @@ export default function Competitions() {
                               {t("wb.competitionSector")} {r.assigned_sector} — {t("wb.assignedBox")} {r.assigned_box}{r.box_manual ? " *" : ""}
                             </p>
                           )}
+                          <TeamPlaces reg={r} comp={standingsFor} />
                         </div>
                         <div className="shrink-0 text-right">
                           <p className="text-xs font-bold text-indigo-700">{r.penalty} {t("comp.pointsUnit")}</p>

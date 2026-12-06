@@ -258,6 +258,9 @@ export const ENTITIES: Record<string, EntityDef> = {
       { name: "live_all", type: "boolean", required: false },
       // v6.039 — the system of scoring: "classic" (NULL = classic) or "french" (src/lib/frenchScoring.js)
       { name: "scoring_system", type: "string", required: false },
+      // v6.045 — a team competition: { size, draw, teams: [{ id, name, color }] } (JSON text, "" = not a team competition),
+      // see src/lib/competitionRounds.js. Added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
+      { name: "team_config", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },
@@ -350,6 +353,9 @@ export const ENTITIES: Record<string, EntityDef> = {
       // v6.032 — the weights of the scale fish per round when there are several (JSON list of lists; their sum is
       // catch_results_scale, see src/lib/competitionFinal.js). The column is added on first use.
       { name: "catch_scale_fish", type: "string", required: false },
+      // v6.045 — the team of the participant (id from Competition.team_config) and his place in every round (JSON text)
+      { name: "team_id", type: "string", required: false },
+      { name: "round_draw", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },
