@@ -2572,17 +2572,21 @@ export default function WaterBodyManagement() {
                 <>
                   <div className="flex items-center gap-2">
                     <Label className="text-xs text-slate-600 dark:text-muted-foreground">{t("team.size")}</Label>
-                    <select
+                    <Input
+                      type="number"
+                      inputMode="numeric"
+                      min={MIN_TEAM_SIZE}
+                      max={MAX_TEAM_SIZE}
+                      step={1}
                       value={compForm.team_size}
                       onChange={(e) => setCompForm((f) => ({ ...f, team_size: e.target.value }))}
-                      className="h-10 rounded-md border border-input bg-transparent px-2 text-sm dark:bg-card dark:border-border"
+                      onBlur={() => setCompForm((f) => ({ ...f, team_size: String(Math.min(MAX_TEAM_SIZE, Math.max(MIN_TEAM_SIZE, Math.round(Number(f.team_size)) || 3))) }))}
+                      className="w-24 min-h-[44px] text-base"
                       data-testid="team-size"
-                    >
-                      {Array.from({ length: MAX_TEAM_SIZE - MIN_TEAM_SIZE + 1 }, (_, i) => MIN_TEAM_SIZE + i).map((n) => <option key={n} value={String(n)}>{n}</option>)}
-                    </select>
+                    />
                   </div>
                   <p className="text-xs text-slate-400 dark:text-muted-foreground">{t("team.hintMode")}</p>
-                  {compForm.sectors.filter((x) => x.name && x.name.trim()).length !== Number(compForm.team_size) && (
+                  {compForm.sectors.filter((x) => x.name && x.name.trim()).length !== Math.round(Number(compForm.team_size)) && (
                     <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="team-size-warn">{t("team.sectorsWarn").replace("{n}", String(compForm.team_size))}</p>
                   )}
                 </>

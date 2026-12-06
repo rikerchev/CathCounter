@@ -1,7 +1,10 @@
 // v6.045 — the draw of a team competition in several rounds: "rotation + balance".
-//   - every team has exactly one member in every sector (the number of the members of a team = the number of sectors);
-//   - the members rotate: round r puts the member j of a team into the sector (j + r) mod S, so in S rounds everybody has
-//     fished in every sector (the first round is random: the members of a team are shuffled);
+//   - the members of the teams are spread over the sectors as evenly as possible: when the number of the sectors equals
+//     the number of the members of a team, every team has exactly one member in every sector (v6.047: any other number of
+//     members is spread by the same rule - consecutive places of the order of the participants go to consecutive sectors,
+//     so the sectors get the same number of participants, +-1);
+//   - the members rotate: in every next round everybody moves to the next sector, so in S rounds everybody has fished in
+//     every sector (the first round is random: the teams and the members of a team are shuffled);
 //   - the boxes of a sector are given so that the end / near-end boxes, the same box and the same neighbours repeat as
 //     little as possible (a team and a member are counted by the history of the previous rounds); of the equally good
 //     arrangements one is taken at random.
@@ -48,10 +51,23 @@ export function drawTeamRounds({ teams, sectors, rounds, rng = Math.random }) {
   const secs = (sectors || []).filter((s) => s && s.name && (s.boxes || []).length > 0);
   const S = secs.length;
   if (list.length < 2) throw new Error(ERR_FEW_TEAMS);
-  if (S < 2 || list.some((x) => x.members.length !== S)) throw new Error(ERR_MEMBERS);
-  if (secs.some((s) => s.boxes.length < list.length)) throw new Error(ERR_BOXES);
+  const m = list[0].members.length;
+  if (m < 1 || list.some((x) => x.members.length !== m)) throw new Error(ERR_MEMBERS); // every team has the same number of members
+  if (S < 1) throw new Error(ERR_BOXES);
   const R = Math.max(1, rounds || 1);
+  const N = list.length * m;
+  // the number of the participants of a sector in a round (they all need a box of their own)
+  for (let r = 0; r < R; r++) {
+    for (let s = 0; s < S; s++) {
+      const load = Math.floor(N / S) + ((((s - r) % S) + S) % S < N % S ? 1 : 0);
+      if (load > secs[s].boxes.length) throw new Error(ERR_BOXES);
+    }
+  }
+  const teamOrder = shuffle(list, rng);
   const order = new Map(list.map((tm) => [tm.id, shuffle(tm.members, rng)]));
+  // slot p of the order: team k of the shuffled order, its member j
+  const slots = [];
+  teamOrder.forEach((tm, k) => order.get(tm.id).forEach((reg, j) => slots.push({ team: tm.id, reg, p: k * m + j })));
   const byReg = new Map();
   for (const tm of list) for (const id of tm.members) byReg.set(id, []);
 
@@ -64,13 +80,10 @@ export function drawTeamRounds({ teams, sectors, rounds, rng = Math.random }) {
     for (let s = 0; s < S; s++) {
       const sec = secs[s];
       const n = sec.boxes.length;
-      // who fishes in this sector in this round: one member of every team
-      const here = list.map((tm) => {
-        const members = order.get(tm.id);
-        const j = (((s - r) % S) + S) % S; // the member j goes to the sector (j + r) mod S
-        return { team: tm.id, reg: members[j] };
-      });
+      // who fishes in this sector in this round: the slot p goes to the sector (p + r) mod S
+      const here = slots.filter((x) => (x.p + r) % S === s);
       const T = here.length;
+      if (T === 0) continue;
       const cost = (pos) => {
         // pos[i] = the index of the box of here[i]
         let c = 0;

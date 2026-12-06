@@ -11,7 +11,7 @@
 export const TEAM_COLORS = ["#0891b2", "#dc2626", "#16a34a", "#d97706", "#7c3aed", "#db2777", "#0d9488", "#4f46e5", "#65a30d", "#ea580c", "#0284c7", "#be123c"];
 export const TEAM_DRAW = "balanced_rotation";
 export const MIN_TEAM_SIZE = 2;
-export const MAX_TEAM_SIZE = 8;
+export const MAX_TEAM_SIZE = 20;
 
 export function parseTeamConfig(json) {
   if (!json) return null;
