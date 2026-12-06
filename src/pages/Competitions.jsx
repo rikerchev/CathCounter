@@ -26,6 +26,7 @@ import { competitionFinished } from "@/lib/competitionOver";
 import { isTeamComp } from "@/lib/competitionRounds";
 import TeamPlaces from "@/components/TeamPlaces";
 import TeamStandings from "@/components/TeamStandings";
+import LeagueView from "@/components/LeagueView";
 import { hasRole } from "@/lib/roles";
 
 // v2.83 — fishing_type used to be a fixed enum; competition creation now
@@ -75,6 +76,8 @@ export default function Competitions() {
   // organizer records them. standingsFor is the competition currently
   // showing its standings dialog (all-registrations, read-only).
   const [standingsFor, setStandingsFor] = useState(null);
+  // v6.048 — the league whose general standing is open
+  const [leagueOpen, setLeagueOpen] = useState(null);
   // v2.89 — backs the "Изтегли като снимка" button in the standings dialog.
   // v2.92 — the download itself draws its own canvas now (see
   // src/lib/standingsImage.js), so this just tracks the button's busy state.
@@ -516,6 +519,12 @@ export default function Competitions() {
                           <Trophy className="w-3.5 h-3.5 mr-1" /> {t("comp.standings")}
                         </Button>
                       )}
+                      {/* v6.048 — a round of a league: its general standing */}
+                      {c.league_id && (
+                        <Button variant="outline" onClick={() => setLeagueOpen(c.league_id)} className="min-h-[40px] w-full text-xs" data-testid="league-open">
+                          <Trophy className="w-3.5 h-3.5 mr-1" /> {t("lg.open")} · {t("lg.roundShort")}{c.league_round || "?"}
+                        </Button>
+                      )}
                       {/* v2.94 — "who's registered so far" image, next to
                           "Класиране" — shown whenever there's at least one
                           registration, independent of standings (this is
@@ -723,6 +732,8 @@ export default function Competitions() {
           purely for on-screen viewing; the downloaded PNG (see
           downloadStandingsImage) is drawn separately, straight onto a
           canvas, not screenshotted from here. */}
+      <LeagueView leagueId={leagueOpen} onClose={() => setLeagueOpen(null)} />
+
       <Dialog open={!!standingsFor} onOpenChange={(o) => !o && setStandingsFor(null)}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogHeader>

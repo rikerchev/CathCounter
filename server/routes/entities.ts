@@ -115,7 +115,8 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   // v6.039 — scoring_system (TEXT): "classic" (NULL = classic) or "french" (see src/lib/frenchScoring.js)
   // live_all (BOOLEAN): every user may open "Състезание в реално време" of it (NULL = no, only organizer / admin / participants)
   // v6.045 — team_config (TEXT): a team competition - the size of a team and the teams (JSON, see src/lib/competitionRounds.js)
-  competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system", "team_config"],
+  // v6.048 — league_id (TEXT, the id of a League) + league_round (TEXT, the number of the round): the competition is a round of the league
+  competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system", "team_config", "league_id", "league_round"],
 };
 const BOOLEAN_COLUMNS = new Set(["visible_all", "live_all"]);
 const merchantBannerEnsured = new Map<string, Promise<void>>();
@@ -135,6 +136,33 @@ function ensureMerchantBannerColumns(table: string): Promise<void> {
     merchantBannerEnsured.set(table, p);
   }
   return p;
+}
+
+// v6.048 — the table of the leagues (CatchCount League) is created on first use too, so no migration is needed.
+// Only the fixed statement below is run (nothing comes from a request). A failure is logged and retried on the next request.
+let leagueTableEnsured: Promise<void> | null = null;
+function ensureLeagueTable(): Promise<void> {
+  if (!leagueTableEnsured) {
+    leagueTableEnsured = (async () => {
+      await sql.unsafe(`
+        CREATE TABLE IF NOT EXISTS leagues (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          name TEXT,
+          rounds_count INTEGER,
+          config TEXT,
+          created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_leagues_created_by ON leagues(created_by_id)`);
+      dbColumnsCache.delete("leagues");
+    })().catch((e) => {
+      leagueTableEnsured = null;
+      console.warn("[entities] could not create the leagues table:", e);
+    });
+  }
+  return leagueTableEnsured;
 }
 
 // v6.038 — a place of the main list became free (a participant cancelled / was deleted, the number of places grew): the
@@ -279,6 +307,7 @@ export async function handleEntitiesRoute(
   if (!entity) return json({ error: `Unknown entity: ${entityName}` }, 404);
   const table = entity.table;
   const cols = columnNames(entity);
+  if (entityName === "League") await ensureLeagueTable(); // v6.048
 
   // ---- LIST: GET /api/entities/:name ----
   if (req.method === "GET" && !sub) {

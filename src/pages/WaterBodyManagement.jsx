@@ -41,6 +41,7 @@ import DatePicker from "@/components/DatePicker";
 import TeamsDialog from "@/components/TeamsDialog";
 import TeamPlaces from "@/components/TeamPlaces";
 import TeamStandings from "@/components/TeamStandings";
+import LeaguesDialog from "@/components/LeaguesDialog";
 import { isTeamComp, parseTeamConfig, stringifyTeamConfig, stringifyRoundDraw, MIN_TEAM_SIZE, MAX_TEAM_SIZE } from "@/lib/competitionRounds";
 import { drawTeamRounds, ERR_FEW_TEAMS, ERR_MEMBERS, ERR_BOXES, ERR_UNASSIGNED } from "@/lib/teamDraw";
 import { Label } from "@/components/ui/label";
@@ -376,6 +377,8 @@ export default function WaterBodyManagement() {
   const { t, lang } = useLanguage();
   const [waterBodies, setWaterBodies] = useState([]);
   const [competitions, setCompetitions] = useState([]);
+  // v6.048 — the dialog of the leagues (CatchCount League)
+  const [leaguesOpen, setLeaguesOpen] = useState(false);
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCompForm, setShowCompForm] = useState(false);
@@ -2150,6 +2153,12 @@ export default function WaterBodyManagement() {
                 )}
               </div>
 
+              <div>
+                <Button variant="outline" size="sm" onClick={() => setLeaguesOpen(true)} className="min-h-[36px] text-xs" data-testid="leagues-btn">
+                  <Trophy className="w-3.5 h-3.5 mr-1" /> {t("lg.manage")}
+                </Button>
+              </div>
+
               {wbComps.length === 0 ? (
                 <p className="text-xs text-slate-400">{t("wb.noActiveCompetitions")}</p>
               ) : (
@@ -2176,6 +2185,7 @@ export default function WaterBodyManagement() {
                           <span className="flex items-center gap-1"><Medal className="w-3 h-3" /> {regs.filter((r) => r.slot_type === "reserve").length}/{c.max_reserves}</span>
                           {c.scoring_system === "french" && <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400" data-testid="french-badge">{t("sc.badge")}</span>}
                           {isTeamComp(c) && <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" data-testid="team-badge">{t("team.badge")} · {parseTeamConfig(c.team_config).size}</span>}
+                          {c.league_id && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400" data-testid="league-badge">{t("lg.badge")} · {t("lg.roundShort")}{c.league_round || "?"}</span>}
                         </div>
                         <FrenchSectorWarning comp={c} sectors={parseSectorsConfig(c.sectors_config)} regs={regs} className="mt-2" />
                         <div className="flex flex-wrap gap-2 mt-2">
@@ -3269,6 +3279,7 @@ export default function WaterBodyManagement() {
       </Dialog>
 
       {/* v6.045 — the teams of a team competition */}
+      <LeaguesDialog open={leaguesOpen} onClose={() => setLeaguesOpen(false)} comps={competitions} user={user} isAdmin={isAdmin} onChanged={load} />
       <TeamsDialog open={!!teamsFor} onClose={() => setTeamsFor(null)} comp={teamsFor ? competitions.find((x) => x.id === teamsFor.id) || teamsFor : null} regs={teamsFor ? regsFor(teamsFor.id) : []} onSaved={load} />
 
       {/* v2.87 — standings for one competition; v2.89 — ranked by penalty

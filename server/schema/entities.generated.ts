@@ -204,6 +204,23 @@ export const ENTITIES: Record<string, EntityDef> = {
       delete: { kind: "owner", field: "created_by_id" },
     },
   },
+  // v6.048 — CatchCount League: a season of competitions with a general standing (see src/lib/league.js). The table is
+  // created on first use (server/routes/entities.ts, ensureLeagueTable); `config` is JSON text.
+  League: {
+    name: "League",
+    table: "leagues",
+    columns: [
+      { name: "name", type: "string", required: true },
+      { name: "rounds_count", type: "integer", required: false },
+      { name: "config", type: "string", required: false },
+    ],
+    rules: {
+      read: { kind: "public" },
+      create: { kind: "authenticated" },
+      update: { kind: "owner", field: "created_by_id" },
+      delete: { kind: "owner", field: "created_by_id" },
+    },
+  },
   Competition: {
     name: "Competition",
     table: "competitions",
@@ -261,6 +278,10 @@ export const ENTITIES: Record<string, EntityDef> = {
       // v6.045 — a team competition: { size, draw, teams: [{ id, name, color }] } (JSON text, "" = not a team competition),
       // see src/lib/competitionRounds.js. Added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
       { name: "team_config", type: "string", required: false },
+      // v6.048 — CatchCount League: the id of the league (Entity League) and the number of the round in it (TEXT, "1", "2", ...).
+      // Added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
+      { name: "league_id", type: "string", required: false },
+      { name: "league_round", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },
