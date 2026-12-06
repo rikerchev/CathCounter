@@ -27,6 +27,8 @@
 //  - water temperature: 18-24 C is optimal, below 8-10 C it is torpid, above
 //    26-28 C it feeds only at night / early morning / deeper.
 
+import { faiFromHistory, faiLevel } from "@/lib/fai";
+
 export const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
 /** 0..360 degrees -> "N" | "NE" | ... */
@@ -155,9 +157,6 @@ export function rateConditions(c, ctx = {}) {
   if (ps === "stable" && c.air_pressure != null && c.air_pressure < 1005) press = 17; // stable but low
   const ch24 = c.pressure_change_24h;
   if (ch24 != null && Math.abs(ch24) >= 10) press -= 4; // a big swing in a day: the fish are still adjusting
-  // v6.037 - the 48-hour stability: two quiet days +3; a swing of 10-15 hPa -3, above 15 -5 (the pressure part stays 0..30)
-  const r48 = c.pressure_range_48h;
-  if (r48 != null && Number.isFinite(r48)) press += r48 <= 5 ? 3 : r48 <= 10 ? 0 : r48 <= 15 ? -3 : -5;
   press = clamp(press, 0, 30);
 
   // 3. wind — 0..20
@@ -336,6 +335,11 @@ export function buildAdvice({ kind, prev, cur, t, extra = {} }) {
   const n = (v) => String(r1(v)).replace(".", dec);
   const airD24 = airChange24(extra.history);
   const r = rateConditions(cur, { month, airD24 });
+  // v6.037 - the activity percent is the CatchCount Fishing Activity Index (lib/fai.js) of the last 48 hours; without
+  // enough history (offline, first reading of a place) the simple rating above stands in for it
+  const fai = faiFromHistory(extra.history, cur, month);
+  const score = fai ? fai.score : r.score;
+  const level = faiLevel(score);
   const changes = kind === "start" || kind === "manual" ? [] : detectChanges(prev, cur, t, n);
   if (kind === "change" && changes.length === 0) return null;
 
@@ -432,9 +436,10 @@ export function buildAdvice({ kind, prev, cur, t, extra = {} }) {
   const where = buildWhere({ zone: zone.zone, season: habitatSeason(month, w), now: extra.now ? new Date(extra.now) : new Date(), t });
 
   return {
-    level: r.level,
-    score: r.score,
-    activity: fmt(t("fa.activity"), { level: t("fa.level." + r.level), score: r.score }),
+    level,
+    score,
+    fai: fai || null,
+    activity: fmt(t("fa.activity"), { level: t("fa.level." + level), score }),
     chips,
     intro: kind === "dry" ? t("fa.dry.intro") : "",
     changes,

@@ -15,6 +15,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Calendar } from "@/components/ui/calendar";
 import PlanChart from "@/components/PlanChart";
+import { isWeakLevel } from "@/lib/fai";
 import { getCurrentLocation, lookupPlaceName } from "@/lib/geolocation";
 import { searchPlaces } from "@/lib/placeSearch";
 import {
@@ -38,16 +39,20 @@ const DEFAULT_CENTER = [42.7, 25.3]; // Bulgaria, used until a place is chosen
 const CHIP_ICON = { temp: Thermometer, press: Gauge, wind: Wind };
 
 const LEVEL_STYLE = {
-  high: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300",
+  excellent: "bg-emerald-200 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-200",
+  high: "bg-lime-100 text-lime-800 dark:bg-lime-900/40 dark:text-lime-300",
   good: "bg-lime-100 text-lime-800 dark:bg-lime-900/40 dark:text-lime-300",
   medium: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
-  low: "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300",
+  low: "bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300",
+  veryLow: "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300",
 };
 const PCT_COLOR = {
-  high: "text-emerald-700 dark:text-emerald-300",
+  excellent: "text-emerald-700 dark:text-emerald-300",
+  high: "text-lime-700 dark:text-lime-300",
   good: "text-lime-700 dark:text-lime-300",
   medium: "text-amber-700 dark:text-amber-300",
-  low: "text-rose-700 dark:text-rose-300",
+  low: "text-orange-700 dark:text-orange-300",
+  veryLow: "text-rose-700 dark:text-rose-300",
 };
 
 const pinIcon = L.divIcon({
@@ -189,7 +194,7 @@ export default function BePrepared() {
   const plan = useMemo(() => (forecast ? buildPlan({ forecast, dateStr }) : null), [forecast, dateStr]);
   const sum = useMemo(() => (plan ? summarizeDay(plan, t) : null), [plan, t]);
   const scores = useMemo(() => (forecast ? dayScores(forecast) : {}), [forecast]);
-  const chartData = useMemo(() => (forecast && showChart ? forecastSeries(forecast, dateStr, plan && plan.bestLevel !== "low" ? plan.best : []) : null), [forecast, showChart, dateStr, plan]);
+  const chartData = useMemo(() => (forecast && showChart ? forecastSeries(forecast, dateStr, plan && !isWeakLevel(plan.bestLevel) ? plan.best : []) : null), [forecast, showChart, dateStr, plan]);
 
   const minStr = range ? range.today : ymd(new Date());
   const maxStr = range ? range.max : ymd(new Date(Date.now() + (PLAN_DAYS - 1) * 86400000));
@@ -394,7 +399,7 @@ export default function BePrepared() {
                 </p>
               )}
               <p className="text-[13px] leading-snug font-medium text-cyan-800 dark:text-cyan-200 bg-cyan-50 dark:bg-cyan-900/30 rounded-lg px-3 py-1.5">
-                {plan.best.length === 0 ? t("plan.allPassed") : plan.bestLevel === "low" ? t("plan.weak") : sum.why}
+                {plan.best.length === 0 ? t("plan.allPassed") : isWeakLevel(plan.bestLevel) ? t("plan.weak") : sum.why}
               </p>
               {(forecast.extDate ? dateStr >= forecast.extDate : plan.daysAhead > 3) && <p className="text-[11px] text-amber-700 dark:text-amber-400">{t("plan.far")}</p>}
             </div>
@@ -415,6 +420,12 @@ export default function BePrepared() {
                 <span className="font-semibold text-emerald-700 dark:text-emerald-300">{t("fa.w.h.edge")}: </span>
                 {t("fa.w.edge")}
               </p>
+              {sum.main.fai && (
+                <div className="space-y-0.5" data-testid="plan-fai">
+                  <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">{sum.main.fai}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{t("fa.fai.note")}</p>
+                </div>
+              )}
               {sum.main.p48 && (
                 <p className="text-xs text-slate-600 dark:text-muted-foreground" data-testid="plan-p48">
                   {sum.main.p48}
@@ -440,7 +451,7 @@ export default function BePrepared() {
               if (p.unavailable) return null;
               const d = sum.descs[p.id];
               const df = sum.diff[p.id];
-              const isBest = plan.best.includes(p.id) && plan.bestLevel !== "low";
+              const isBest = plan.best.includes(p.id) && !isWeakLevel(plan.bestLevel);
               return (
                 <div
                   key={p.id}

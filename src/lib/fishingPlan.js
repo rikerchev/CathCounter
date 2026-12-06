@@ -5,6 +5,7 @@
 // of the active session.
 import { rateConditions, decideZone, habitatSeason, fmt, PS_ARROW, compassKey, waveBank, pressure48State } from "@/lib/fishActivity";
 import { getSeries, estimateWaterTemp } from "@/lib/weatherSource";
+import { faiAt, faiDay, faiLevel, isWeakLevel, waterRecursive } from "@/lib/fai";
 
 /** the calendar shows as many days as the weather source gives (WeatherAPI free plan: today + 2); never more than this */
 export const PLAN_DAYS = 10;
@@ -89,9 +90,7 @@ function meanDirection(degs) {
   return (Math.round((Math.atan2(s, c) * 180) / Math.PI) + 360) % 360;
 }
 
-function levelOf(score) {
-  return score >= 80 ? "high" : score >= 62 ? "good" : score >= 42 ? "medium" : "low";
-}
+const levelOf = faiLevel; // v6.037 - the five readings of the CatchCount FAI (lib/fai.js)
 
 /**
  * The plan for one day: six periods, each rated on the forecast for its hours.
@@ -105,6 +104,11 @@ export function buildPlan({ forecast, dateStr }) {
   const month = Number(dateStr.slice(5, 7)) - 1;
   const daysAhead = Math.round((Date.parse(dateStr) - Date.parse(range.today)) / 86400000);
   const isToday = dateStr === range.today;
+
+  // v6.037 - the FAI of one hour of the series (the water temperature is the same estimate the chips show)
+  const faiSeries = { temp: f.temp, press: f.press, speed: f.speed };
+  const wRec = waterRecursive(f.temp);
+  const hourFai = (i) => faiAt(faiSeries, i, { month, water: estimateWaterTemp(f.temp, i) ?? wRec[i] });
 
   const periods = PERIODS.map((p, pi) => {
     const hours = [];
@@ -142,7 +146,11 @@ export function buildPlan({ forecast, dateStr }) {
     const zone = decideZone(r, cur, month);
     const season = habitatSeason(month, cur.water_temperature);
     const tod = PERIOD_RATING[season][pi];
-    const score = Math.max(0, Math.min(100, r.score + (tod === 2 ? 8 : tod === 0 ? -12 : 0)));
+    // v6.037 - the weather part of the percent is the CatchCount FAI: the mean of the hourly indices of the period, each
+    // analysing the 48 hours before it (history + forecast); the time of day is added on top as before
+    const fv = hours.map((i) => hourFai(i)).filter((x) => x != null);
+    const wx = fv.length ? Math.round(mean(fv.map((x) => x.score))) : r.score;
+    const score = Math.max(0, Math.min(100, wx + (tod === 2 ? 8 : tod === 0 ? -12 : 0)));
 
     const hourNow = range.hour;
     const passed = isToday && (p.to <= 24 ? p.to <= hourNow : false);
@@ -163,6 +171,7 @@ export function buildPlan({ forecast, dateStr }) {
     periods,
     best,
     bestLevel: ranked.length ? ranked[0].level : null,
+    fai: faiDay(Array.from({ length: 24 }, (_, h) => (d0 + h < f.times.length ? (hourFai(d0 + h) || {}).score ?? null : null))),
     season: noon ? noon.season : null,
     water: noon && noon.cur ? noon.cur.water_temperature : null,
   };
@@ -256,6 +265,17 @@ export function summarizeDay(plan, t) {
   const s48 = pressure48State(r48);
   const decSep = t("fa.dec") === "fa.dec" ? "." : t("fa.dec");
   main.p48 = s48 ? fmt(t("fa.p48." + s48), { r: String(r1(r48)).replace(".", decSep) }) : null;
+  // v6.037 - the CatchCount FAI of the whole day: the mean, the highest hour and the best three-hour window
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const fd = plan.fai;
+  main.fai = fd
+    ? fmt(t("plan.fai"), {
+        mean: fd.mean,
+        max: fd.max,
+        from: fd.best3 ? `${pad2(fd.best3.from)}:00` : "—",
+        to: fd.best3 ? `${pad2(fd.best3.to % 24)}:00` : "—",
+      })
+    : null;
   const diff = {};
   for (const p of periods) {
     const d = descs[p.id];
@@ -265,7 +285,7 @@ export function summarizeDay(plan, t) {
   // why the best periods are the best: the time of day for the season, then the weather
   let why = null;
   const bestPeriods = plan.best.map((id) => periods.find((p) => p.id === id)).filter(Boolean);
-  if (bestPeriods.length && plan.bestLevel !== "low") {
+  if (bestPeriods.length && !isWeakLevel(plan.bestLevel)) {
     const tp = bestPeriods[0];
     const reasons = [];
     if (bestPeriods.some((p) => p.tod === 2)) reasons.push(t("plan.why.t." + tp.season));

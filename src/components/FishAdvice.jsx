@@ -16,10 +16,12 @@ import Weather48Chart, { seriesColor, useIsDark } from "@/components/Weather48Ch
 const CHIP_ICON = { temp: Thermometer, press: Gauge, wind: Wind };
 
 const LEVEL_STYLE = {
-  high: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300",
+  excellent: "bg-emerald-200 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-200",
+  high: "bg-lime-100 text-lime-800 dark:bg-lime-900/40 dark:text-lime-300",
   good: "bg-lime-100 text-lime-800 dark:bg-lime-900/40 dark:text-lime-300",
   medium: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
-  low: "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300",
+  low: "bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300",
+  veryLow: "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300",
 };
 
 // v4.007 — the card and its detailed analysis can be folded/unfolded. With `compact`

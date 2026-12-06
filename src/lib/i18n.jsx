@@ -36,6 +36,7 @@ import { seen6Translations } from "./translations/seen6";
 import { final7Translations } from "./translations/final7";
 import { spots6Translations } from "./translations/spots6";
 import { press48Translations } from "./translations/press48";
+import { fai10Translations } from "./translations/fai10";
 
 const baseTranslations = {
   en,
@@ -46,7 +47,7 @@ const baseTranslations = {
 // v4.039 — the sign-up / password-recovery / demo strings ("auth.*", see
 // translations/authTranslations.js) are merged into every language here.
 export const translations = Object.fromEntries(
-  Object.entries(baseTranslations).map(([code, dict]) => [code, { ...dict, ...(authTranslations[code] || {}), ...(spots5Translations[code] || {}), ...(links5Translations[code] || {}), ...(inv7Translations[code] || {}), ...(keepnet8Translations[code] || {}), ...(scale9Translations[code] || {}), ...(map6Translations[code] || {}), ...(geo6Translations[code] || {}), ...(link6Translations[code] || {}), ...(pause6Translations[code] || {}), ...(notice6Translations[code] || {}), ...(ack6Translations[code] || {}), ...(msg6Translations[code] || {}), ...(seen6Translations[code] || {}), ...(final7Translations[code] || {}), ...(spots6Translations[code] || {}), ...(press48Translations[code] || {}) }])
+  Object.entries(baseTranslations).map(([code, dict]) => [code, { ...dict, ...(authTranslations[code] || {}), ...(spots5Translations[code] || {}), ...(links5Translations[code] || {}), ...(inv7Translations[code] || {}), ...(keepnet8Translations[code] || {}), ...(scale9Translations[code] || {}), ...(map6Translations[code] || {}), ...(geo6Translations[code] || {}), ...(link6Translations[code] || {}), ...(pause6Translations[code] || {}), ...(notice6Translations[code] || {}), ...(ack6Translations[code] || {}), ...(msg6Translations[code] || {}), ...(seen6Translations[code] || {}), ...(final7Translations[code] || {}), ...(spots6Translations[code] || {}), ...(press48Translations[code] || {}), ...(fai10Translations[code] || {}) }])
 );
 
 const LanguageContext = createContext();
