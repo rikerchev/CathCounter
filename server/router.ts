@@ -17,6 +17,7 @@ import { handleReferralsRoute } from "./routes/referrals.js";
 import { handleMerchantReferralsRoute } from "./routes/merchantReferrals.js";
 import { handleContactRoute } from "./routes/contact.js";
 import { handleAdRenewalsCron } from "./routes/adRenewals.js";
+import { mailKeepAlive } from "./lib/mailKeepAlive.js";
 import { handleCommunityRoute } from "./routes/community.js";
 import { handleAnalyticsRoute } from "./routes/analytics.js";
 import { handleWeatherRoute } from "./routes/weather.js";
@@ -161,7 +162,10 @@ async function route(req: Request): Promise<Response> {
         });
       }
       await sql`SELECT 1`;
-      return new Response(JSON.stringify({ ok: true, pinged: true }), {
+      // v6.046 — once a month (1st, UTC) a short e-mail to the administrators keeps the SMTP key of the mail provider in
+      // use (Brevo deactivates a key unused for 3 months), see lib/mailKeepAlive.ts
+      const mail = await mailKeepAlive();
+      return new Response(JSON.stringify({ ok: true, pinged: true, mail }), {
         headers: { "content-type": "application/json" },
       });
     }
