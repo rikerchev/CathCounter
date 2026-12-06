@@ -6,7 +6,7 @@ import { useLanguage } from "@/lib/i18n";
 //   - a day on which a competition took place (the day is over): a ring in a muted red;
 //   - a day on which a competition is still to come: a ring in a muted green;
 //   - today: the blue of the picked day — a FILLED circle when there is a competition today, an empty ring when there is
-//     none; the day picked by the user is as before (a filled blue circle).
+//     none; the day picked by the user gets a small blue dot under its number (v6.044).
 // (v6.040 had little dots under the numbers.)
 export const MARK_PAST = "rgb(190 98 98)";
 export const MARK_FUTURE = "rgb(96 166 118)";
@@ -50,13 +50,17 @@ export function markProps(compDays, now = new Date()) {
   };
 }
 
-// the rings are drawn inside the button of the day (inset shadow), so the rows of the calendar keep their size
+// the rings are drawn inside the button of the day (inset shadow), so the rows of the calendar keep their size;
+// v6.044 — the day picked by the user is NOT filled any more (it looked like today with a competition): it gets a small
+// dot under its number and keeps its own mark (ring / filled circle of today)
 export const MARK_CSS = `
-  .rdp .rdp-day.cm-past:not(.rdp-day_selected) { box-shadow: inset 0 0 0 2px ${MARK_PAST}; border-radius: 100%; font-weight: 700; }
-  .rdp .rdp-day.cm-future:not(.rdp-day_selected) { box-shadow: inset 0 0 0 2px ${MARK_FUTURE}; border-radius: 100%; font-weight: 700; }
-  .rdp .rdp-day.cm-today-no:not(.rdp-day_selected) { box-shadow: inset 0 0 0 2px ${MARK_TODAY}; border-radius: 100%; }
-  .rdp .rdp-day.cm-today-yes:not(.rdp-day_selected) { background-color: ${MARK_TODAY}; color: white; border-radius: 100%; font-weight: 700; }
-  .rdp .rdp-day.rdp-day_selected { box-shadow: none; }
+  .rdp .rdp-day.rdp-day_selected { position: relative; background-color: transparent; color: inherit; border-color: transparent; font-weight: 700; }
+  .rdp .rdp-day.rdp-day_selected::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background-color: ${MARK_TODAY}; }
+  .rdp .rdp-day.cm-past { box-shadow: inset 0 0 0 2px ${MARK_PAST}; border-radius: 100%; font-weight: 700; }
+  .rdp .rdp-day.cm-future { box-shadow: inset 0 0 0 2px ${MARK_FUTURE}; border-radius: 100%; font-weight: 700; }
+  .rdp .rdp-day.cm-today-no { box-shadow: inset 0 0 0 2px ${MARK_TODAY}; border-radius: 100%; }
+  .rdp .rdp-day.cm-today-yes { background-color: ${MARK_TODAY}; color: white; border-radius: 100%; font-weight: 700; }
+  .rdp .rdp-day.cm-today-yes.rdp-day_selected::after { background-color: white; }
 `;
 
 export function CalendarLegend() {
@@ -68,6 +72,7 @@ export function CalendarLegend() {
       <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-full inline-block" style={ring(MARK_FUTURE)} data-testid="lg-future" /> {t("cf.legendFuture")}</span>
       <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-full inline-block" style={{ backgroundColor: MARK_TODAY }} data-testid="lg-today-yes" /> {t("cf.legendTodayYes")}</span>
       <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-full inline-block" style={ring(MARK_TODAY)} data-testid="lg-today-no" /> {t("cf.legendTodayNo")}</span>
+      <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 inline-flex items-center justify-center" data-testid="lg-selected"><span className="w-1.5 h-1.5 rounded-full inline-block" style={{ backgroundColor: MARK_TODAY }} /></span> {t("cf.legendSelected")}</span>
     </div>
   );
 }

@@ -161,7 +161,6 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
         <style>{`
           .cf-cal .rdp { margin: 0 auto; }
           .cf-cal .rdp-day_hasEvent { font-weight: 700; }
-          .cf-cal .rdp-day_selected { background-color: rgb(6 182 212) !important; color: white !important; }
           .dark .cf-cal .rdp { color: hsl(var(--foreground)); }
           .dark .cf-cal .rdp-day_outside { opacity: 0.4; }
           ${MARK_CSS}

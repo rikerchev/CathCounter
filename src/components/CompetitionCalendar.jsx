@@ -24,7 +24,6 @@ export default function CompetitionCalendar({ competitions }) {
       <style>{`
         .rdp { margin: 0 auto; }
         .rdp-day_hasEvent { font-weight: 700; }
-        .rdp-day_selected { background-color: rgb(6 182 212) !important; color: white !important; }
         .dark .rdp { color: hsl(var(--foreground)); }
         .dark .rdp-day_outside { opacity: 0.4; }
         ${MARK_CSS}
