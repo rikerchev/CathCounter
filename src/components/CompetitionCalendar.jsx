@@ -4,6 +4,7 @@ import { isSameDay } from "date-fns";
 import "react-day-picker/dist/style.css";
 import { useLanguage } from "@/lib/i18n";
 import { getDateFnsLocale, getBcp47Locale } from "@/lib/dateLocales";
+import { CompDayContent, CalendarLegend } from "@/components/CompDayMarker";
 
 export default function CompetitionCalendar({ competitions }) {
   const { t, lang } = useLanguage();
@@ -18,18 +19,6 @@ export default function CompetitionCalendar({ competitions }) {
     hasEvent: (date) => compDays.some((d) => isSameDay(d, date)),
   };
 
-  const dayContent = (date) => {
-    const hasEvent = compDays.some((d) => isSameDay(d, date));
-    return (
-      <div className="relative">
-        {date.getDate()}
-        {hasEvent && (
-          <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-cyan-500" />
-        )}
-      </div>
-    );
-  };
-
   const selectedDayComps = selected
     ? competitions.filter((c) => c.date && isSameDay(new Date(c.date), selected))
     : [];
@@ -39,7 +28,6 @@ export default function CompetitionCalendar({ competitions }) {
       <style>{`
         .rdp { margin: 0 auto; }
         .rdp-day_hasEvent { font-weight: 700; }
-        .rdp-day_hasEvent:not(.rdp-day_outside) { background-color: rgb(6 182 212 / 0.1); }
         .rdp-day_selected { background-color: rgb(6 182 212) !important; color: white !important; }
         .dark .rdp { color: hsl(var(--foreground)); }
         .dark .rdp-day_outside { opacity: 0.4; }
@@ -50,7 +38,7 @@ export default function CompetitionCalendar({ competitions }) {
         onSelect={setSelected}
         modifiers={dayModifiers}
         modifiersClassNames={{ hasEvent: "rdp-day_hasEvent" }}
-        components={{ DayContent: (props) => dayContent(props.date) }}
+        components={{ DayContent: (props) => <CompDayContent date={props.date} compDays={compDays} /> }}
         // v3.01 — was always `undefined` (react-day-picker's English
         // default) regardless of the user's chosen language; now follows it
         // via date-fns' own locale objects (see src/lib/dateLocales.js).
@@ -58,6 +46,7 @@ export default function CompetitionCalendar({ competitions }) {
         weekStartsOn={1}
         className="rdp"
       />
+      <CalendarLegend />
       {selected && (
         <div className="mt-3 pt-3 border-t border-slate-100 dark:border-border">
           <p className="text-xs font-medium text-slate-500 dark:text-muted-foreground mb-2 capitalize">

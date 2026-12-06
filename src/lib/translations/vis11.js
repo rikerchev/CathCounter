@@ -14,7 +14,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Ако участник се откаже, мястото му се заема автоматично от първата резерва по ред на записването.",
   "cf.confirmUnregister": "Да се отпишете ли от състезанието? Мястото ви ще заеме първата резерва.",
   "cf.hidden": "Скрито за останалите",
-  "cf.liveLocked": "На живо — само за записаните участници и организатора"
+  "cf.liveLocked": "На живо — само за записаните участници и организатора",
+  "cf.legendPast": "Запълнен кръг — имало е състезание",
+  "cf.legendFuture": "Окръжност — предстои състезание"
  },
  "en": {
   "wb.visibleAll": "Visible to all users registered in the app",
@@ -29,7 +31,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "If a participant withdraws, the first reserve (in the order of registration) takes the place automatically.",
   "cf.confirmUnregister": "Unregister from the competition? Your place will go to the first reserve.",
   "cf.hidden": "Hidden from the others",
-  "cf.liveLocked": "Live — only for registered participants and the organizer"
+  "cf.liveLocked": "Live — only for registered participants and the organizer",
+  "cf.legendPast": "Filled circle — a competition took place",
+  "cf.legendFuture": "Circle — a competition is coming up"
  },
  "cs": {
   "wb.visibleAll": "Viditelné pro všechny uživatele registrované v aplikaci",
@@ -44,7 +48,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Pokud se účastník odhlásí, jeho místo automaticky obsadí první náhradník v pořadí přihlášení.",
   "cf.confirmUnregister": "Odhlásit se ze soutěže? Vaše místo obsadí první náhradník.",
   "cf.hidden": "Skryto pro ostatní",
-  "cf.liveLocked": "Živě — jen pro přihlášené účastníky a pořadatele"
+  "cf.liveLocked": "Živě — jen pro přihlášené účastníky a pořadatele",
+  "cf.legendPast": "Plný kruh — soutěž proběhla",
+  "cf.legendFuture": "Kruh — soutěž se chystá"
  },
  "de": {
   "wb.visibleAll": "Für alle in der App registrierten Nutzer sichtbar",
@@ -59,7 +65,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Meldet sich ein Teilnehmer ab, übernimmt automatisch der erste Reservist (nach Reihenfolge der Anmeldung) den Platz.",
   "cf.confirmUnregister": "Vom Wettbewerb abmelden? Ihr Platz geht an den ersten Reservisten.",
   "cf.hidden": "Für andere verborgen",
-  "cf.liveLocked": "Live — nur für angemeldete Teilnehmer und den Veranstalter"
+  "cf.liveLocked": "Live — nur für angemeldete Teilnehmer und den Veranstalter",
+  "cf.legendPast": "Ausgefüllter Kreis — Wettbewerb hat stattgefunden",
+  "cf.legendFuture": "Kreis — Wettbewerb steht bevor"
  },
  "es": {
   "wb.visibleAll": "Visible para todos los usuarios registrados en la aplicación",
@@ -74,7 +82,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Si un participante se retira, la primera reserva (por orden de inscripción) ocupa su plaza automáticamente.",
   "cf.confirmUnregister": "¿Darte de baja de la competición? Tu plaza pasará a la primera reserva.",
   "cf.hidden": "Oculta para los demás",
-  "cf.liveLocked": "En directo — solo para participantes inscritos y el organizador"
+  "cf.liveLocked": "En directo — solo para participantes inscritos y el organizador",
+  "cf.legendPast": "Círculo relleno — hubo una competición",
+  "cf.legendFuture": "Círculo — habrá una competición"
  },
  "fr": {
   "wb.visibleAll": "Visible par tous les utilisateurs inscrits dans l'application",
@@ -89,7 +99,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Si un participant se désiste, le premier remplaçant (par ordre d'inscription) prend automatiquement sa place.",
   "cf.confirmUnregister": "Se désinscrire de la compétition ? Votre place ira au premier remplaçant.",
   "cf.hidden": "Masquée pour les autres",
-  "cf.liveLocked": "En direct — réservé aux participants inscrits et à l'organisateur"
+  "cf.liveLocked": "En direct — réservé aux participants inscrits et à l'organisateur",
+  "cf.legendPast": "Cercle plein — une compétition a eu lieu",
+  "cf.legendFuture": "Cercle — une compétition est à venir"
  },
  "hu": {
   "wb.visibleAll": "Az alkalmazásban regisztrált minden felhasználó számára látható",
@@ -104,7 +116,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Ha egy résztvevő lemond, a helyét automatikusan az első tartalék veszi át a jelentkezés sorrendjében.",
   "cf.confirmUnregister": "Lemondja a részvételt? A helyét az első tartalék kapja.",
   "cf.hidden": "Mások elől rejtett",
-  "cf.liveLocked": "Élő — csak a regisztrált résztvevőknek és a szervezőnek"
+  "cf.liveLocked": "Élő — csak a regisztrált résztvevőknek és a szervezőnek",
+  "cf.legendPast": "Teli kör — volt verseny",
+  "cf.legendFuture": "Üres kör — verseny lesz"
  },
  "it": {
   "wb.visibleAll": "Visibile a tutti gli utenti registrati nell'app",
@@ -119,7 +133,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Se un partecipante si ritira, la prima riserva (in ordine di iscrizione) prende automaticamente il suo posto.",
   "cf.confirmUnregister": "Annullare l'iscrizione alla competizione? Il tuo posto andrà alla prima riserva.",
   "cf.hidden": "Nascosta agli altri",
-  "cf.liveLocked": "In diretta — solo per i partecipanti iscritti e l'organizzatore"
+  "cf.liveLocked": "In diretta — solo per i partecipanti iscritti e l'organizzatore",
+  "cf.legendPast": "Cerchio pieno — c'è stata una competizione",
+  "cf.legendFuture": "Cerchio — è in programma una competizione"
  },
  "mk": {
   "wb.visibleAll": "Видливо за сите корисници регистрирани во апликацијата",
@@ -134,7 +150,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Ако учесник се откаже, неговото место автоматски го зема првиот резервен по редослед на пријавување.",
   "cf.confirmUnregister": "Да се одјавите од натпреварот? Вашето место ќе го земе првиот резервен.",
   "cf.hidden": "Скриено за другите",
-  "cf.liveLocked": "Во живо — само за пријавени учесници и организаторот"
+  "cf.liveLocked": "Во живо — само за пријавени учесници и организаторот",
+  "cf.legendPast": "Исполнет круг — имало е натпревар",
+  "cf.legendFuture": "Кружница — предстои натпревар"
  },
  "nl": {
   "wb.visibleAll": "Zichtbaar voor alle gebruikers die in de app zijn geregistreerd",
@@ -149,7 +167,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Als een deelnemer zich afmeldt, neemt de eerste reserve (op volgorde van inschrijving) automatisch de plek in.",
   "cf.confirmUnregister": "Afmelden voor de wedstrijd? Jouw plek gaat naar de eerste reserve.",
   "cf.hidden": "Verborgen voor anderen",
-  "cf.liveLocked": "Live — alleen voor ingeschreven deelnemers en de organisator"
+  "cf.liveLocked": "Live — alleen voor ingeschreven deelnemers en de organisator",
+  "cf.legendPast": "Gevulde cirkel — er was een wedstrijd",
+  "cf.legendFuture": "Cirkel — er komt een wedstrijd"
  },
  "pl": {
   "wb.visibleAll": "Widoczne dla wszystkich użytkowników zarejestrowanych w aplikacji",
@@ -164,7 +184,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Jeśli uczestnik zrezygnuje, jego miejsce automatycznie zajmuje pierwszy rezerwowy (wg kolejności zapisów).",
   "cf.confirmUnregister": "Wypisać się z zawodów? Twoje miejsce zajmie pierwszy rezerwowy.",
   "cf.hidden": "Ukryte dla pozostałych",
-  "cf.liveLocked": "Na żywo — tylko dla zapisanych uczestników i organizatora"
+  "cf.liveLocked": "Na żywo — tylko dla zapisanych uczestników i organizatora",
+  "cf.legendPast": "Pełne koło — odbyły się zawody",
+  "cf.legendFuture": "Okrąg — zawody się odbędą"
  },
  "ro": {
   "wb.visibleAll": "Vizibilă pentru toți utilizatorii înregistrați în aplicație",
@@ -179,7 +201,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Dacă un participant se retrage, locul este ocupat automat de prima rezervă (în ordinea înscrierii).",
   "cf.confirmUnregister": "Te retragi din competiție? Locul tău va fi ocupat de prima rezervă.",
   "cf.hidden": "Ascunsă pentru ceilalți",
-  "cf.liveLocked": "Live — doar pentru participanții înscriși și organizator"
+  "cf.liveLocked": "Live — doar pentru participanții înscriși și organizator",
+  "cf.legendPast": "Cerc plin — a avut loc o competiție",
+  "cf.legendFuture": "Cerc gol — urmează o competiție"
  },
  "ru": {
   "wb.visibleAll": "Видно всем пользователям, зарегистрированным в приложении",
@@ -194,7 +218,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Если участник откажется, его место автоматически займёт первый запасной (по порядку записи).",
   "cf.confirmUnregister": "Отписаться от соревнования? Ваше место займёт первый запасной.",
   "cf.hidden": "Скрыто от остальных",
-  "cf.liveLocked": "В реальном времени — только для записанных участников и организатора"
+  "cf.liveLocked": "В реальном времени — только для записанных участников и организатора",
+  "cf.legendPast": "Закрашенный круг — соревнование состоялось",
+  "cf.legendFuture": "Окружность — соревнование предстоит"
  },
  "sk": {
   "wb.visibleAll": "Viditeľné pre všetkých používateľov registrovaných v aplikácii",
@@ -209,7 +235,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Ak sa účastník odhlási, jeho miesto automaticky obsadí prvý náhradník v poradí prihlásenia.",
   "cf.confirmUnregister": "Odhlásiť sa zo súťaže? Vaše miesto obsadí prvý náhradník.",
   "cf.hidden": "Skryté pre ostatných",
-  "cf.liveLocked": "Naživo — iba pre prihlásených účastníkov a organizátora"
+  "cf.liveLocked": "Naživo — iba pre prihlásených účastníkov a organizátora",
+  "cf.legendPast": "Plný kruh — súťaž sa konala",
+  "cf.legendFuture": "Kruh — súťaž sa pripravuje"
  },
  "sr": {
   "wb.visibleAll": "Видљиво за све кориснике регистроване у апликацији",
@@ -224,7 +252,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Ако се учесник одјави, његово место аутоматски заузима први резервни по редоследу пријављивања.",
   "cf.confirmUnregister": "Одјавити се са такмичења? Ваше место ће заузети први резервни.",
   "cf.hidden": "Скривено за остале",
-  "cf.liveLocked": "Уживо — само за пријављене учеснике и организатора"
+  "cf.liveLocked": "Уживо — само за пријављене учеснике и организатора",
+  "cf.legendPast": "Попуњен круг — такмичење је одржано",
+  "cf.legendFuture": "Кружница — такмичење предстоји"
  },
  "tr": {
   "wb.visibleAll": "Uygulamada kayıtlı tüm kullanıcılar tarafından görülebilir",
@@ -239,7 +269,9 @@ export const vis11Translations = {
   "cf.reserveInfo": "Bir katılımcı vazgeçerse yeri, kayıt sırasına göre ilk yedek tarafından otomatik olarak alınır.",
   "cf.confirmUnregister": "Yarışma kaydınız silinsin mi? Yeriniz ilk yedeğe geçecek.",
   "cf.hidden": "Diğerlerinden gizli",
-  "cf.liveLocked": "Canlı — yalnızca kayıtlı katılımcılar ve organizatör için"
+  "cf.liveLocked": "Canlı — yalnızca kayıtlı katılımcılar ve organizatör için",
+  "cf.legendPast": "Dolu daire — yarışma yapıldı",
+  "cf.legendFuture": "Boş daire — yarışma yapılacak"
  },
  "uk": {
   "wb.visibleAll": "Видно всім користувачам, зареєстрованим у застосунку",
@@ -254,6 +286,8 @@ export const vis11Translations = {
   "cf.reserveInfo": "Якщо учасник відмовиться, його місце автоматично посяде перший запасний (за порядком запису).",
   "cf.confirmUnregister": "Відписатися від змагання? Ваше місце посяде перший запасний.",
   "cf.hidden": "Приховано від решти",
-  "cf.liveLocked": "Наживо — лише для записаних учасників і організатора"
+  "cf.liveLocked": "Наживо — лише для записаних учасників і організатора",
+  "cf.legendPast": "Заповнене коло — змагання відбулося",
+  "cf.legendFuture": "Коло — змагання попереду"
  }
 };

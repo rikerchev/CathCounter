@@ -15,6 +15,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import DialogSaveBar from "@/components/DialogSaveBar";
 import { matchRegistrations } from "@/lib/competitionLink";
 import { canSee, canFollow, isVisibleAll } from "@/lib/competitionLive";
+import { CompDayContent, CalendarLegend } from "@/components/CompDayMarker";
 
 // v6.038 — "Състезание в реално време": the competitions are opened by the date in the calendar and the filters by
 // country and region. After a date is picked and the filters are applied, the available competitions appear with their
@@ -159,7 +160,6 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
         <style>{`
           .cf-cal .rdp { margin: 0 auto; }
           .cf-cal .rdp-day_hasEvent { font-weight: 700; }
-          .cf-cal .rdp-day_hasEvent:not(.rdp-day_outside) { background-color: rgb(6 182 212 / 0.12); }
           .cf-cal .rdp-day_selected { background-color: rgb(6 182 212) !important; color: white !important; }
           .dark .cf-cal .rdp { color: hsl(var(--foreground)); }
           .dark .cf-cal .rdp-day_outside { opacity: 0.4; }
@@ -172,10 +172,12 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
             onSelect={(d) => setDate(d || null)}
             modifiers={{ hasEvent: (d) => eventDays.some((x) => isSameDay(x, d)) }}
             modifiersClassNames={{ hasEvent: "rdp-day_hasEvent" }}
+            components={{ DayContent: (props) => <CompDayContent date={props.date} compDays={eventDays} /> }}
             locale={getDateFnsLocale(lang)}
             weekStartsOn={1}
             className="rdp"
           />
+          <CalendarLegend />
         </div>
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-muted-foreground">
