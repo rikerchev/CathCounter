@@ -11,6 +11,7 @@ import DialogSaveBar from "@/components/DialogSaveBar";
 import GeoBoxMap from "@/components/GeoBoxMap";
 import { parseSectorsConfig } from "@/lib/competitionSectors";
 import { sectorGroupsFor } from "@/lib/sectorLabels";
+import { todayLocal } from "@/lib/reservationBoxes";
 import { searchPlaces } from "@/lib/placeSearch";
 import {
   parseBoxMap, stringifyBoxMap, isGeoMap, normLabel, nextLabel, autoLayoutGeo, suggestedLabels,
@@ -163,7 +164,14 @@ export default function BoxMapEditorDialog({ waterBody, availabilities = [], com
     try {
       const v = viewRef.current;
       const value = stringifyBoxMap({ v: 2, center: v.center, zoom: v.zoom, pins });
-      await base44.entities.WaterBody.update(waterBody.id, { box_map: value });
+      // v6.063 — through the server: the people who reserved a box that was moved on the map are told. Without the server function
+      // (an old deployment) the map is saved the old way.
+      try {
+        await base44.functions.invoke("save-reservation-period", { water_body_id: waterBody.id, today: todayLocal(), box_map: value });
+      } catch (e) {
+        if (e && (e.status === 403 || e.status === 401)) throw e;
+        await base44.entities.WaterBody.update(waterBody.id, { box_map: value });
+      }
       toast({ title: t("bm.saved") });
       if (onSaved) onSaved({ box_map: value });
       onClose();

@@ -6,6 +6,7 @@ import type { AuthUser } from "../middleware/auth.js";
 import { isAdmin } from "../middleware/auth.js";
 import { organizerCountry, selectCompetitionRecipients, unsubscribeUrl } from "../lib/competitionNotify.js";
 import { escapeHtml, mailLangFor, mailTextFor } from "../lib/competitionMailText.js";
+import { handleSaveReservationPeriod } from "../lib/reservationBoxChanges.js";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -47,6 +48,12 @@ export async function handleFunctionsRoute(
   user: AuthUser | null,
 ): Promise<Response> {
   const [name] = path;
+
+  // v6.063 — the owner of a water saves a reservation period / the map of its boxes: the reservations follow the changed boxes and the
+  // people who reserved an edited box are told (see lib/reservationBoxChanges.ts)
+  if (name === "save-reservation-period" && req.method === "POST") {
+    return handleSaveReservationPeriod(req, user);
+  }
 
   if (name === "notify-competition-users" && req.method === "POST") {
     try {

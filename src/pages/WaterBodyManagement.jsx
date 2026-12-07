@@ -25,6 +25,10 @@ import {
 import { downloadStandingsImage, downloadParticipantsImage, downloadDrawResultsImage } from "@/lib/standingsImage";
 import WaterBodyEditDialog from "@/components/WaterBodyEditDialog";
 import BoxMapEditorDialog from "@/components/BoxMapEditorDialog";
+import ReservationBoxMapEditor from "@/components/ReservationBoxMapEditor";
+import ReservationChangesDialog, { CANCEL_CHOICE } from "@/components/ReservationChangesDialog";
+import { parseBoxMap, isGeoMap, stringifyBoxMap, findPin, normLabel as normBoxLabel } from "@/lib/boxMap";
+import * as RB from "@/lib/reservationBoxes";
 import MerchantBanner from "@/components/MerchantBanner";
 import PendingMerchantApprovals from "@/components/PendingMerchantApprovals";
 import DialogSaveBar from "@/components/DialogSaveBar";
@@ -67,7 +71,30 @@ function fishingTypeLabel(value, t) {
 // v2.84 — boxCount only drives how many label cells appear in the editor
 // (see updateSectorRow); the actual per-box names/numbers live in `boxes`
 // and are what gets saved (see stringifySectorsConfig).
-const EMPTY_SECTOR_ROW = { name: "", boxCount: "", boxes: [] };
+const EMPTY_SECTOR_ROW = { name: "", boxCount: "", boxes: [], orig: [], pos: [] };
+
+// v6.063 — the pins of the (real-map) box map of a water body; a picture map of the old kind has none
+function geoPinsOf(boxMapJson) {
+  const m = parseBoxMap(boxMapJson);
+  return isGeoMap(m) ? m.pins : [];
+}
+
+// where the map in the dialog "Места" opens: the saved map, else the coordinates of the water, else Bulgaria
+function startViewFor(wb) {
+  const m = parseBoxMap(wb && wb.box_map);
+  if (isGeoMap(m)) return { center: m.center, zoom: m.zoom };
+  const lat = Number(wb && wb.latitude);
+  const lng = Number(wb && wb.longitude);
+  if (wb && wb.latitude != null && wb.longitude != null && Number.isFinite(lat) && Number.isFinite(lng)) return { center: { lat, lng }, zoom: 17 };
+  return { center: { lat: 42.7, lng: 25.3 }, zoom: 7 };
+}
+
+// the sentence of an error code of save-reservation-period
+function periodErrorText(err, t) {
+  const code = err && err.data && err.data.error;
+  const map = { invalid_dates: "wb.periodEndBeforeStart", need_one_box: "wb.needAtLeastOneBox", duplicate_labels: "rb.duplicate", target_taken: "rb.targetTaken" };
+  return map[code] ? t(map[code]) : (err && err.message) || "";
+}
 
 function formatDate(d, lang) {
   if (!d) return "—";
@@ -484,6 +511,14 @@ export default function WaterBodyManagement() {
   const [editWb, setEditWb] = useState(null);
   // v6.001 — the water body whose map of the boxes is being edited
   const [boxMapFor, setBoxMapFor] = useState(null);
+  // v6.063 — the map of the boxes inside the dialog "Места": where it opens, the view to save, the reservations that need a decision
+  const [mapView, setMapView] = useState(null);
+  const [mapKey, setMapKey] = useState(0);
+  const [mapOldScheme, setMapOldScheme] = useState(false);
+  const mapViewRef = useRef(null);
+  const [pendingSave, setPendingSave] = useState(null);
+  const [resolveChoices, setResolveChoices] = useState({});
+  const [savingPeriod, setSavingPeriod] = useState(false);
   const [showEditForm, setShowEditForm] = useState(false);
   const [downloadingId, setDownloadingId] = useState("");
   // v3.21 — the water body pending a brochure download, while
@@ -813,13 +848,21 @@ export default function WaterBodyManagement() {
     // when the water body has never had one saved yet.
     const remembered = parseSectorsConfig(wb.default_sectors_config);
     const n = 10;
-    const sectors = remembered.length > 0
-      ? remembered.map((s) => ({
-          name: s.name || "",
-          boxCount: String((s.boxes || []).length),
-          boxes: [...(s.boxes || [])],
-        }))
-      : [{ name: "", boxCount: String(n), boxes: Array.from({ length: n }, (_, i) => String(i + 1)) }];
+    // v6.063 — a box that already has a place on the map of the water starts on it
+    const savedPins = geoPinsOf(wb.box_map);
+    const pinOf = (label) => {
+      const p = savedPins.find((x) => normBoxLabel(x.label) === normBoxLabel(label));
+      return p ? { lat: p.lat, lng: p.lng } : null;
+    };
+    const sectors = RB.rowsFromGroups(
+      remembered.length > 0 ? remembered : [{ name: "", boxes: Array.from({ length: n }, (_, i) => String(i + 1)) }],
+      { pinOf },
+    );
+    const view = startViewFor(wb);
+    mapViewRef.current = view;
+    setMapView(view);
+    setMapOldScheme(!!parseBoxMap(wb.box_map) && !isGeoMap(parseBoxMap(wb.box_map)));
+    setMapKey((k) => k + 1);
     setSectorForm({
       date: "",
       end_date: "",
@@ -839,33 +882,22 @@ export default function WaterBodyManagement() {
   // in different pieces of state and this is simpler than threading a setter
   // through).
   function addResSectorRow() {
-    setSectorForm((f) => ({ ...f, sectors: [...f.sectors, EMPTY_SECTOR_ROW] }));
+    setSectorForm((f) => ({ ...f, sectors: [...f.sectors, { ...EMPTY_SECTOR_ROW }] }));
   }
 
+  // v6.063 — the rows keep two more arrays next to `boxes`: orig (the label a box had when the dialog was opened) and
+  // pos (its place on the map); lib/reservationBoxes.js keeps them in step
   function updateResSectorRow(index, field, value) {
     setSectorForm((f) => {
+      if (field === "boxCount") return { ...f, sectors: RB.setBoxCount(f.sectors, index, value) };
       const sectors = f.sectors.slice();
-      if (field === "boxCount") {
-        const n = Math.max(0, Number(value) || 0);
-        const oldBoxes = sectors[index].boxes || [];
-        const boxes = oldBoxes.slice(0, n);
-        for (let i = boxes.length; i < n; i++) boxes.push(String(i + 1));
-        sectors[index] = { ...sectors[index], boxCount: value, boxes };
-      } else {
-        sectors[index] = { ...sectors[index], [field]: value };
-      }
+      sectors[index] = { ...sectors[index], [field]: value };
       return { ...f, sectors };
     });
   }
 
   function updateResBoxLabel(sectorIndex, boxIndex, value) {
-    setSectorForm((f) => {
-      const sectors = f.sectors.slice();
-      const boxes = (sectors[sectorIndex].boxes || []).slice();
-      boxes[boxIndex] = value;
-      sectors[sectorIndex] = { ...sectors[sectorIndex], boxes };
-      return { ...f, sectors };
-    });
+    setSectorForm((f) => ({ ...f, sectors: RB.setBoxLabel(f.sectors, sectorIndex, boxIndex, value) }));
   }
 
   function removeResSectorRow(index) {
@@ -913,6 +945,11 @@ export default function WaterBodyManagement() {
       toast({ title: t("wb.errorCreating"), description: t("wb.needAtLeastOneBox"), variant: "destructive" });
       return;
     }
+    const createdList = RB.formBoxes(sectorForm.sectors);
+    if (RB.duplicateLabels(createdList).length > 0) {
+      toast({ title: t("wb.errorCreating"), description: t("rb.duplicate"), variant: "destructive" });
+      return;
+    }
     try {
       await base44.entities.SectorAvailability.create({
         water_body_id: sectorFor.id,
@@ -930,12 +967,24 @@ export default function WaterBodyManagement() {
       // above pre-fills from it instead of resetting to a blank default.
       // Never blocks/fails the actual opening above if this write can't go
       // through yet (e.g. the v3.06 migration not applied on this DB yet).
+      // v6.063 — also the places of the boxes on the map of the water (and the people who reserved a box that was moved on the
+      // map are told); the server does both. When it cannot, the layout is at least remembered the old way.
       try {
-        await base44.entities.WaterBody.update(sectorFor.id, {
+        await base44.functions.invoke("save-reservation-period", {
+          water_body_id: sectorFor.id,
+          today: RB.todayLocal(),
+          box_map: mapToSave(sectorFor, createdList, [], "", RB.todayLocal()),
           default_sectors_config: stringifySectorsConfig(sectorForm.sectors),
         });
       } catch (err) {
-        console.error("Failed to remember sector layout on water body:", err);
+        console.error("Failed to save the map / sector layout on the water body:", err);
+        try {
+          await base44.entities.WaterBody.update(sectorFor.id, {
+            default_sectors_config: stringifySectorsConfig(sectorForm.sectors),
+          });
+        } catch (err2) {
+          console.error("Failed to remember sector layout on water body:", err2);
+        }
       }
       toast({ title: t("wb.sectorsOpened") });
       setShowSectorForm(false);
@@ -952,26 +1001,41 @@ export default function WaterBodyManagement() {
   function openEditAvail(a, wb) {
     setEditingAvail(a);
     setSectorFor(wb);
+    const savedPins = geoPinsOf(wb.box_map);
+    const pinOf = (label) => {
+      const p = savedPins.find((x) => normBoxLabel(x.label) === normBoxLabel(label));
+      return p ? { lat: p.lat, lng: p.lng } : null;
+    };
+    const view = startViewFor(wb);
+    mapViewRef.current = view;
+    setMapView(view);
+    setMapOldScheme(!!parseBoxMap(wb.box_map) && !isGeoMap(parseBoxMap(wb.box_map)));
+    setMapKey((k) => k + 1);
     setSectorForm({
       date: a.date || "",
       end_date: a.end_date || "",
       fee_per_person: a.fee_per_person ? String(a.fee_per_person) : "",
       working_hours: a.working_hours || "",
-      sectors: sectorGroupsFor(a).map((g) => ({
-        name: g.name || "",
-        boxCount: String((g.boxes || []).length),
-        boxes: [...(g.boxes || [])],
-      })),
+      // v6.063 — orig = the label every box has now (to tell renamed and removed boxes after the change), pos = its place on the map
+      sectors: RB.rowsFromGroups(sectorGroupsFor(a), { markOrig: true, pinOf }),
     });
     setShowSectorForm(true);
   }
 
+  // v6.063 — the boxes can be changed at any time (also on the map). A renamed box gives its new label to its reservations; a removed
+  // box that is reserved for today or later first asks the owner for a new box (or a cancellation) for every such reservation;
+  // everything is saved by the server in one go and the people who reserved an edited box are told (functions: save-reservation-period).
   async function saveSectorAvailability(e) {
     e.preventDefault();
     if (!editingAvail) return;
     const total = totalBoxes(sectorForm.sectors);
     if (total < 1) {
       toast({ title: t("wb.errorSaving"), description: t("wb.needAtLeastOneBox"), variant: "destructive" });
+      return;
+    }
+    const diff = RB.diffPeriod(editingAvail, sectorForm.sectors);
+    if (RB.duplicateLabels(diff.list).length > 0) {
+      toast({ title: t("wb.errorSaving"), description: t("rb.duplicate"), variant: "destructive" });
       return;
     }
     const cfg = stringifySectorsConfig(sectorForm.sectors);
@@ -996,20 +1060,83 @@ export default function WaterBodyManagement() {
       toast({ title: t("wb.errorSaving"), description: `${t("wb.periodConflictDates")}: ${[...new Set(outside.map((r) => formatDateOnly(r.date, lang)))].join(", ")}`, variant: "destructive" });
       return;
     }
-    const labels = new Set(boxLabelsFor({ ...editingAvail, ...patch }));
-    const missing = [...new Set(active.filter((r) => !labels.has(String(r.sector_number))).map((r) => String(r.sector_number)))];
-    if (missing.length > 0) {
-      toast({ title: t("wb.errorSaving"), description: `${t("wb.periodConflictBoxes")}: ${missing.join(", ")}`, variant: "destructive" });
+    const today = RB.todayLocal();
+    const affected = RB.affectedReservations(diff.removed, active, today).map((r) => ({
+      id: r.id, name: r.reserved_by_name || "", phone: r.reserved_by_phone || "", date: r.date, label: String(r.sector_number),
+    }));
+    const ctx = { patch, diff, today, active, affected };
+    if (affected.length > 0) {
+      setResolveChoices({});
+      setPendingSave(ctx);
       return;
     }
+    await commitPeriod(ctx, {});
+  }
+
+  // the box map to store with the period: the placed boxes + the pins of everything else (undefined = nothing changed)
+  function mapToSave(wb, list, oldLabels, exceptAvailId, today) {
+    const savedPins = geoPinsOf(wb.box_map);
+    const used = RB.labelsUsedElsewhere(sectorAvail, wb.id, exceptAvailId, today);
+    const pins = RB.mergePins({ savedPins, list, oldLabels, usedElsewhere: used });
+    const key = (ps) => ps.map((p) => `${normBoxLabel(p.label)}@${Number(p.lat).toFixed(6)},${Number(p.lng).toFixed(6)}`).sort().join("|");
+    if (key(pins) === key(savedPins)) return undefined;
+    const v = mapViewRef.current || startViewFor(wb);
+    return stringifyBoxMap({ v: 2, center: v.center, zoom: v.zoom, pins });
+  }
+
+  // the free boxes for one reservation that has to move: the boxes of the new list that nobody has that day (after the renames and
+  // the other choices of the owner) and that no competition takes that day
+  function resolveOptionsFor(ctx, r, choices) {
+    const renameMap = new Map(ctx.diff.renames.map((x) => [x.from, x.to]));
+    const blocked = RB.blockedKeysOn(RB.competitionBlocks(competitions, sectorFor ? sectorFor.id : ""), r.date);
+    const taken = new Set();
+    for (const x of ctx.active) {
+      if (x.date !== r.date) continue;
+      if (ctx.affected.some((a) => a.id === x.id)) continue;
+      const lab = String(x.sector_number);
+      taken.add(renameMap.has(lab) ? renameMap.get(lab) : lab);
+    }
+    for (const a of ctx.affected) {
+      if (a.id !== r.id && a.date === r.date && choices[a.id] && choices[a.id] !== CANCEL_CHOICE) taken.add(choices[a.id]);
+    }
+    return ctx.diff.newLabels.filter((l) => !taken.has(l) && !RB.isLabelBlocked(l, blocked));
+  }
+
+  async function commitPeriod(ctx, choices) {
+    if (!editingAvail || !sectorFor) return;
+    setSavingPeriod(true);
     try {
-      await base44.entities.SectorAvailability.update(editingAvail.id, patch);
-      toast({ title: t("wb.periodUpdated") });
+      const reassign = ctx.affected.map((r) => ({ reservation_id: r.id, to: choices[r.id] === CANCEL_CHOICE ? null : choices[r.id] }));
+      const res = await base44.functions.invoke("save-reservation-period", {
+        availability_id: editingAvail.id,
+        today: ctx.today,
+        patch: ctx.patch,
+        renames: ctx.diff.renames,
+        reassign,
+        box_map: mapToSave(sectorFor, ctx.diff.list, ctx.diff.oldLabels, editingAvail.id, ctx.today),
+      });
+      toast({
+        title: t("wb.periodUpdated"),
+        description: res && res.notified > 0 ? `${t("rb.notified")}: ${res.notified}` : undefined,
+      });
+      setPendingSave(null);
       setShowSectorForm(false);
       setEditingAvail(null);
       await load();
     } catch (err) {
-      toast({ title: t("wb.errorSaving"), description: err.message, variant: "destructive" });
+      if (err && err.status === 409 && err.data && err.data.error === "unresolved") {
+        // somebody reserved a box that is being removed while the dialog was open: refresh and ask again
+        toast({ title: t("wb.errorSaving"), description: t("rb.staleReservations"), variant: "destructive" });
+        setPendingSave(null);
+        await load();
+      } else if (err && err.status === 409 && err.data && err.data.error === "outside_dates") {
+        toast({ title: t("wb.errorSaving"), description: `${t("wb.periodConflictDates")}: ${(err.data.dates || []).join(", ")}`, variant: "destructive" });
+        setPendingSave(null);
+      } else {
+        toast({ title: t("wb.errorSaving"), description: periodErrorText(err, t), variant: "destructive" });
+      }
+    } finally {
+      setSavingPeriod(false);
     }
   }
 
@@ -2715,6 +2842,23 @@ export default function WaterBodyManagement() {
         onSaved={(patch) => { setBoxMapFor((w) => (w ? { ...w, ...patch } : w)); load(); }}
       />
 
+      {/* v6.063 — removed boxes that are reserved: a new box or a cancellation for every such reservation before anything is saved */}
+      <ReservationChangesDialog
+        open={!!pendingSave}
+        affected={pendingSave ? pendingSave.affected : []}
+        choices={resolveChoices}
+        optionsFor={(r) => (pendingSave ? resolveOptionsFor(pendingSave, r, resolveChoices) : [])}
+        onChoose={(id, value) => setResolveChoices((c) => ({ ...c, [id]: value }))}
+        onConfirm={() => { if (pendingSave) commitPeriod(pendingSave, resolveChoices); }}
+        onClose={() => setPendingSave(null)}
+        saving={savingPeriod}
+        formatDate={(d) => formatDateOnly(d, lang)}
+        notifyCount={pendingSave ? new Set([
+          ...pendingSave.affected.map((r) => (pendingSave.active.find((x) => x.id === r.id) || {}).created_by_id),
+          ...RB.renamedReservations(pendingSave.diff.renames, pendingSave.active, pendingSave.today).map((r) => r.created_by_id),
+        ].filter(Boolean)).size : 0}
+      />
+
       <Dialog open={showSectorForm} onOpenChange={setShowSectorForm}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogSaveBar
@@ -2819,6 +2963,26 @@ export default function WaterBodyManagement() {
                 </span>
               </div>
             </div>
+
+            {/* v6.063 — the boxes on the interactive map of the water: the same thing as the list above (adding a box on the map
+                adds its number to the sector, a number typed above can be put on the map). Everything can be changed at any time;
+                the people who reserved a changed box are told. */}
+            {sectorFor && showSectorForm && (() => {
+              const list = RB.formBoxes(sectorForm.sectors);
+              const extra = RB.extraPinsOf(geoPinsOf(sectorFor.box_map), list);
+              return (
+                <ReservationBoxMapEditor
+                  key={`${sectorFor.id}-${mapKey}`}
+                  waterBody={sectorFor}
+                  sectors={sectorForm.sectors}
+                  onChange={(rows) => setSectorForm((f) => ({ ...f, sectors: rows }))}
+                  extraPins={extra}
+                  startView={mapView}
+                  onViewChange={(v) => { mapViewRef.current = v; }}
+                  oldScheme={mapOldScheme}
+                />
+              );
+            })()}
 
             {/* v2.96 — water body layout scheme, a purely visual reference
                 photo/map, uploaded once and reused across every future

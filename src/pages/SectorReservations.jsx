@@ -17,6 +17,7 @@ import ZoomableImage from "@/components/ZoomableImage";
 import DialogSaveBar from "@/components/DialogSaveBar";
 import BoxMapView from "@/components/BoxMapView";
 import { parseBoxMap, normLabel, hasPin } from "@/lib/boxMap";
+import { competitionBlocks, blockedKeysOn, isLabelBlocked } from "@/lib/reservationBoxes";
 
 function formatDate(d, lang) {
   if (!d) return "—";
@@ -76,6 +77,8 @@ export default function SectorReservations() {
   const [waterBodies, setWaterBodies] = useState([]);
   const [availabilities, setAvailabilities] = useState([]);
   const [reservations, setReservations] = useState([]);
+  // v6.063 — the competitions: a box that a competition uses on its day is not offered for reservation that day
+  const [competitions, setCompetitions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [reserveFor, setReserveFor] = useState(null);
   // v2.96 — was a free-typed integer (1..total_sectors); now a chosen label
@@ -110,6 +113,11 @@ export default function SectorReservations() {
 
       const allRes = await base44.entities.SectorReservation.list();
       setReservations((allRes || []).filter((r) => r.status === "active"));
+      try {
+        setCompetitions((await base44.entities.Competition.list("-date", 200)) || []);
+      } catch (err) {
+        console.error("competitions could not be loaded:", err);
+      }
     } catch (e) {
       toast({ title: t("sr.title"), description: e.message, variant: "destructive" });
     } finally {
@@ -164,9 +172,24 @@ export default function SectorReservations() {
   // here), it means "there's still at least one day with this many boxes
   // open" — a fair one-number summary for the card; the exact per-day
   // picture is what the reservation dialog's date-aware box grid enforces.
+  // v6.063 — the boxes a competition uses on that day (of this water) are not free either
+  function blockedOn(avail, date) {
+    return blockedKeysOn(competitionBlocks(competitions, avail.water_body_id), date);
+  }
+
+  function competitionsOn(avail, date) {
+    return competitionBlocks(competitions, avail.water_body_id).filter((b) => b.day === date);
+  }
+
   function freeCountFor(avail) {
     const days = datesInRange(avail.date, avail.end_date || avail.date);
-    const perDayFree = days.map((d) => avail.total_sectors - Object.keys(takenSectors(avail.id, d)).length);
+    const labels = boxLabelsFor(avail);
+    const perDayFree = days.map((d) => {
+      const taken = takenSectors(avail.id, d);
+      const blocked = blockedOn(avail, d);
+      if (blocked.size === 0 || labels.length === 0) return avail.total_sectors - Object.keys(taken).length;
+      return labels.filter((l) => !taken[l] && !isLabelBlocked(l, blocked)).length;
+    });
     return Math.max(...perDayFree);
   }
 
@@ -217,6 +240,10 @@ export default function SectorReservations() {
     const taken = takenSectors(avail.id, resDate);
     if (taken[sectorLabel]) {
       toast({ title: t("sr.sectorTaken"), description: t("sr.chooseAnotherSector"), variant: "destructive" });
+      return;
+    }
+    if (isLabelBlocked(sectorLabel, blockedOn(avail, resDate))) {
+      toast({ title: t("sr.sectorTaken"), description: t("rb.boxInCompetition"), variant: "destructive" });
       return;
     }
     // v3.12 — the owner's own follow-up request: made mandatory so a
@@ -504,6 +531,7 @@ export default function SectorReservations() {
                       const m = parseBoxMap(reserveFor.wb.box_map);
                       const all = boxLabelsFor(reserveFor.avail);
                       const takenNow = takenSectors(reserveFor.avail.id, resDate);
+                      const compNow = blockedOn(reserveFor.avail, resDate);
                       const out = {};
                       for (const p of m.pins) {
                         const inPeriod = all.some((l) => normLabel(l) === normLabel(p.label));
@@ -512,6 +540,8 @@ export default function SectorReservations() {
                           ? { tone: "empty" }
                           : takenNow[real]
                           ? { tone: "taken", bubble: `${t("sr.sector")} ${p.label} — ${t("sr.taken")}` }
+                          : isLabelBlocked(real, compNow)
+                          ? { tone: "taken", bubble: `${t("sr.sector")} ${p.label} — ${t("rb.inComp")}` }
                           : sectorLabel && normLabel(sectorLabel) === normLabel(p.label)
                           ? { tone: "mine", bubble: `${t("bm.yourBox")}: ${real}` }
                           : { tone: "free", bubble: `${t("sr.sector")} ${real}` };
@@ -522,7 +552,7 @@ export default function SectorReservations() {
                     onPinClick={(p) => {
                       const all = boxLabelsFor(reserveFor.avail);
                       const real = all.find((l) => normLabel(l) === normLabel(p.label));
-                      if (!real || takenSectors(reserveFor.avail.id, resDate)[real]) return;
+                      if (!real || takenSectors(reserveFor.avail.id, resDate)[real] || isLabelBlocked(real, blockedOn(reserveFor.avail, resDate))) return;
                       setSectorLabel((prev) => (prev === real ? "" : real));
                     }}
                     maxHeight="45vh"
@@ -552,6 +582,11 @@ export default function SectorReservations() {
                   no header. */}
               <div className="space-y-2">
                 <Label>{t("sr.sectorNumber")} *</Label>
+                {competitionsOn(reserveFor.avail, resDate).length > 0 && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                    {t("rb.compNote")} ({competitionsOn(reserveFor.avail, resDate).map((c) => c.title).filter(Boolean).join(", ")})
+                  </p>
+                )}
                 {labeledSectorGroupsFor(reserveFor.avail).map((group, gi) => (
                   <div key={gi} className="space-y-1">
                     {group.name && (
@@ -559,12 +594,14 @@ export default function SectorReservations() {
                     )}
                     <div className="flex flex-wrap gap-1.5">
                       {group.boxes.map((label) => {
-                        const taken = !!takenSectors(reserveFor.avail.id, resDate)[label];
+                        const inComp = isLabelBlocked(label, blockedOn(reserveFor.avail, resDate));
+                        const taken = !!takenSectors(reserveFor.avail.id, resDate)[label] || inComp;
                         return (
                           <button
                             key={label}
                             type="button"
                             disabled={taken}
+                            title={inComp ? t("rb.inComp") : undefined}
                             // v3.11 — toggle: clicking the already-selected
                             // box now un-marks it (back to nothing chosen)
                             // instead of only ever being replaceable by

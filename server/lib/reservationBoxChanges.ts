@@ -1,0 +1,463 @@
+import { waitUntil } from "@vercel/functions";
+import { sql } from "../db.js";
+import { sendEmail } from "./email.js";
+import { escapeHtml } from "./competitionMailText.js";
+import type { AuthUser } from "../middleware/auth.js";
+import { isAdmin } from "../middleware/auth.js";
+import { createMessage } from "../routes/messages.js";
+import { changeText, fillText } from "./reservationChangeText.js";
+
+// v6.063 — the owner of a water changes the boxes that can be reserved (adds, renames, moves on the map, removes them)
+// at any time. This function saves the period, brings the reservations in line and tells the people who reserved an
+// edited box (in-app inbox + push + e-mail):
+//   - a box that is RENAMED: its reservations get the new label and the person is told;
+//   - a box that is REMOVED while it is reserved for today or later: the owner gave every such reservation either a new free
+//     box for the same day (`reassign` -> to: "<label>") or cancelled it (to: null); the person is told;
+//   - a box that is MOVED on the map of the water (more than 8 m): the people who reserved it for today or later are told.
+// Past reservations are history and stay as they are. Only reservations are touched (competitions are not).
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MOVE_THRESHOLD_M = 8;
+
+export const normLabel = (s: unknown): string => String(s ?? "").replace(/\s+/g, "").toLowerCase();
+
+export interface Pin { label: string; lat: number; lng: number }
+
+/** The pins of a v2 (real map) box_map; anything else (v1 picture, empty, malformed) has no geographic pins. */
+export function parseGeoPins(raw: unknown): Pin[] {
+  if (!raw) return [];
+  try {
+    const m = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!m || typeof m !== "object" || (m as { v?: number }).v !== 2 || !Array.isArray((m as { pins?: unknown }).pins)) return [];
+    const out: Pin[] = [];
+    const seen = new Set<string>();
+    for (const p of (m as { pins: unknown[] }).pins) {
+      if (!p || typeof p !== "object") continue;
+      const q = p as { label?: unknown; lat?: unknown; lng?: unknown };
+      const label = String(q.label ?? "").trim();
+      const lat = Number(q.lat);
+      const lng = Number(q.lng);
+      if (!label || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
+      const k = normLabel(label);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ label, lat, lng });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const R = 6371000;
+  const rad = (x: number) => (x * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Pins present in both maps whose place changed by more than the threshold: normLabel -> label. */
+export function movedPins(oldPins: Pin[], newPins: Pin[], thresholdM = MOVE_THRESHOLD_M): Map<string, string> {
+  const before = new Map(oldPins.map((p) => [normLabel(p.label), p]));
+  const out = new Map<string, string>();
+  for (const p of newPins) {
+    const k = normLabel(p.label);
+    const o = before.get(k);
+    if (o && distanceM(o, p) > thresholdM) out.set(k, p.label);
+  }
+  return out;
+}
+
+interface Group { name: string; boxes: string[] }
+
+function parseGroups(json: unknown): Group[] {
+  if (!json) return [];
+  try {
+    const parsed = typeof json === "string" ? JSON.parse(json) : json;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((s) => s && typeof s === "object")
+      .map((s) => ({
+        name: String((s as { name?: unknown }).name ?? ""),
+        boxes: Array.isArray((s as { boxes?: unknown }).boxes) ? ((s as { boxes: unknown[] }).boxes).map((b) => String(b ?? "")) : [],
+      }))
+      .filter((s) => s.name.trim() && s.boxes.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+/** Every box label of a period — the same rule as src/lib/sectorLabels.js boxLabelsFor(). */
+export function labelsOfAvailability(a: { sectors_config?: unknown; box_labels?: unknown; total_sectors?: unknown }): string[] {
+  const groups = parseGroups(a.sectors_config);
+  if (groups.length > 0) return groups.flatMap((g) => g.boxes.map((b) => (g.name ? `${g.name}-${b}` : b)));
+  if (a.box_labels) {
+    try {
+      const arr = typeof a.box_labels === "string" ? JSON.parse(a.box_labels) : a.box_labels;
+      if (Array.isArray(arr) && arr.length > 0) return arr.map((x) => String(x ?? "").trim());
+    } catch {
+      /* fall through to the count */
+    }
+  }
+  const count = Math.max(0, Number(a.total_sectors) || 0);
+  return Array.from({ length: count }, (_, i) => String(i + 1));
+}
+
+export interface PlanReservation {
+  id: string;
+  date: string;
+  sector_number: string;
+  created_by_id: string | null;
+  reserved_by_name: string | null;
+}
+
+export interface Change {
+  id: string;
+  userId: string | null;
+  name: string;
+  type: "renamed" | "moved" | "reassigned" | "cancelled";
+  from: string;
+  to: string;
+  date: string;
+}
+
+export interface Update {
+  id: string;
+  sector_number?: string;
+  cancel?: boolean;
+}
+
+export interface PlanResult {
+  ok: boolean;
+  error?: string;
+  detail?: unknown;
+  updates: Update[];
+  changes: Change[];
+  unresolved: { id: string; date: string; label: string; name: string }[];
+  /** the label every reservation of the period has afterwards (cancelled ones are absent) */
+  finalLabel: Map<string, string>;
+}
+
+/**
+ * Pure planning of what happens to the reservations of ONE period when its boxes change.
+ *  newLabels  the boxes of the period after the change
+ *  renames    [{from, to}]  boxes that keep their place but get another label
+ *  reassign   [{reservation_id, to}]  for reservations whose box is removed (to: null = cancel the reservation)
+ */
+export function planReservationChanges(input: {
+  today: string;
+  newLabels: string[];
+  renames: { from: string; to: string }[];
+  reassign: { reservation_id: string; to: string | null }[];
+  reservations: PlanReservation[];
+}): PlanResult {
+  const res: PlanResult = { ok: true, updates: [], changes: [], unresolved: [], finalLabel: new Map() };
+  const newSet = new Set(input.newLabels);
+  const renameMap = new Map<string, string>();
+  for (const r of input.renames || []) {
+    if (!r || typeof r.from !== "string" || typeof r.to !== "string") continue;
+    if (r.from === r.to) continue;
+    if (!newSet.has(r.to)) return { ...res, ok: false, error: "rename_target_missing", detail: r.to };
+    renameMap.set(r.from, r.to);
+  }
+  const reassignMap = new Map<string, string | null>();
+  for (const a of input.reassign || []) {
+    if (a && typeof a.reservation_id === "string") reassignMap.set(a.reservation_id, a.to === null || a.to === undefined ? null : String(a.to));
+  }
+
+  const occupied = new Map<string, Set<string>>();
+  const occupy = (date: string, label: string) => {
+    let s = occupied.get(date);
+    if (!s) occupied.set(date, (s = new Set()));
+    s.add(label);
+  };
+  const pending: PlanReservation[] = [];
+
+  for (const r of input.reservations) {
+    const cur = String(r.sector_number);
+    const after = renameMap.has(cur) ? (renameMap.get(cur) as string) : cur;
+    if (newSet.has(after)) {
+      res.finalLabel.set(r.id, after);
+      occupy(r.date, after);
+      if (after !== cur) {
+        res.updates.push({ id: r.id, sector_number: after });
+        if (r.date >= input.today) res.changes.push({ id: r.id, userId: r.created_by_id, name: r.reserved_by_name || "", type: "renamed", from: cur, to: after, date: r.date });
+      }
+    } else if (r.date < input.today) {
+      // history: the reservation of a past day keeps its old label
+      res.finalLabel.set(r.id, cur);
+    } else {
+      pending.push(r);
+    }
+  }
+
+  for (const r of pending) {
+    const cur = String(r.sector_number);
+    if (!reassignMap.has(r.id)) {
+      res.unresolved.push({ id: r.id, date: r.date, label: cur, name: r.reserved_by_name || "" });
+      continue;
+    }
+    const to = reassignMap.get(r.id) as string | null;
+    if (to === null) {
+      res.updates.push({ id: r.id, cancel: true });
+      res.changes.push({ id: r.id, userId: r.created_by_id, name: r.reserved_by_name || "", type: "cancelled", from: cur, to: "", date: r.date });
+      continue;
+    }
+    if (!newSet.has(to) || (occupied.get(r.date) && (occupied.get(r.date) as Set<string>).has(to))) {
+      return { ...res, ok: false, error: "target_taken", detail: { id: r.id, to } };
+    }
+    occupy(r.date, to);
+    res.finalLabel.set(r.id, to);
+    res.updates.push({ id: r.id, sector_number: to });
+    res.changes.push({ id: r.id, userId: r.created_by_id, name: r.reserved_by_name || "", type: "reassigned", from: cur, to, date: r.date });
+  }
+
+  if (res.unresolved.length > 0) return { ...res, ok: false, error: "unresolved" };
+  return res;
+}
+
+/** Reservations (today or later) of the boxes that were moved on the map and are not already told about something else. */
+export function planMoves(input: {
+  today: string;
+  moved: Map<string, string>;
+  reservations: (PlanReservation & { label: string })[];
+  skipIds: Set<string>;
+}): Change[] {
+  const out: Change[] = [];
+  if (input.moved.size === 0) return out;
+  for (const r of input.reservations) {
+    if (input.skipIds.has(r.id) || r.date < input.today) continue;
+    if (!input.moved.has(normLabel(r.label))) continue;
+    out.push({ id: r.id, userId: r.created_by_id, name: r.reserved_by_name || "", type: "moved", from: r.label, to: r.label, date: r.date });
+  }
+  return out;
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+function formatDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : String(iso || "");
+}
+
+async function ensureColumns(): Promise<void> {
+  const stmts = [
+    `ALTER TABLE water_bodies ADD COLUMN IF NOT EXISTS box_map TEXT`,
+    `ALTER TABLE water_bodies ADD COLUMN IF NOT EXISTS default_sectors_config TEXT`,
+    `ALTER TABLE sector_availabilities ADD COLUMN IF NOT EXISTS sectors_config TEXT`,
+    `ALTER TABLE sector_availabilities ADD COLUMN IF NOT EXISTS box_labels TEXT`,
+    `ALTER TABLE sector_availabilities ADD COLUMN IF NOT EXISTS working_hours TEXT`,
+  ];
+  for (const s of stmts) {
+    try {
+      await sql.unsafe(s);
+    } catch (e) {
+      console.warn("[save-reservation-period] column check failed:", (e as Error).message);
+    }
+  }
+}
+
+interface Body {
+  availability_id?: string;
+  water_body_id?: string;
+  today?: string;
+  patch?: {
+    date?: string;
+    end_date?: string;
+    total_sectors?: number;
+    fee_per_person?: number;
+    sectors_config?: string;
+    box_labels?: string;
+    working_hours?: string;
+  };
+  box_map?: string | null;
+  default_sectors_config?: string | null;
+  renames?: { from: string; to: string }[];
+  reassign?: { reservation_id: string; to: string | null }[];
+}
+
+export async function handleSaveReservationPeriod(req: Request, user: AuthUser | null): Promise<Response> {
+  try {
+    if (!user) return json({ error: "Unauthorized" }, 401);
+    const body = ((await req.json().catch(() => ({}))) || {}) as Body;
+    const today = typeof body.today === "string" && DATE_RE.test(body.today) ? body.today : new Date().toISOString().slice(0, 10);
+    await ensureColumns();
+
+    let avail: Record<string, unknown> | null = null;
+    if (body.availability_id) {
+      const rows = await sql`SELECT * FROM sector_availabilities WHERE id = ${body.availability_id}`;
+      if (!rows.length) return json({ error: "Period not found" }, 404);
+      avail = rows[0] as Record<string, unknown>;
+    }
+    const wbId = String(avail ? avail.water_body_id : body.water_body_id || "");
+    if (!wbId) return json({ error: "Missing water body" }, 400);
+    const wbRows = await sql`SELECT * FROM water_bodies WHERE id = ${wbId}`;
+    if (!wbRows.length) return json({ error: "Water body not found" }, 404);
+    const wb = wbRows[0] as Record<string, unknown>;
+    const allowed = isAdmin(user) || wb.created_by_id === user.id || (avail && avail.created_by_id === user.id);
+    if (!allowed) return json({ error: "Forbidden" }, 403);
+
+    const patch = body.patch;
+    if (avail && !patch) return json({ error: "Missing patch" }, 400);
+
+    // ---- the period and its reservations
+    let plan: PlanResult | null = null;
+    let periodReservations: PlanReservation[] = [];
+    if (avail && patch) {
+      const date = String(patch.date || "");
+      const endDate = String(patch.end_date || patch.date || "");
+      if (!DATE_RE.test(date) || !DATE_RE.test(endDate) || endDate < date) return json({ error: "invalid_dates" }, 400);
+      const total = Math.floor(Number(patch.total_sectors));
+      if (!Number.isFinite(total) || total < 1) return json({ error: "need_one_box" }, 400);
+      const sectorsConfig = String(patch.sectors_config ?? "").slice(0, 60000);
+      const boxLabels = String(patch.box_labels ?? "").slice(0, 60000);
+      const newLabels = labelsOfAvailability({ sectors_config: sectorsConfig, box_labels: boxLabels, total_sectors: total });
+      if (new Set(newLabels.map(normLabel)).size !== newLabels.length) return json({ error: "duplicate_labels" }, 400);
+
+      const rrows = await sql<{ id: string; date: string; sector_number: unknown; created_by_id: string | null; reserved_by_name: string | null }[]>`
+        SELECT id, date, sector_number, created_by_id, reserved_by_name FROM sector_reservations
+        WHERE availability_id = ${String(avail.id)} AND status = 'active'
+      `;
+      periodReservations = rrows.map((r) => ({ id: r.id, date: String(r.date), sector_number: String(r.sector_number), created_by_id: r.created_by_id, reserved_by_name: r.reserved_by_name }));
+      const outside = periodReservations.filter((r) => r.date < date || r.date > endDate);
+      if (outside.length > 0) return json({ error: "outside_dates", dates: [...new Set(outside.map((r) => r.date))] }, 409);
+
+      plan = planReservationChanges({
+        today,
+        newLabels,
+        renames: Array.isArray(body.renames) ? body.renames : [],
+        reassign: Array.isArray(body.reassign) ? body.reassign : [],
+        reservations: periodReservations,
+      });
+      if (!plan.ok) {
+        return json({ error: plan.error || "plan_failed", detail: plan.detail ?? null, unresolved: plan.unresolved }, plan.error === "unresolved" ? 409 : 400);
+      }
+    }
+
+    // ---- boxes moved on the map of the water
+    const mapProvided = body.box_map !== undefined && body.box_map !== null;
+    const newMap = mapProvided ? String(body.box_map).slice(0, 400000) : "";
+    const moved = mapProvided ? movedPins(parseGeoPins(wb.box_map), parseGeoPins(newMap)) : new Map<string, string>();
+    let moveChanges: Change[] = [];
+    if (moved.size > 0) {
+      const wrows = await sql<{ id: string; date: string; sector_number: unknown; availability_id: string | null; created_by_id: string | null; reserved_by_name: string | null }[]>`
+        SELECT id, date, sector_number, availability_id, created_by_id, reserved_by_name FROM sector_reservations
+        WHERE water_body_id = ${wbId} AND status = 'active' AND date >= ${today}
+      `;
+      const cancelledIds = new Set((plan ? plan.updates : []).filter((u) => u.cancel).map((u) => u.id));
+      const told = new Set((plan ? plan.changes : []).map((c) => c.id));
+      moveChanges = planMoves({
+        today,
+        moved,
+        skipIds: new Set([...cancelledIds, ...told]),
+        reservations: wrows.map((r) => ({
+          id: r.id,
+          date: String(r.date),
+          sector_number: String(r.sector_number),
+          created_by_id: r.created_by_id,
+          reserved_by_name: r.reserved_by_name,
+          label: plan && plan.finalLabel.has(r.id) ? (plan.finalLabel.get(r.id) as string) : String(r.sector_number),
+        })),
+      });
+    }
+
+    // ---- save, all or nothing
+    await sql.begin(async (tx) => {
+      if (avail && patch && plan) {
+        const total = Math.floor(Number(patch.total_sectors));
+        await tx`
+          UPDATE sector_availabilities SET
+            date = ${String(patch.date)}, end_date = ${String(patch.end_date || patch.date)}, total_sectors = ${total},
+            fee_per_person = ${Number(patch.fee_per_person) || 0},
+            sectors_config = ${String(patch.sectors_config ?? "")}, box_labels = ${String(patch.box_labels ?? "")},
+            working_hours = ${String(patch.working_hours ?? "")}, updated_at = now()
+          WHERE id = ${String(avail.id)}
+        `;
+        for (const u of plan.updates) {
+          if (u.cancel) await tx`UPDATE sector_reservations SET status = 'cancelled', updated_at = now() WHERE id = ${u.id}`;
+          else if (u.sector_number !== undefined) await tx`UPDATE sector_reservations SET sector_number = ${u.sector_number}, updated_at = now() WHERE id = ${u.id}`;
+        }
+      }
+      if (mapProvided) await tx`UPDATE water_bodies SET box_map = ${newMap}, updated_at = now() WHERE id = ${wbId}`;
+      if (typeof body.default_sectors_config === "string") {
+        await tx`UPDATE water_bodies SET default_sectors_config = ${body.default_sectors_config.slice(0, 60000)}, updated_at = now() WHERE id = ${wbId}`;
+      }
+    });
+
+    // ---- tell the people (after the save; never fails the request)
+    const changes = [...(plan ? plan.changes : []), ...moveChanges].filter((c) => c.userId && c.userId !== user.id);
+    const people = new Set(changes.map((c) => c.userId as string));
+    if (changes.length > 0) {
+      waitUntil(notifyPeople(changes, user, String(wb.name || ""), wbId, String(avail ? avail.id : wbId)));
+    }
+    const count = (t: Change["type"]) => [...(plan ? plan.changes : []), ...moveChanges].filter((c) => c.type === t).length;
+    return json({
+      ok: true,
+      notified: people.size,
+      renamed: plan ? plan.updates.filter((u) => u.sector_number !== undefined).length - count("reassigned") : 0,
+      reassigned: count("reassigned"),
+      cancelled: count("cancelled"),
+      moved: count("moved"),
+    });
+  } catch (e) {
+    console.error("[save-reservation-period]", e);
+    return json({ error: (e as Error).message }, 500);
+  }
+}
+
+async function notifyPeople(changes: Change[], owner: AuthUser, wbName: string, wbId: string, scopeId: string): Promise<void> {
+  const ids = [...new Set(changes.map((c) => c.userId as string))];
+  let users: { id: string; email: string | null; language?: string | null }[] = [];
+  try {
+    users = await sql<{ id: string; email: string | null; language: string | null }[]>`SELECT id, email, language FROM users WHERE id IN ${sql(ids)}`;
+  } catch {
+    try {
+      users = await sql<{ id: string; email: string | null }[]>`SELECT id, email FROM users WHERE id IN ${sql(ids)}`;
+    } catch (e) {
+      console.warn("[save-reservation-period] users could not be read:", (e as Error).message);
+      return;
+    }
+  }
+  const byId = new Map(users.map((u) => [u.id, u]));
+  for (const uid of ids) {
+    const u = byId.get(uid);
+    const txt = changeText(u ? u.language : null);
+    const mine = changes.filter((c) => c.userId === uid);
+    const lines = mine.map((c) =>
+      fillText(txt[c.type], { wb: wbName, from: c.from, to: c.to, date: formatDate(c.date) }),
+    );
+    const body = lines.join("\n");
+    try {
+      await createMessage({
+        senderId: owner.id,
+        senderName: owner.full_name || owner.email || "",
+        scope: "reservation",
+        scopeId,
+        scopeTitle: wbName,
+        kind: "reservation",
+        title: txt.title,
+        body,
+        link: `/sector-reservations?water_body=${encodeURIComponent(wbId)}`,
+        units: [{ id: `u:${uid}`, name: mine[0].name || "—", userId: uid }],
+        push: true,
+      });
+    } catch (e) {
+      console.warn("[save-reservation-period] inbox message failed:", (e as Error).message);
+    }
+    if (u && u.email) {
+      try {
+        await sendEmail({
+          to: u.email,
+          subject: `${txt.title} — ${wbName}`,
+          html: `<p>${escapeHtml(body).replace(/\n/g, "<br>")}</p>`,
+        });
+      } catch (e) {
+        console.error(`[save-reservation-period] e-mail to ${u.email} failed:`, (e as Error).message);
+      }
+    }
+  }
+}

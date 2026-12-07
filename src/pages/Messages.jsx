@@ -111,7 +111,7 @@ function InboxTab({ onChanged }) {
             {isOpen && m.link && (
               <div className="mt-2 pl-6">
                 <Button size="sm" variant="outline" className="min-h-[36px] text-xs" onClick={() => navigate(m.link)}>
-                  {m.scope === "league" ? t("inb.open.league") : t("inb.open.competition")}
+                  {m.scope === "league" ? t("inb.open.league") : m.scope === "reservation" ? t("inb.open.reservation") : t("inb.open.competition")}
                 </Button>
               </div>
             )}
