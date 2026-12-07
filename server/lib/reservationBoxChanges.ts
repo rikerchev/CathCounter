@@ -117,10 +117,12 @@ export interface Change {
   id: string;
   userId: string | null;
   name: string;
-  type: "renamed" | "moved" | "reassigned" | "cancelled";
+  type: "renamed" | "moved" | "reassigned" | "cancelled" | "edited";
   from: string;
   to: string;
   date: string;
+  /** only `edited`: the day of the reservation before the change */
+  oldDate?: string;
 }
 
 export interface Update {
@@ -428,7 +430,7 @@ async function notifyPeople(changes: Change[], owner: AuthUser, wbName: string, 
     const txt = changeText(u ? u.language : null);
     const mine = changes.filter((c) => c.userId === uid);
     const lines = mine.map((c) =>
-      fillText(txt[c.type], { wb: wbName, from: c.from, to: c.to, date: formatDate(c.date) }),
+      fillText(txt[c.type], { wb: wbName, from: c.from, to: c.to, date: formatDate(c.date), olddate: formatDate(c.oldDate || c.date) }),
     );
     const body = lines.join("\n");
     try {
@@ -459,5 +461,45 @@ async function notifyPeople(changes: Change[], owner: AuthUser, wbName: string, 
         console.error(`[save-reservation-period] e-mail to ${u.email} failed:`, (e as Error).message);
       }
     }
+  }
+}
+
+/**
+ * v6.064 — the owner of a water corrected ONE reservation by hand (another box and / or another day; the entity update is done
+ * by the client): the person who reserved is told (inbox + push + e-mail, own language).
+ * Body: { reservation_id, from_box, from_date }  (the state before the change; the new one is read from the reservation).
+ */
+export async function handleNotifyReservationEdit(req: Request, user: AuthUser | null): Promise<Response> {
+  try {
+    if (!user) return json({ error: "Unauthorized" }, 401);
+    const body = ((await req.json().catch(() => ({}))) || {}) as { reservation_id?: string; from_box?: string; from_date?: string };
+    if (!body.reservation_id) return json({ error: "Missing reservation" }, 400);
+    const rrows = await sql`SELECT * FROM sector_reservations WHERE id = ${body.reservation_id}`;
+    if (!rrows.length) return json({ error: "Reservation not found" }, 404);
+    const r = rrows[0] as Record<string, unknown>;
+    const wbRows = await sql`SELECT * FROM water_bodies WHERE id = ${String(r.water_body_id || "")}`;
+    if (!wbRows.length) return json({ error: "Water body not found" }, 404);
+    const wb = wbRows[0] as Record<string, unknown>;
+    let availCreator: unknown = null;
+    if (r.availability_id) {
+      const arows = await sql`SELECT created_by_id FROM sector_availabilities WHERE id = ${String(r.availability_id)}`;
+      availCreator = arows.length ? (arows[0] as Record<string, unknown>).created_by_id : null;
+    }
+    if (!(isAdmin(user) || wb.created_by_id === user.id || (availCreator && availCreator === user.id))) return json({ error: "Forbidden" }, 403);
+
+    const toBox = String(r.sector_number ?? "");
+    const toDate = String(r.date ?? "").slice(0, 10);
+    const fromBox = String(body.from_box ?? toBox);
+    const fromDate = DATE_RE.test(String(body.from_date || "")) ? String(body.from_date) : toDate;
+    const holder = r.created_by_id ? String(r.created_by_id) : "";
+    if (r.status === "cancelled" || !holder || holder === user.id || (fromBox === toBox && fromDate === toDate)) {
+      return json({ ok: true, notified: 0 });
+    }
+    const change: Change = { id: String(r.id), userId: holder, name: String(r.reserved_by_name || ""), type: "edited", from: fromBox, to: toBox, date: toDate, oldDate: fromDate };
+    waitUntil(notifyPeople([change], user, String(wb.name || ""), String(wb.id), String(r.availability_id || wb.id)));
+    return json({ ok: true, notified: 1 });
+  } catch (e) {
+    console.error("[notify-reservation-edit]", e);
+    return json({ error: (e as Error).message }, 500);
   }
 }

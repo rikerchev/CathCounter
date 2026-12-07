@@ -1183,7 +1183,19 @@ export default function WaterBodyManagement() {
         date: f.date,
         sector_number: f.box,
       });
-      toast({ title: t("wb.reservationUpdated") });
+      // v6.064 — a changed box / day: the person who reserved is told (inbox + push + e-mail). A failure here never loses the change.
+      let notified = 0;
+      if (String(r.sector_number) !== f.box || String(r.date || "").slice(0, 10) !== f.date) {
+        try {
+          const res = await base44.functions.invoke("notify-reservation-edit", {
+            reservation_id: r.id, from_box: String(r.sector_number ?? ""), from_date: String(r.date || "").slice(0, 10),
+          });
+          notified = (res && res.notified) || 0;
+        } catch (notifyErr) {
+          console.warn("[notify-reservation-edit]", notifyErr);
+        }
+      }
+      toast({ title: t("wb.reservationUpdated"), description: notified > 0 ? `${t("rb.notified")}: ${notified}` : undefined });
       setEditRes(null);
       await load();
     } catch (err) {

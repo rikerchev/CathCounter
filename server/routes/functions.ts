@@ -6,7 +6,7 @@ import type { AuthUser } from "../middleware/auth.js";
 import { isAdmin } from "../middleware/auth.js";
 import { organizerCountry, selectCompetitionRecipients, unsubscribeUrl } from "../lib/competitionNotify.js";
 import { escapeHtml, mailLangFor, mailTextFor } from "../lib/competitionMailText.js";
-import { handleSaveReservationPeriod } from "../lib/reservationBoxChanges.js";
+import { handleSaveReservationPeriod, handleNotifyReservationEdit } from "../lib/reservationBoxChanges.js";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -53,6 +53,10 @@ export async function handleFunctionsRoute(
   // people who reserved an edited box are told (see lib/reservationBoxChanges.ts)
   if (name === "save-reservation-period" && req.method === "POST") {
     return handleSaveReservationPeriod(req, user);
+  }
+  // v6.064 — the owner corrected one reservation (box / day) by hand: the person who reserved is told
+  if (name === "notify-reservation-edit" && req.method === "POST") {
+    return handleNotifyReservationEdit(req, user);
   }
 
   if (name === "notify-competition-users" && req.method === "POST") {
