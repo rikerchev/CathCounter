@@ -623,3 +623,93 @@ async function notifyOwnersOfAnswer(ownerIds: string[], holder: AuthUser, r: Rec
     }
   }
 }
+
+/**
+ * v6.069 — the owner(s) of the water (and the creator of the period) are told when somebody reserves a box ("created": inbox + push; the
+ * e-mail of a new reservation is sent by notify-sector-reservation) and when the person cancels his reservation ("cancelled": inbox +
+ * push + e-mail). Own language of every owner. Never throws.
+ */
+export async function notifyOwnersOfReservationEvent(r: Record<string, unknown>, holder: AuthUser, event: "created" | "cancelled"): Promise<number> {
+  try {
+    const wbRows = await sql`SELECT * FROM water_bodies WHERE id = ${String(r.water_body_id || "")}`;
+    const wb = (wbRows[0] || {}) as Record<string, unknown>;
+    const ownerIds = new Set<string>();
+    if (wb.created_by_id) ownerIds.add(String(wb.created_by_id));
+    if (r.availability_id) {
+      const arows = await sql`SELECT created_by_id FROM sector_availabilities WHERE id = ${String(r.availability_id)}`;
+      const c = arows.length ? (arows[0] as Record<string, unknown>).created_by_id : null;
+      if (c) ownerIds.add(String(c));
+    }
+    ownerIds.delete(holder.id);
+    const ids = [...ownerIds];
+    if (ids.length === 0) return 0;
+    let users: { id: string; email: string | null; language?: string | null }[] = [];
+    try {
+      users = await sql<{ id: string; email: string | null; language: string | null }[]>`SELECT id, email, language FROM users WHERE id IN ${sql(ids)}`;
+    } catch {
+      users = await sql<{ id: string; email: string | null }[]>`SELECT id, email FROM users WHERE id IN ${sql(ids)}`;
+    }
+    const wbName = String(wb.name || r.water_body_name || "");
+    const name = String(r.reserved_by_name || holder.full_name || holder.email || "");
+    const extra = [String(r.reserved_by_phone || "").trim(), String(r.arrival_time || "").trim()].filter(Boolean).join(", ");
+    const who = extra ? ` (${extra})` : "";
+    for (const u of users) {
+      const txt = changeText(u.language);
+      const title = event === "created" ? txt.newResTitle : txt.cancelResTitle;
+      const text = fillText(event === "created" ? txt.newResBody : txt.cancelResBody, {
+        wb: wbName, name, who, to: String(r.sector_number ?? ""), date: formatDate(String(r.date ?? "")),
+      });
+      let duplicate = false;
+      try {
+        const res = await createMessage({
+          senderId: holder.id,
+          senderName: holder.full_name || holder.email || "",
+          scope: "reservation",
+          scopeId: String(wb.id || r.water_body_id || ""),
+          scopeTitle: wbName,
+          kind: "reservation",
+          title,
+          body: text,
+          link: "/water-body-management",
+          units: [{ id: `u:${u.id}`, name: "—", userId: u.id }],
+          extKey: `res-${event}:${String(r.id)}:${u.id}`,
+          push: true,
+        });
+        duplicate = !!res.duplicate;
+      } catch (e) {
+        console.warn(`[reservation ${event}] inbox message failed:`, (e as Error).message);
+      }
+      if (event === "cancelled" && !duplicate && u.email) {
+        try {
+          await sendEmail({ to: u.email, subject: `${title} — ${wbName}`, html: `<p>${escapeHtml(text)}</p>` });
+        } catch (e) {
+          console.error(`[reservation ${event}] e-mail to ${u.email} failed:`, (e as Error).message);
+        }
+      }
+    }
+    return ids.length;
+  } catch (e) {
+    console.error(`[reservation ${event}] owners could not be told:`, (e as Error).message);
+    return 0;
+  }
+}
+
+/** POST notify-reservation-event { reservation_id, event: "cancelled" } — called by the person who cancelled his own reservation. */
+export async function handleReservationEvent(req: Request, user: AuthUser | null): Promise<Response> {
+  try {
+    if (!user) return json({ error: "Unauthorized" }, 401);
+    const body = ((await req.json().catch(() => ({}))) || {}) as { reservation_id?: string; event?: string };
+    if (!body.reservation_id) return json({ error: "Missing reservation" }, 400);
+    if (body.event !== "cancelled") return json({ error: "Unknown event" }, 400);
+    const rrows = await sql`SELECT * FROM sector_reservations WHERE id = ${body.reservation_id}`;
+    if (!rrows.length) return json({ error: "Reservation not found" }, 404);
+    const r = rrows[0] as Record<string, unknown>;
+    if (!r.created_by_id || (r.created_by_id !== user.id && !isAdmin(user))) return json({ error: "Forbidden" }, 403);
+    if (r.status !== "cancelled") return json({ ok: true, notified: 0 });
+    waitUntil(notifyOwnersOfReservationEvent(r, user, "cancelled"));
+    return json({ ok: true, notified: 1 });
+  } catch (e) {
+    console.error("[notify-reservation-event]", e);
+    return json({ error: (e as Error).message }, 500);
+  }
+}

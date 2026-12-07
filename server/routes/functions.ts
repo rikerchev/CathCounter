@@ -6,7 +6,7 @@ import type { AuthUser } from "../middleware/auth.js";
 import { isAdmin } from "../middleware/auth.js";
 import { organizerCountry, selectCompetitionRecipients, unsubscribeUrl } from "../lib/competitionNotify.js";
 import { escapeHtml, mailLangFor, mailTextFor } from "../lib/competitionMailText.js";
-import { handleSaveReservationPeriod, handleNotifyReservationEdit, handleAnswerReservationChange } from "../lib/reservationBoxChanges.js";
+import { handleSaveReservationPeriod, handleNotifyReservationEdit, handleAnswerReservationChange, handleReservationEvent, notifyOwnersOfReservationEvent } from "../lib/reservationBoxChanges.js";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -61,6 +61,10 @@ export async function handleFunctionsRoute(
   // v6.068 — the person who reserved confirms / declines the change of his reservation
   if (name === "answer-reservation-change" && req.method === "POST") {
     return handleAnswerReservationChange(req, user);
+  }
+  // v6.069 — the person cancelled his own reservation: the owner of the water is told (inbox + push + e-mail)
+  if (name === "notify-reservation-event" && req.method === "POST") {
+    return handleReservationEvent(req, user);
   }
 
   if (name === "notify-competition-users" && req.method === "POST") {
@@ -488,6 +492,9 @@ export async function handleFunctionsRoute(
           }
         }
       })());
+
+      // v6.069 — and the owner(s) get it in the inbox + a phone notification too (the e-mail above stays as it was)
+      waitUntil(notifyOwnersOfReservationEvent(reservation as Record<string, unknown>, user, "created"));
 
       return json({ notifiedOwner: !!ownerEmail, notifiedUser: !!user.email });
     } catch (error) {

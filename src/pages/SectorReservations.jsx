@@ -313,6 +313,12 @@ export default function SectorReservations() {
     try {
       await base44.entities.SectorReservation.update(r.id, { status: "cancelled" });
       toast({ title: t("sr.reservationCancelled") });
+      // v6.069 — the owner of the water is told (inbox + phone notification + e-mail); a failure here never undoes the cancellation
+      try {
+        await base44.functions.invoke("notify-reservation-event", { reservation_id: r.id, event: "cancelled" });
+      } catch (err) {
+        console.warn("notify-reservation-event failed:", err);
+      }
       await load();
     } catch (e) {
       toast({ title: t("sr.errorReserving"), description: e.message, variant: "destructive" });

@@ -13,6 +13,10 @@ export interface ChangeText {
   answerConfirmed: string;
   answerDeclined: string;
   confirmHint: string;
+  newResTitle: string;
+  newResBody: string;
+  cancelResTitle: string;
+  cancelResBody: string;
 }
 
 export const CHANGE_TEXT: Record<string, ChangeText> = {
@@ -27,6 +31,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} потвърди променената резервация (бокс {to}, {date}).",
     answerDeclined: "{wb}: {name} отказа резервацията (бокс {to}, {date}). Боксът е свободен отново.",
     confirmHint: "Потвърдете или откажете в „Съобщения“.",
+    newResTitle: "Нова резервация",
+    newResBody: "{wb}: {name}{who} резервира бокс {to} за {date}.",
+    cancelResTitle: "Отказана резервация",
+    cancelResBody: "{wb}: {name}{who} отказа резервацията си за бокс {to} ({date}). Боксът е свободен отново.",
   },
   en: {
     title: "Change to your reservation",
@@ -39,6 +47,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} confirmed the changed reservation (box {to}, {date}).",
     answerDeclined: "{wb}: {name} declined the reservation (box {to}, {date}). The box is free again.",
     confirmHint: "Confirm or decline in “Messages”.",
+    newResTitle: "New reservation",
+    newResBody: "{wb}: {name}{who} reserved box {to} for {date}.",
+    cancelResTitle: "Reservation cancelled",
+    cancelResBody: "{wb}: {name}{who} cancelled the reservation for box {to} ({date}). The box is free again.",
   },
   cs: {
     title: "Změna vaší rezervace",
@@ -51,6 +63,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} potvrdil(a) změněnou rezervaci (box {to}, {date}).",
     answerDeclined: "{wb}: {name} zrušil(a) rezervaci (box {to}, {date}). Box je opět volný.",
     confirmHint: "Potvrďte nebo odmítněte v „Zprávách“.",
+    newResTitle: "Nová rezervace",
+    newResBody: "{wb}: {name}{who} si rezervoval(a) box {to} na {date}.",
+    cancelResTitle: "Zrušená rezervace",
+    cancelResBody: "{wb}: {name}{who} zrušil(a) rezervaci boxu {to} ({date}). Box je opět volný.",
   },
   de: {
     title: "Änderung Ihrer Reservierung",
@@ -63,6 +79,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} hat die geänderte Reservierung bestätigt (Platz {to}, {date}).",
     answerDeclined: "{wb}: {name} hat die Reservierung abgelehnt (Platz {to}, {date}). Der Platz ist wieder frei.",
     confirmHint: "Bestätigen oder lehnen Sie unter „Nachrichten“ ab.",
+    newResTitle: "Neue Reservierung",
+    newResBody: "{wb}: {name}{who} hat Platz {to} für den {date} reserviert.",
+    cancelResTitle: "Reservierung storniert",
+    cancelResBody: "{wb}: {name}{who} hat die Reservierung für Platz {to} storniert ({date}). Der Platz ist wieder frei.",
   },
   es: {
     title: "Cambio en su reserva",
@@ -75,6 +95,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} ha confirmado la reserva modificada (puesto {to}, {date}).",
     answerDeclined: "{wb}: {name} ha rechazado la reserva (puesto {to}, {date}). El puesto vuelve a estar libre.",
     confirmHint: "Confirme o rechace en «Mensajes».",
+    newResTitle: "Nueva reserva",
+    newResBody: "{wb}: {name}{who} ha reservado el puesto {to} para el {date}.",
+    cancelResTitle: "Reserva cancelada",
+    cancelResBody: "{wb}: {name}{who} ha cancelado la reserva del puesto {to} ({date}). El puesto vuelve a estar libre.",
   },
   fr: {
     title: "Modification de votre réservation",
@@ -87,6 +111,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb} : {name} a confirmé la réservation modifiée (poste {to}, {date}).",
     answerDeclined: "{wb} : {name} a refusé la réservation (poste {to}, {date}). Le poste est de nouveau libre.",
     confirmHint: "Confirmez ou refusez dans « Messages ».",
+    newResTitle: "Nouvelle réservation",
+    newResBody: "{wb} : {name}{who} a réservé le poste {to} pour le {date}.",
+    cancelResTitle: "Réservation annulée",
+    cancelResBody: "{wb} : {name}{who} a annulé la réservation du poste {to} ({date}). Le poste est de nouveau libre.",
   },
   hu: {
     title: "A foglalása megváltozott",
@@ -99,6 +127,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} megerősítette a módosított foglalást ({to} hely, {date}).",
     answerDeclined: "{wb}: {name} elutasította a foglalást ({to} hely, {date}). A hely újra szabad.",
     confirmHint: "Erősítse meg vagy utasítsa el az „Üzenetek” között.",
+    newResTitle: "Új foglalás",
+    newResBody: "{wb}: {name}{who} lefoglalta a(z) {to} helyet {date} napjára.",
+    cancelResTitle: "Lemondott foglalás",
+    cancelResBody: "{wb}: {name}{who} lemondta a(z) {to} hely foglalását ({date}). A hely újra szabad.",
   },
   it: {
     title: "Modifica della sua prenotazione",
@@ -111,6 +143,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} ha confermato la prenotazione modificata (postazione {to}, {date}).",
     answerDeclined: "{wb}: {name} ha rifiutato la prenotazione (postazione {to}, {date}). La postazione è di nuovo libera.",
     confirmHint: "Confermi o rifiuti in «Messaggi».",
+    newResTitle: "Nuova prenotazione",
+    newResBody: "{wb}: {name}{who} ha prenotato la postazione {to} per il {date}.",
+    cancelResTitle: "Prenotazione annullata",
+    cancelResBody: "{wb}: {name}{who} ha annullato la prenotazione della postazione {to} ({date}). La postazione è di nuovo libera.",
   },
   mk: {
     title: "Промена на вашата резервација",
@@ -123,6 +159,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} ја потврди променетата резервација (бокс {to}, {date}).",
     answerDeclined: "{wb}: {name} ја одби резервацијата (бокс {to}, {date}). Боксот е повторно слободен.",
     confirmHint: "Потврдете или одбијте во „Пораки“.",
+    newResTitle: "Нова резервација",
+    newResBody: "{wb}: {name}{who} резервираше бокс {to} за {date}.",
+    cancelResTitle: "Откажана резервација",
+    cancelResBody: "{wb}: {name}{who} ја откажа резервацијата за бокс {to} ({date}). Боксот е повторно слободен.",
   },
   nl: {
     title: "Wijziging van uw reservering",
@@ -135,6 +175,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} heeft de gewijzigde reservering bevestigd (plek {to}, {date}).",
     answerDeclined: "{wb}: {name} heeft de reservering geweigerd (plek {to}, {date}). De plek is weer vrij.",
     confirmHint: "Bevestig of weiger bij ‘Berichten’.",
+    newResTitle: "Nieuwe reservering",
+    newResBody: "{wb}: {name}{who} heeft plek {to} gereserveerd voor {date}.",
+    cancelResTitle: "Reservering geannuleerd",
+    cancelResBody: "{wb}: {name}{who} heeft de reservering voor plek {to} geannuleerd ({date}). De plek is weer vrij.",
   },
   pl: {
     title: "Zmiana w Twojej rezerwacji",
@@ -147,6 +191,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} potwierdził(a) zmienioną rezerwację (stanowisko {to}, {date}).",
     answerDeclined: "{wb}: {name} odrzucił(a) rezerwację (stanowisko {to}, {date}). Stanowisko jest znów wolne.",
     confirmHint: "Potwierdź lub odrzuć w „Wiadomościach”.",
+    newResTitle: "Nowa rezerwacja",
+    newResBody: "{wb}: {name}{who} zarezerwował(a) stanowisko {to} na {date}.",
+    cancelResTitle: "Rezerwacja anulowana",
+    cancelResBody: "{wb}: {name}{who} anulował(a) rezerwację stanowiska {to} ({date}). Stanowisko jest znów wolne.",
   },
   ro: {
     title: "Modificare la rezervarea dvs.",
@@ -159,6 +207,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} a confirmat rezervarea modificată (postul {to}, {date}).",
     answerDeclined: "{wb}: {name} a refuzat rezervarea (postul {to}, {date}). Postul este din nou liber.",
     confirmHint: "Confirmați sau refuzați în „Mesaje”.",
+    newResTitle: "Rezervare nouă",
+    newResBody: "{wb}: {name}{who} a rezervat postul {to} pentru {date}.",
+    cancelResTitle: "Rezervare anulată",
+    cancelResBody: "{wb}: {name}{who} a anulat rezervarea postului {to} ({date}). Postul este din nou liber.",
   },
   ru: {
     title: "Изменение вашей брони",
@@ -171,6 +223,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} подтвердил(а) изменённую бронь (бокс {to}, {date}).",
     answerDeclined: "{wb}: {name} отказался(ась) от брони (бокс {to}, {date}). Бокс снова свободен.",
     confirmHint: "Подтвердите или откажитесь в «Сообщениях».",
+    newResTitle: "Новая бронь",
+    newResBody: "{wb}: {name}{who} забронировал(а) бокс {to} на {date}.",
+    cancelResTitle: "Бронь отменена",
+    cancelResBody: "{wb}: {name}{who} отменил(а) бронь бокса {to} ({date}). Бокс снова свободен.",
   },
   sk: {
     title: "Zmena vašej rezervácie",
@@ -183,6 +239,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} potvrdil(a) zmenenú rezerváciu (box {to}, {date}).",
     answerDeclined: "{wb}: {name} odmietol(a) rezerváciu (box {to}, {date}). Box je opäť voľný.",
     confirmHint: "Potvrďte alebo odmietnite v „Správach“.",
+    newResTitle: "Nová rezervácia",
+    newResBody: "{wb}: {name}{who} si rezervoval(a) box {to} na {date}.",
+    cancelResTitle: "Zrušená rezervácia",
+    cancelResBody: "{wb}: {name}{who} zrušil(a) rezerváciu boxu {to} ({date}). Box je opäť voľný.",
   },
   sr: {
     title: "Promena vaše rezervacije",
@@ -195,6 +255,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} je potvrdio/la izmenjenu rezervaciju (boks {to}, {date}).",
     answerDeclined: "{wb}: {name} je odbio/la rezervaciju (boks {to}, {date}). Boks je ponovo slobodan.",
     confirmHint: "Potvrdite ili odbijte u „Porukama“.",
+    newResTitle: "Nova rezervacija",
+    newResBody: "{wb}: {name}{who} je rezervisao/la boks {to} za {date}.",
+    cancelResTitle: "Otkazana rezervacija",
+    cancelResBody: "{wb}: {name}{who} je otkazao/la rezervaciju boksa {to} ({date}). Boks je ponovo slobodan.",
   },
   tr: {
     title: "Rezervasyonunuzda değişiklik",
@@ -207,6 +271,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} değiştirilen rezervasyonu onayladı (yer {to}, {date}).",
     answerDeclined: "{wb}: {name} rezervasyonu reddetti (yer {to}, {date}). Yer yeniden boş.",
     confirmHint: "“Mesajlar” bölümünde onaylayın veya reddedin.",
+    newResTitle: "Yeni rezervasyon",
+    newResBody: "{wb}: {name}{who} {date} için {to} numaralı yeri rezerve etti.",
+    cancelResTitle: "Rezervasyon iptal edildi",
+    cancelResBody: "{wb}: {name}{who} {to} numaralı yerin rezervasyonunu iptal etti ({date}). Yer yeniden boş.",
   },
   uk: {
     title: "Зміна у вашому бронюванні",
@@ -219,6 +287,10 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     answerConfirmed: "{wb}: {name} підтвердив(ла) змінене бронювання (бокс {to}, {date}).",
     answerDeclined: "{wb}: {name} відмовився(лась) від бронювання (бокс {to}, {date}). Бокс знову вільний.",
     confirmHint: "Підтвердьте або відмовтесь у «Повідомленнях».",
+    newResTitle: "Нове бронювання",
+    newResBody: "{wb}: {name}{who} забронював(ла) бокс {to} на {date}.",
+    cancelResTitle: "Бронювання скасовано",
+    cancelResBody: "{wb}: {name}{who} скасував(ла) бронювання бокса {to} ({date}). Бокс знову вільний.",
   },
 };
 
