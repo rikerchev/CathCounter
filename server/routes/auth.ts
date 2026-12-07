@@ -5,6 +5,7 @@ import { hashPassword, verifyPassword } from "../lib/password.js";
 import { signToken } from "../lib/jwt.js";
 import { randomOtpCode, randomToken, sha256Hex } from "../lib/hash.js";
 import { sendEmail } from "../lib/email.js";
+import { clearEvents, clientIp, isLimited, recordEvent } from "../lib/rateLimit.js";
 import { buildGoogleAuthUrl, exchangeGoogleCode, isGoogleConfigured } from "../lib/googleOAuth.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { isAdmin } from "../middleware/auth.js";
@@ -57,10 +58,25 @@ function unsubscribePage(lang: string, kind: "confirm" | "done" | "invalid", for
 const OTP_TTL_MINUTES = 15;
 const RESET_TTL_MINUTES = 60;
 
+// v6.071 — the limits of the sign-in flows (see lib/rateLimit.ts). All counted in the database, so they hold across
+// serverless instances. The per-e-mail limits are counted together with the IP, so a stranger cannot lock the real owner
+// of an e-mail out by failing on purpose from another address; the IP-only limit stops one address from trying many accounts.
+const TOO_MANY = "Твърде много опити. Опитайте отново след малко.";
+function tooMany(): Response {
+  return new Response(JSON.stringify({ error: TOO_MANY }), { status: 429, headers: { "content-type": "application/json", "retry-after": "900" } });
+}
+const normEmail = (e: unknown) => String(e ?? "").trim().toLowerCase().slice(0, 200);
+// HTML-escape for text that a stranger typed and that goes into an e-mail (name, phone, message)
+function esc(v: unknown): string {
+  return String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 async function issueOtp(email: string, purpose: "verify_email" | "password_reset") {
   const code = randomOtpCode();
   const hash = await sha256Hex(code);
   const expires = new Date(Date.now() + OTP_TTL_MINUTES * 60_000);
+  // v6.071 — only the newest code of an e-mail is valid (every resend used to ADD one more valid code, which made guessing easier)
+  await sql`UPDATE otp_codes SET consumed_at = now() WHERE email = ${email} AND purpose = ${purpose} AND consumed_at IS NULL`;
   await sql`
     INSERT INTO otp_codes (email, code_hash, purpose, expires_at)
     VALUES (${email}, ${hash}, ${purpose}, ${expires})
@@ -153,9 +169,10 @@ async function notifyAdminsOfNewUser(newUser: {
   phone?: string | null;
   referredBy?: string | null;
 }): Promise<void> {
-  const who = newUser.full_name ? `${newUser.full_name} (${newUser.email})` : newUser.email;
-  const phoneLine = newUser.phone ? `<p><b>Телефон:</b> ${newUser.phone}</p>` : "";
-  const referredByLine = newUser.referredBy ? `<p><b>Регистриран чрез:</b> ${newUser.referredBy}</p>` : "";
+  // v6.071 — what a stranger typed at registration is escaped before it goes into the e-mail to the administrators
+  const who = esc(newUser.full_name ? `${newUser.full_name} (${newUser.email})` : newUser.email);
+  const phoneLine = newUser.phone ? `<p><b>Телефон:</b> ${esc(newUser.phone)}</p>` : "";
+  const referredByLine = newUser.referredBy ? `<p><b>Регистриран чрез:</b> ${esc(newUser.referredBy)}</p>` : "";
   await notifyAdmins(
     "Нов потребител в CatchCount",
     `<p>Регистрира се нов потребител: <b>${who}</b>.</p>${phoneLine}${referredByLine}`,
@@ -296,6 +313,12 @@ export async function handleAuthRoute(
     // src/lib/AuthContext.jsx).
     const { email, password, acceptedTerms, full_name, phone, ref, merchant } = await req.json();
     if (!email || !password) return json({ error: "Missing email or password" }, 400);
+    if (typeof email !== "string" || typeof password !== "string") return json({ error: "Invalid input" }, 400);
+    if (password.length < 6) return json({ error: "Паролата трябва да е поне 6 символа" }, 400);
+    // v6.071 — at most 10 registrations / re-sent codes per hour from one address
+    const regIp = clientIp(req);
+    if (await isLimited("register", regIp, 10, 60)) return tooMany();
+    await recordEvent("register", regIp);
     // v2.98 — the checkbox is required client-side too (Register.jsx), this
     // is the actual enforcement. A Google sign-in has no registration form
     // of its own to carry a checkbox, so those accounts (and every account
@@ -383,6 +406,17 @@ export async function handleAuthRoute(
   // ---- POST /api/auth/resend-otp { email } ----
   if (action === "resend-otp" && req.method === "POST") {
     const { email } = await req.json();
+    if (typeof email !== "string" || !email) return json({ error: "Missing email" }, 400);
+    // v6.071 — only for an account that still waits for its e-mail to be confirmed (the code is a one-time way IN to that
+    // account, never to an already confirmed one); at most 3 codes per 10 minutes and 6 per hour for an e-mail, 20 per hour for an address.
+    // The answer is the same in every case, so it does not tell whether the e-mail is registered.
+    const ek = normEmail(email);
+    const ip = clientIp(req);
+    if ((await isLimited("otp_send", ek, 3, 10)) || (await isLimited("otp_send", ek, 6, 60)) || (await isLimited("otp_send_ip", ip, 20, 60))) return tooMany();
+    await recordEvent("otp_send", ek);
+    await recordEvent("otp_send_ip", ip);
+    const pending = await sql<{ id: string }[]>`SELECT id FROM users WHERE lower(email) = ${ek} AND email_verified = FALSE`;
+    if (!pending.length) return json({ success: true });
     const code = await issueOtp(email, "verify_email");
     await trySendEmail({
       to: email,
@@ -395,14 +429,29 @@ export async function handleAuthRoute(
   // ---- POST /api/auth/verify-otp { email, otpCode } -> { access_token } ----
   if (action === "verify-otp" && req.method === "POST") {
     const { email, otpCode } = await req.json();
-    const hash = await sha256Hex(otpCode);
+    if (typeof email !== "string" || typeof otpCode !== "string" || !email || !otpCode) return json({ error: "Невалиден или изтекъл код" }, 400);
+    // v6.071 — 5 wrong codes in 15 minutes (per e-mail + address, and 30 per address) close the door for a while; after 5 wrong
+    // codes for an e-mail from anywhere the code itself is cancelled, so a new one has to be asked for.
+    const ek = normEmail(email);
+    const ip = clientIp(req);
+    if ((await isLimited("otp_fail", `${ek}|${ip}`, 5, 15)) || (await isLimited("otp_fail_ip", ip, 30, 15))) return tooMany();
+    const hash = await sha256Hex(otpCode.trim());
+    // only an account that still waits for its e-mail to be confirmed can be opened with a code
     const rows = await sql`
-      SELECT id FROM otp_codes
-      WHERE email = ${email} AND code_hash = ${hash} AND purpose = 'verify_email'
-        AND consumed_at IS NULL AND expires_at > now()
-      ORDER BY created_at DESC LIMIT 1
+      SELECT o.id FROM otp_codes o JOIN users u ON u.email = o.email
+      WHERE o.email = ${email} AND o.code_hash = ${hash} AND o.purpose = 'verify_email'
+        AND o.consumed_at IS NULL AND o.expires_at > now() AND u.email_verified = FALSE
+      ORDER BY o.created_at DESC LIMIT 1
     `;
-    if (!rows.length) return json({ error: "Невалиден или изтекъл код" }, 400);
+    if (!rows.length) {
+      await recordEvent("otp_fail", `${ek}|${ip}`);
+      await recordEvent("otp_fail_ip", ip);
+      await recordEvent("otp_fail_email", ek);
+      if (await isLimited("otp_fail_email", ek, 8, 15)) {
+        await sql`UPDATE otp_codes SET consumed_at = now() WHERE email = ${email} AND purpose = 'verify_email' AND consumed_at IS NULL`;
+      }
+      return json({ error: "Невалиден или изтекъл код" }, 400);
+    }
 
     await sql`UPDATE otp_codes SET consumed_at = now() WHERE id = ${rows[0].id}`;
     const userRows = await sql<AuthUser[]>`
@@ -417,13 +466,21 @@ export async function handleAuthRoute(
   // ---- POST /api/auth/login { email, password } -> { access_token } ----
   if (action === "login" && req.method === "POST") {
     const { email, password } = await req.json();
+    if (typeof email !== "string" || typeof password !== "string") return json({ error: "Грешен имейл или парола" }, 401);
+    // v6.071 — 8 wrong passwords in 15 minutes for an e-mail from one address, 40 from one address in total
+    const lk = `${normEmail(email)}|${clientIp(req)}`;
+    const lip = clientIp(req);
+    if ((await isLimited("login_fail", lk, 8, 15)) || (await isLimited("login_fail_ip", lip, 40, 15))) return tooMany();
     const rows = await sql<Array<AuthUser & { password_hash: string | null }>>`
       SELECT * FROM users WHERE email = ${email}
     `;
     const u = rows[0];
     if (!u || !u.password_hash || !(await verifyPassword(password, u.password_hash))) {
+      await recordEvent("login_fail", lk);
+      await recordEvent("login_fail_ip", lip);
       return json({ error: "Грешен имейл или парола" }, 401);
     }
+    await clearEvents("login_fail", lk);
     await recordLogin(u.id, ipCountry(req));
     const token = signToken({ sub: u.id, email: u.email, role: u.role });
     return json({ access_token: token, user: publicUser(u) });
@@ -472,12 +529,18 @@ export async function handleAuthRoute(
     }
 
     const profile = await exchangeGoogleCode(code);
+    // v6.071 — Google says this e-mail is not confirmed: such an account cannot be linked to (or opened as) the account of that e-mail
+    if ((profile as { email_verified?: unknown }).email_verified === false) return json({ error: "Google email is not verified" }, 403);
     let rows = await sql<AuthUser[]>`SELECT * FROM users WHERE google_id = ${profile.sub}`;
     if (!rows.length) {
       rows = await sql<AuthUser[]>`SELECT * FROM users WHERE email = ${profile.email}`;
       if (rows.length) {
+        // v6.071 — an account that was never confirmed (somebody may have registered this e-mail with a password of his own) loses
+        // that password when the real owner of the e-mail signs in with Google, so nobody keeps a way in through it
+        const wasUnconfirmed = rows[0].email_verified === false;
         rows = await sql<AuthUser[]>`
-          UPDATE users SET google_id = ${profile.sub}, email_verified = TRUE
+          UPDATE users SET google_id = ${profile.sub}, email_verified = TRUE,
+            password_hash = CASE WHEN ${wasUnconfirmed} THEN NULL ELSE password_hash END
           WHERE id = ${rows[0].id} RETURNING *
         `;
       } else {
@@ -514,7 +577,16 @@ export async function handleAuthRoute(
     // Full-page browser redirect back to the SPA; the frontend's base44Client
     // shim reads the token from the URL fragment and stores it (mirrors how
     // base44's own `access_token=` URL param + app-params.js bootstrap worked).
-    const dest = new URL(returnTo, env.PUBLIC_APP_URL);
+    // v6.071 — the token goes ONLY back to this app: a returnTo that points to another site (an absolute address, "//host", "/\\host")
+    // is replaced by the start page, otherwise a crafted sign-in link would hand the token of the person to a stranger's site
+    const appOrigin = new URL(env.PUBLIC_APP_URL).origin;
+    let dest: URL;
+    try {
+      dest = new URL(returnTo, env.PUBLIC_APP_URL);
+    } catch {
+      dest = new URL("/", env.PUBLIC_APP_URL);
+    }
+    if (dest.origin !== appOrigin || !/^\/(?![/\\])/.test(returnTo)) dest = new URL("/", env.PUBLIC_APP_URL);
     dest.hash = `access_token=${token}`;
     return redirect(dest.toString());
   }
@@ -522,6 +594,13 @@ export async function handleAuthRoute(
   // ---- POST /api/auth/reset-password-request { email } ----
   if (action === "reset-password-request" && req.method === "POST") {
     const { email } = await req.json();
+    if (typeof email !== "string" || !email) return json({ success: true });
+    // v6.071 — at most 3 links per hour for an e-mail, 20 per hour from an address (the answer stays the same)
+    const rk = normEmail(email);
+    const rip = clientIp(req);
+    if ((await isLimited("reset_req", rk, 3, 60)) || (await isLimited("reset_req_ip", rip, 20, 60))) return json({ success: true });
+    await recordEvent("reset_req", rk);
+    await recordEvent("reset_req_ip", rip);
     const rows = await sql`SELECT id FROM users WHERE email = ${email}`;
     if (rows.length) {
       const token = randomToken();
@@ -545,6 +624,9 @@ export async function handleAuthRoute(
   // ---- POST /api/auth/reset-password { resetToken, newPassword } ----
   if (action === "reset-password" && req.method === "POST") {
     const { resetToken, newPassword } = await req.json();
+    if (typeof resetToken !== "string" || typeof newPassword !== "string" || !resetToken) return json({ error: "Линкът е невалиден или изтекъл" }, 400);
+    if (newPassword.length < 6) return json({ error: "Паролата трябва да е поне 6 символа" }, 400);
+    if (await isLimited("reset_fail_ip", clientIp(req), 20, 15)) return tooMany();
     const hash = await sha256Hex(resetToken);
     const rows = await sql`
       SELECT id, email FROM otp_codes
@@ -552,7 +634,10 @@ export async function handleAuthRoute(
         AND consumed_at IS NULL AND expires_at > now()
       LIMIT 1
     `;
-    if (!rows.length) return json({ error: "Линкът е невалиден или изтекъл" }, 400);
+    if (!rows.length) {
+      await recordEvent("reset_fail_ip", clientIp(req));
+      return json({ error: "Линкът е невалиден или изтекъл" }, 400);
+    }
 
     const passwordHash = await hashPassword(newPassword);
     await sql`UPDATE users SET password_hash = ${passwordHash} WHERE email = ${rows[0].email}`;

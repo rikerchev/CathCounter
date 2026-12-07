@@ -128,6 +128,11 @@ export async function ensurePushTables(): Promise<void> {
     )
   `);
   await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id)`);
+  // v6.071 — Row Level Security like every other table (the app connects as the owner of the tables and is exempt; this only closes
+  // the automatic API of Supabase to them - push_config holds the private key of the notifications)
+  for (const t of ["push_config", "push_subscriptions"]) {
+    try { await sql.unsafe(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`); } catch (e) { console.warn(`[webPush] RLS on ${t}:`, (e as Error)?.message); }
+  }
   tablesEnsured = true;
 }
 

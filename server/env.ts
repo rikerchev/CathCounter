@@ -16,6 +16,15 @@ function optional(name: string, fallback = ""): string {
   return process.env[name] ?? fallback;
 }
 
+// v6.071 — without JWT_SECRET the sign-in tokens are signed with a value that is public (it is in this file): anybody could then forge a token for
+// any account. The server does not refuse to start (that would take the site down at once) but says so loudly in the logs of every cold start.
+if (process.env.NODE_ENV === "production" || process.env.VERCEL) {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret === "dev-insecure-secret-change-me" || secret.length < 24) {
+    console.error("[SECURITY] JWT_SECRET is missing, default or shorter than 24 characters - set a long random value in the environment variables NOW (every sign-in token can be forged otherwise).");
+  }
+}
+
 export const env = {
   // --- core ---
   PORT: Number(optional("PORT", "8787")),

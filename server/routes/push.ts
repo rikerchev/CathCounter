@@ -6,6 +6,26 @@ import { ensurePushTables, getVapidKeys, sendWebPush } from "../lib/webPush.js";
 import { pauseText } from "../lib/pushText.js";
 import { saveRaceCopy, applyPushTally } from "./messages.js";
 
+// v6.071 — the push services of the browsers: Chrome / Edge / Samsung (FCM), Firefox, Safari, Windows
+function isPushServiceEndpoint(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443")) return false;
+    const h = u.hostname.toLowerCase();
+    return (
+      h === "fcm.googleapis.com" ||
+      h === "android.googleapis.com" ||
+      h === "updates.push.services.mozilla.com" ||
+      h.endsWith(".push.services.mozilla.com") ||
+      h === "web.push.apple.com" ||
+      h.endsWith(".push.apple.com") ||
+      h.endsWith(".notify.windows.com")
+    );
+  } catch {
+    return false;
+  }
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -109,6 +129,8 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     const p256dh = body.keys && typeof body.keys.p256dh === "string" ? body.keys.p256dh : "";
     const auth = body.keys && typeof body.keys.auth === "string" ? body.keys.auth : "";
     if (!/^https:\/\//i.test(endpoint) || endpoint.length > 2000 || !p256dh || !auth) return json({ error: "Invalid subscription" }, 400);
+    // v6.071 — the server later POSTs to this address: only the push services of the browsers are accepted (not any https address)
+    if (!isPushServiceEndpoint(endpoint)) return json({ error: "Invalid subscription" }, 400);
     await ensurePushTables();
     // the same device can change hands (another account on the same phone): the endpoint is the key
     await sql`

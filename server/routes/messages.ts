@@ -71,6 +71,10 @@ export function ensureInboxTables(): Promise<void> {
       await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_inbox_recipients_message ON inbox_recipients(message_id)`);
       // v6.070 — a message made of fixed texts (reservations) keeps {k, v} here, so every reader sees it in the language of HIS app
       await sql.unsafe(`ALTER TABLE inbox_messages ADD COLUMN IF NOT EXISTS i18n TEXT`);
+      // v6.071 — Row Level Security like every other table (the app is the owner of the tables and is exempt; it closes the automatic API of Supabase)
+      for (const t of ["inbox_messages", "inbox_recipients"]) {
+        try { await sql.unsafe(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`); } catch (e) { console.warn(`[messages] RLS on ${t}:`, (e as Error)?.message); }
+      }
     })().catch((e) => {
       tablesEnsured = null;
       throw e;

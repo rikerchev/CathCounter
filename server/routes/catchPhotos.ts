@@ -3,6 +3,7 @@ import { absoluteUrl } from "../lib/url.js";
 import { env } from "../env.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { gcPhotoId } from "../lib/photoGc.js";
+import { isLimited, recordEvent } from "../lib/rateLimit.js";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -52,6 +53,8 @@ export async function handleCatchPhotosRoute(
     if (!ALLOWED_TYPES.has(contentType)) {
       return json({ error: "Unsupported image type" }, 415);
     }
+    // v6.071 — at most 300 photos per hour for an account (a long offline backlog still fits), so one account cannot fill the database
+    if (await isLimited("photo_upload", user.id, 300, 60)) return json({ error: "Too many photos" }, 429);
     const body = new Uint8Array(await req.arrayBuffer());
     if (body.byteLength === 0) return json({ error: "Empty file" }, 400);
     if (body.byteLength > MAX_BYTES) {
@@ -63,6 +66,7 @@ export async function handleCatchPhotosRoute(
       VALUES (${body}, ${contentType}, ${body.byteLength}, ${user.id})
       RETURNING id
     `;
+    await recordEvent("photo_upload", user.id);
     const photoId = rows[0].id;
     const origin = env.PUBLIC_API_URL || absoluteUrl(req).origin;
     return json({ file_url: `${origin}/api/catch-photos/${photoId}` });

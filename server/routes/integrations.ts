@@ -28,6 +28,8 @@ export async function handleIntegrationsRoute(
   }
 
   if (action === "invoke-llm" && req.method === "POST") {
+    // v6.071 — it spends the LLM key of the site: only the administrator (the only caller is an admin page, AdManagement.jsx)
+    if (!isAdmin(user)) return json({ error: "Forbidden" }, 403);
     const body = await req.json();
     const result = await invokeLLM(body);
     return json(result);

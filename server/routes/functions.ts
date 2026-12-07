@@ -376,7 +376,8 @@ export async function handleFunctionsRoute(
         to: organizerEmail,
         replyTo: user.email,
         subject: `Съобщение от участник — ${competition.title}`,
-        html: `<p>Съобщение от <b>${names}</b> (${user.email}), записан(и) за „${competition.title}“:</p><p>${message.replace(/\n/g, "<br>")}</p>`,
+        // v6.071 — everything a participant typed is escaped before it goes into the e-mail to the organizer
+        html: `<p>Съобщение от <b>${escapeHtml(String(names))}</b> (${escapeHtml(String(user.email))}), записан(и) за „${escapeHtml(String(competition.title ?? ""))}“:</p><p>${escapeHtml(message).replace(/\n/g, "<br>")}</p>`,
       });
 
       return json({ success: true });

@@ -184,7 +184,7 @@ export async function handleShareRoute(req: Request, path: string[]): Promise<Re
       readFailed = true;
     }
 
-    const shellHtml = await appShell(url.origin);
+    const shellHtml = await appShell(SITE); // v6.071 - the address of the site, never the Host of the request
     if (!shellHtml) return html(minimalPage({ name: row?.name || "", id }), row || readFailed ? 200 : 404);
     if (readFailed) return html(shellHtml); // untouched app shell: exactly what a person gets
     if (!row) return html(headForLeague(shellHtml, { name: "", line: "", lang, id, found: false }), 404);

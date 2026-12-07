@@ -219,6 +219,10 @@ function ensureLeagueTable(): Promise<void> {
         )
       `);
       await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_payments_league ON league_payments(league_id)`);
+      // v6.071 — Row Level Security like every other table (the app is the owner of the tables and is exempt; it closes the automatic API of Supabase)
+      for (const t of ["leagues", "league_rounds", "league_audit", "league_members", "league_payments"]) {
+        try { await sql.unsafe(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`); } catch (e) { console.warn(`[entities] RLS on ${t}:`, (e as Error)?.message); }
+      }
       dbColumnsCache.delete("league_payments");
       dbColumnsCache.delete("leagues");
       dbColumnsCache.delete("league_rounds");
@@ -586,6 +590,188 @@ async function lockedAfterFinish(entityName: string, user: AuthUser | null | und
   return competitionOverServer(comp);
 }
 
+
+// ===================================================================================================================
+// v6.071 — security: who may write which field, and who may read the personal data of others
+// ===================================================================================================================
+
+const lowerOf = (v: unknown) => String(v ?? "").trim().toLowerCase();
+
+// The organizer of a competition: the one who created it or who owns its water body (the administrator is checked by the callers).
+async function competitionInfo(competitionId: unknown): Promise<{ id: string; created_by_id: string | null; wb_owner: string | null; max_participants: number | null; max_reserves: number | null } | null> {
+  if (typeof competitionId !== "string" || !competitionId) return null;
+  try {
+    const rows = await sql<{ id: string; created_by_id: string | null; wb_owner: string | null; max_participants: number | null; max_reserves: number | null }[]>`
+      SELECT c.id::text AS id, c.created_by_id::text AS created_by_id, w.created_by_id::text AS wb_owner, c.max_participants, c.max_reserves
+      FROM competitions c LEFT JOIN water_bodies w ON w.id::text = c.water_body_id::text
+      WHERE c.id::text = ${competitionId}
+    `;
+    return rows[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// the fields only the organizer / the administrator may write on a registration (results, place, payment, team, queue)
+const REGISTRATION_ORGANIZER_FIELDS = [
+  "payment_status", "slot_type", "assigned_sector", "assigned_box", "box_manual", "catch_results", "catch_results_scale",
+  "catch_big", "catch_scale_fish", "team_id", "round_draw", "list_order_at",
+];
+// the only fields a participant writes on his own registration
+const REGISTRATION_PARTICIPANT_FIELDS = new Set(["participant_name", "participant_phone", "status", "live_catch", "ack_state", "msg_out"]);
+
+// Registration of a participant (CompetitionRegistration). Returns an error text to refuse the request, or null; fields the caller may not write are
+// removed from the payload (the tolerant style of the rest of this file).
+//  - create: whoever registers (the organizer too) always starts as "active" / payment "pending" with no result, place or team; main or reserve is
+//    decided by the free places, never by the client;
+//  - update by the participant: only his own data, the live catch, the messages and the cancellation;
+//  - update by the organizer / the administrator: everything (the existing carve-outs for results and teams stay).
+async function guardRegistration(op: "create" | "update", payload: Record<string, unknown>, existing: Record<string, any> | null, user: AuthUser | null | undefined): Promise<string | null> {
+  if (isAdmin(user ?? null)) return null;
+  const uid = user?.id;
+  if (!uid) return "Forbidden";
+  const competitionId = existing ? existing.competition_id : payload.competition_id;
+  const comp = await competitionInfo(competitionId);
+  if (!comp) return "Competition not found";
+  if (op === "update") {
+    if (comp.created_by_id === uid || comp.wb_owner === uid) return null; // the organizer
+    for (const k of Object.keys(payload)) if (!REGISTRATION_PARTICIPANT_FIELDS.has(k)) delete payload[k];
+    if ("status" in payload && payload.status !== "cancelled") delete payload.status;
+    delete payload.competition_id;
+    return null;
+  }
+  for (const k of REGISTRATION_ORGANIZER_FIELDS) delete payload[k];
+  delete payload.live_catch;
+  delete payload.ack_state;
+  delete payload.msg_out;
+  payload.status = "active";
+  payload.payment_status = "pending";
+  payload.competition_id = comp.id;
+  const counts = await sql<{ slot_type: string | null; n: number }[]>`
+    SELECT slot_type, COUNT(*)::int AS n FROM competition_registrations WHERE competition_id::text = ${comp.id} AND status = 'active' GROUP BY slot_type
+  `;
+  const main = counts.find((c) => c.slot_type === "main")?.n ?? 0;
+  const reserve = counts.find((c) => c.slot_type === "reserve")?.n ?? 0;
+  const mainFull = main >= Number(comp.max_participants ?? 0);
+  const reserveFull = reserve >= Number(comp.max_reserves ?? 0);
+  let slot = payload.slot_type === "reserve" ? "reserve" : "main";
+  if (slot === "main" && mainFull) slot = "reserve";
+  if (slot === "reserve" && reserveFull) return "No free places";
+  payload.slot_type = slot;
+  return null;
+}
+
+// Reservation of a box (SectorReservation).
+//  - create: the fee and the water body come from the period, a new reservation is always "active" / "pending", and a box that is
+//    already reserved for that day cannot be reserved again;
+//  - update by the one who reserved: only his own data (name, phone, arrival) and the cancellation;
+//  - update by the owner of the water body: also the day, the box and the payment, but not into a box that is taken.
+const boxKey = (v: unknown) => String(v ?? "").trim();
+const dayOf = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v ?? "")).slice(0, 10);
+async function boxTaken(waterBodyId: unknown, date: unknown, box: unknown, exceptId: string | null): Promise<boolean> {
+  const rows = await sql<{ id: string }[]>`
+    SELECT id::text AS id FROM sector_reservations
+    WHERE water_body_id::text = ${String(waterBodyId ?? "")} AND left(date::text, 10) = ${dayOf(date)} AND sector_number::text = ${boxKey(box)}
+      AND status = 'active' AND (${exceptId}::text IS NULL OR id::text <> ${exceptId})
+    LIMIT 1
+  `;
+  return rows.length > 0;
+}
+async function guardSectorReservation(op: "create" | "update", payload: Record<string, unknown>, existing: Record<string, any> | null, user: AuthUser | null | undefined): Promise<string | null> {
+  if (isAdmin(user ?? null)) return null;
+  const uid = user?.id;
+  if (!uid) return "Forbidden";
+  if (op === "create") {
+    const avRows = await sql<{ id: string; water_body_id: string | null; water_body_name: string | null; fee_per_person: number | null; d: string | null; e: string | null }[]>`
+      SELECT id::text AS id, water_body_id::text AS water_body_id, water_body_name, fee_per_person, left(date::text, 10) AS d, left(end_date::text, 10) AS e
+      FROM sector_availabilities WHERE id::text = ${String(payload.availability_id ?? "")}
+    `;
+    const av = avRows[0];
+    if (!av) return "Period not found";
+    payload.water_body_id = av.water_body_id;
+    if (av.water_body_name) payload.water_body_name = av.water_body_name;
+    payload.fee = av.fee_per_person ?? 0;
+    payload.payment_status = "pending";
+    payload.status = "active";
+    const day = dayOf(payload.date);
+    if (!day || (av.d && day < av.d) || day > (av.e || av.d || "9999-12-31")) return "The day is outside the period";
+    if (!boxKey(payload.sector_number)) return "Box is required";
+    if (await boxTaken(av.water_body_id, day, payload.sector_number, null)) return "Box already reserved";
+    return null;
+  }
+  const wbRows = await sql<{ created_by_id: string | null }[]>`SELECT created_by_id::text AS created_by_id FROM water_bodies WHERE id::text = ${String(existing?.water_body_id ?? "")}`;
+  const owner = wbRows[0]?.created_by_id === uid;
+  delete payload.water_body_id;
+  delete payload.availability_id;
+  if (!owner) {
+    for (const k of Object.keys(payload)) if (!["status", "reserved_by_name", "reserved_by_phone", "arrival_time"].includes(k)) delete payload[k];
+    if ("status" in payload && payload.status !== "cancelled") delete payload.status;
+    return null;
+  }
+  const nextDate = "date" in payload ? payload.date : existing?.date;
+  const nextBox = "sector_number" in payload ? payload.sector_number : existing?.sector_number;
+  if (("date" in payload || "sector_number" in payload) && (existing?.status ?? "active") === "active" && (payload.status ?? "active") === "active") {
+    if (await boxTaken(existing?.water_body_id, nextDate, nextBox, String(existing?.id))) return "Box already reserved";
+  }
+  return null;
+}
+
+// An advertiser edits only the content of his own banner - never the billing period, the status, the place or the owner.
+const AD_OWNER_FIELDS = new Set(["title", "description", "cta", "link", "logo_url", "logo_size", "bg_class", "text_class", "country_content", "language_content"]);
+
+// Requests of a user to the administrators: always start "pending"; the one who made it may only cancel it.
+function guardRequest(entityName: string, op: "create" | "update", payload: Record<string, unknown>, user: AuthUser | null | undefined): void {
+  if (isAdmin(user ?? null)) return;
+  if (op === "create") {
+    payload.status = "pending";
+    if (entityName === "AdSlotRequest") delete payload.checkout_url;
+    return;
+  }
+  for (const k of Object.keys(payload)) if (k !== "status") delete payload[k];
+  if ("status" in payload && payload.status !== "cancelled") delete payload.status;
+}
+
+// The personal data of other people is not public: a phone or an e-mail is returned only to the administrator, to the one who wrote the
+// row (or whose e-mail it is) and to the organizer / owner it is meant for. Everybody else (and every visitor who is not signed in) gets null.
+const MASKED_COLUMNS: Record<string, string[]> = {
+  CompetitionRegistration: ["participant_phone", "registered_by_email", "assigned_user_email"],
+  SectorReservation: ["reserved_by_phone"],
+  CustomAd: ["advertiser_email"],
+};
+async function maskRows<T extends Record<string, any>>(entityName: string, rows: T[], user: AuthUser | null | undefined): Promise<T[]> {
+  const cols = MASKED_COLUMNS[entityName];
+  if (!cols || rows.length === 0 || isAdmin(user ?? null)) return rows;
+  const uid = user?.id ?? null;
+  const email = lowerOf(user?.email);
+  let organizerKeys = new Set<string>();
+  if (uid && (entityName === "CompetitionRegistration" || entityName === "SectorReservation")) {
+    const fk = entityName === "CompetitionRegistration" ? "competition_id" : "water_body_id";
+    const ids = [...new Set(rows.map((r) => String(r[fk] ?? "")).filter(Boolean))];
+    if (ids.length > 0) {
+      try {
+        const found = entityName === "CompetitionRegistration"
+          ? await sql<{ id: string }[]>`
+              SELECT c.id::text AS id FROM competitions c LEFT JOIN water_bodies w ON w.id::text = c.water_body_id::text
+              WHERE c.id::text IN ${sql(ids)} AND (c.created_by_id::text = ${uid} OR w.created_by_id::text = ${uid})`
+          : await sql<{ id: string }[]>`SELECT id::text AS id FROM water_bodies WHERE id::text IN ${sql(ids)} AND created_by_id::text = ${uid}`;
+        organizerKeys = new Set(found.map((f) => f.id));
+      } catch (e) {
+        console.warn("[entities] could not look up the organizers for masking:", (e as Error)?.message);
+      }
+    }
+  }
+  return rows.map((r) => {
+    let visible = !!uid && String(r.created_by_id ?? "") === uid;
+    if (!visible && entityName === "CompetitionRegistration") visible = (!!email && lowerOf(r.registered_by_email) === email) || organizerKeys.has(String(r.competition_id ?? ""));
+    if (!visible && entityName === "SectorReservation") visible = organizerKeys.has(String(r.water_body_id ?? ""));
+    if (!visible && entityName === "CustomAd") visible = !!uid && String(r.advertiser_id ?? "") === uid;
+    if (visible) return r;
+    const out: Record<string, any> = { ...r };
+    for (const c of cols) if (c in out) out[c] = null;
+    return out as T;
+  });
+}
+
 export async function handleEntitiesRoute(
   req: Request,
   path: string[], // e.g. ["Catch"] or ["Catch", "abc-123"] or ["Catch", "filter"]
@@ -629,7 +815,7 @@ export async function handleEntitiesRoute(
       rows = await sql`SELECT * FROM ${sql(table)} ${whereClause} ORDER BY created_at DESC LIMIT ${limit}`;
     }
     if (entityName === "SessionSync") await deactivateDeadSessions(rows as unknown as Record<string, any>[]);
-    return json(rows);
+    return json(await maskRows(entityName, rows as unknown as Record<string, any>[], user));
   }
 
   // ---- FILTER: POST /api/entities/:name/filter  (body = { field: value, ... }) ----
@@ -678,7 +864,7 @@ export async function handleEntitiesRoute(
       await deactivateDeadSessions(rows);
       rows = rows.filter((r) => Object.entries(criteria).every(([k, v]) => r[k] === v));
     }
-    return json(rows);
+    return json(await maskRows(entityName, rows, user));
   }
 
   // ---- GET ONE: GET /api/entities/:name/:id ----
@@ -687,7 +873,7 @@ export async function handleEntitiesRoute(
     if (!row) return json({ error: "Not found" }, 404);
     if (!(await isAllowed(entity, "read", user, row))) return json({ error: "Forbidden" }, 403);
     if (entityName === "SessionSync") await deactivateDeadSessions([row as unknown as Record<string, any>]);
-    return json(row);
+    return json((await maskRows(entityName, [row as unknown as Record<string, any>], user))[0]);
   }
 
   // ---- CREATE: POST /api/entities/:name ----
@@ -697,6 +883,15 @@ export async function handleEntitiesRoute(
     const payload = await stripMissingColumns(table, sanitizePayload(entity, body));
     payload.created_by_id = user?.id ?? null;
     await guardTeamFields(entityName, payload, payload.competition_id, user);
+    if (entityName === "CompetitionRegistration") {
+      const bad = await guardRegistration("create", payload, null, user); // v6.071
+      if (bad) return json({ error: bad }, 403);
+    }
+    if (entityName === "SectorReservation") {
+      const bad = await guardSectorReservation("create", payload, null, user); // v6.071
+      if (bad) return json({ error: bad }, 409);
+    }
+    if (entityName === "RoleRequest" || entityName === "AdSlotRequest") guardRequest(entityName, "create", payload, user); // v6.071
     if (entityName === "LeagueMember") {
       const bad = await guardLeagueMember("create", payload, null, user); // v6.051
       if (bad) return json({ error: bad }, 403);
@@ -733,6 +928,7 @@ export async function handleEntitiesRoute(
   // ---- BULK CREATE: POST /api/entities/:name/bulk-create  (body = { records: [...] }) ----
   if (req.method === "POST" && sub === "bulk-create") {
     if (entityName === "LeagueRound" || entityName === "LeagueMember" || entityName === "LeaguePayment") return json({ error: "Not supported" }, 405); // v6.049 - every round / member goes through its guard
+    if (entityName === "CompetitionRegistration" || entityName === "SectorReservation" || entityName === "RoleRequest" || entityName === "AdSlotRequest") return json({ error: "Not supported" }, 405); // v6.071 - one record at a time, through its guard
     const body = await req.json().catch(() => ({ records: [] }));
     const records = Array.isArray(body.records) ? body.records : [];
     if (!(await isAllowed(entity, "create", user))) return json({ error: "Forbidden" }, 403);
@@ -760,6 +956,16 @@ export async function handleEntitiesRoute(
       return json({ error: "The competition has finished - unregistering is not possible", code: "competition_finished" }, 403);
     }
     await guardTeamFields(entityName, payload, existing.competition_id, user);
+    if (entityName === "CompetitionRegistration") {
+      const bad = await guardRegistration("update", payload, existing, user); // v6.071
+      if (bad) return json({ error: bad }, 403);
+    }
+    if (entityName === "SectorReservation") {
+      const bad = await guardSectorReservation("update", payload, existing, user); // v6.071
+      if (bad) return json({ error: bad }, 409);
+    }
+    if (entityName === "CustomAd" && !isAdmin(user)) for (const k of Object.keys(payload)) if (!AD_OWNER_FIELDS.has(k)) delete payload[k]; // v6.071
+    if (entityName === "RoleRequest" || entityName === "AdSlotRequest") guardRequest(entityName, "update", payload, user); // v6.071
     if (entityName === "LeagueRound") {
       const bad = await guardLeagueRound(payload, existing, user); // v6.049
       if (bad) return json({ error: bad }, 403);
@@ -856,7 +1062,8 @@ export async function handleEntitiesRoute(
 
   // ---- BULK UPDATE: PUT /api/entities/:name/bulk-update (body = { records: [{id, ...}] }) ----
   if (req.method === "PUT" && sub === "bulk-update") {
-    if (entityName === "LeagueRound" || entityName === "LeagueMember" || entityName === "LeaguePayment") return json({ error: "Not supported" }, 405); // v6.049
+    // v6.071 - League too: its rules are locked / versioned / written to the history only by the single update above
+    if (entityName === "LeagueRound" || entityName === "LeagueMember" || entityName === "LeaguePayment" || entityName === "League" || entityName === "SectorReservation" || entityName === "CustomAd" || entityName === "RoleRequest" || entityName === "AdSlotRequest") return json({ error: "Not supported" }, 405); // v6.049
     const body = await req.json().catch(() => ({ records: [] }));
     const records = Array.isArray(body.records) ? body.records : [];
     const updated = [];
@@ -868,6 +1075,7 @@ export async function handleEntitiesRoute(
       const payload = await stripMissingColumns(table, sanitizePayload(entity, rest));
       if (payload.status === "cancelled" && existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) continue;
       await guardTeamFields(entityName, payload, existing.competition_id, user);
+      if (entityName === "CompetitionRegistration" && (await guardRegistration("update", payload, existing, user))) continue; // v6.071
       // v2.90 — same catch_results carve-out as the single-record UPDATE
       // branch above (see its comment): bulk-update is currently only used
       // by the draw/reset flows (assigned_sector/assigned_box), but nothing

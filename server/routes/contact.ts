@@ -137,7 +137,7 @@ export async function handleContactRoute(
           await sendEmail({
             to: CONTACT_NOTIFY_EMAIL,
             subject: "Ново съобщение от CatchCount — Връзка с нас",
-            html: `<p><b>Имейл:</b> ${email}</p><p><b>Телефон:</b> ${phone}</p><p><b>Съобщение:</b></p><p>${message.replace(/\n/g, "<br>")}</p>`,
+            html: `<p><b>Имейл:</b> ${escapeHtml(email)}</p><p><b>Телефон:</b> ${escapeHtml(phone)}</p><p><b>Съобщение:</b></p><p>${escapeHtml(message).replace(/\n/g, "<br>")}</p>`,
           });
         } catch {
           // ignore — the 503 below already tells the user to try later
@@ -151,7 +151,7 @@ export async function handleContactRoute(
       await sendEmail({
         to: CONTACT_NOTIFY_EMAIL,
         subject: "Ново съобщение от CatchCount — Връзка с нас",
-        html: `<p><b>Имейл:</b> ${email}</p><p><b>Телефон:</b> ${phone}</p><p><b>Съобщение:</b></p><p>${message.replace(/\n/g, "<br>")}</p>`,
+        html: `<p><b>Имейл:</b> ${escapeHtml(email)}</p><p><b>Телефон:</b> ${escapeHtml(phone)}</p><p><b>Съобщение:</b></p><p>${escapeHtml(message).replace(/\n/g, "<br>")}</p>`,
       });
     } catch (e) {
       // The message is already saved in the DB — don't fail the request

@@ -83,6 +83,16 @@ async function recordView(req: Request): Promise<Response> {
   const country = (req.headers.get("x-vercel-ip-country") || "").toUpperCase().slice(0, 2);
   const refHost = refHostOf(body.r);
 
+  // v6.071 — one visitor writes at most 60 page views a minute and the whole site at most 3000: the rest is dropped (the table cannot be flooded)
+  try {
+    const c = await sql<{ mine: number; total: number }[]>`
+      SELECT COUNT(*) FILTER (WHERE visitor_hash = ${visitor})::int AS mine, COUNT(*)::int AS total
+      FROM page_views WHERE created_at > now() - interval '1 minute'
+    `;
+    if ((c[0]?.mine ?? 0) >= 60 || (c[0]?.total ?? 0) >= 3000) return new Response(null, { status: 204 });
+  } catch {
+    // the table may not exist yet - the insert below creates it
+  }
   const insert = () => sql`
     INSERT INTO page_views (path, lang, ref_host, country, device, visitor_hash)
     VALUES (${path}, ${lang}, ${refHost}, ${country}, ${deviceOf(ua)}, ${visitor})
