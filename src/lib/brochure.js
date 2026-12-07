@@ -1,6 +1,8 @@
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import { getMotto } from "./motto";
+// v6.062 — the lettering of the reference graphic in the language of the app (see brochureTexts.js)
+import { templateUrl, drawTemplateTexts, ensureDisplayFonts, qrLabelText } from "./brochureTexts";
 
 /**
  * downloadInviteBrochure — v2.73. ONE fixed marketing flyer design (the
@@ -108,7 +110,9 @@ const POSTER_TEMPLATE_URL = "/brochure-template-poster.jpg";
 // standings download shares this same app icon and house font instead of
 // loading/registering its own copies.
 export const APP_ICON_URL = "/icon-512.png";
-const FONT_BOLD_URL = "/fonts/CatchCountBrochure-Bold.ttf";
+// v6.062 — the same DejaVu Sans Bold, now with the Central European letters too (Czech, Slovak, Polish, Hungarian, Romanian, Turkish,
+// Serbian in Latin); a new name, so that no device keeps the old file from its cache
+const FONT_BOLD_URL = "/fonts/CatchCountBrochure-Bold-2.ttf";
 const TEMPLATE_W = 1376;
 const TEMPLATE_H = 768; // the ORIGINAL template image's own height — untouched pixels stop here
 
@@ -1387,7 +1391,7 @@ function drawPhoneFlowArrow(ctx) {
 // poster QR specifically.
 function drawQrLabelPill(ctx, centerX, y, maxWidth) {
   const fontStack = `"CatchCountBrochure", Arial, sans-serif`;
-  const text = "СКАНИРАЙ И СЕ РЕГИСТРИРАЙ";
+  const text = qrLabelText(); // v6.062 — in the language of the app
   const h = 58;
   const hPad = 28;
 
@@ -1542,11 +1546,12 @@ export async function renderBrochureCanvas({ link, name, contactText, logoUrl, l
   });
 
   const [template, qrImg, iconImg, logoImg] = await Promise.all([
-    loadImage(TEMPLATE_URL),
+    loadImage(templateUrl("brochure")),
     loadImage(qrDataUrl),
     loadImage(APP_ICON_URL),
     loadImageSafe(logoUrl), // v3.84 — best-effort, never rejects
     ensureBrochureFont(),
+    ensureDisplayFonts(),
   ]);
 
   const canvas = document.createElement("canvas");
@@ -1556,6 +1561,7 @@ export async function renderBrochureCanvas({ link, name, contactText, logoUrl, l
 
   // 1. The fixed reference graphic, pixel-for-pixel, untouched.
   ctx.drawImage(template, 0, 0, TEMPLATE_W, TEMPLATE_H);
+  drawTemplateTexts(ctx, "brochure"); // v6.062 — its lettering in the language of the app (nothing for Bulgarian)
 
   // 1.05. v3.102 — the dashed flow-arrow over the phone cluster.
   drawPhoneFlowArrow(ctx);
@@ -1715,11 +1721,12 @@ export async function renderPosterCanvas({ link, name, contactText, logoUrl, log
   });
 
   const [template, qrImg, iconImg, logoImg] = await Promise.all([
-    loadImage(POSTER_TEMPLATE_URL),
+    loadImage(templateUrl("poster")),
     loadImage(qrDataUrl),
     loadImage(APP_ICON_URL),
     loadImageSafe(logoUrl),
     ensureBrochureFont(),
+    ensureDisplayFonts(),
   ]);
 
   const canvas = document.createElement("canvas");
@@ -1732,6 +1739,7 @@ export async function renderPosterCanvas({ link, name, contactText, logoUrl, log
   //    POSTER_TEMPLATE_URL instead of TEMPLATE_URL, which differs from the
   //    brochure's copy in exactly one spot (see that constant's comment).
   ctx.drawImage(template, 0, 0, TEMPLATE_W, TEMPLATE_H);
+  drawTemplateTexts(ctx, "poster"); // v6.062
 
   // 1.05. v3.102 — the dashed flow-arrow over the phone cluster.
   drawPhoneFlowArrow(ctx);
@@ -1934,10 +1942,11 @@ export async function renderFlyerA6Canvas({ link, contactText }) {
   });
 
   const [template, qrImg, iconImg] = await Promise.all([
-    loadImage(TEMPLATE_URL),
+    loadImage(templateUrl("brochure")),
     loadImage(qrDataUrl),
     loadImage(APP_ICON_URL),
     ensureBrochureFont(),
+    ensureDisplayFonts(),
   ]);
 
   const canvas = document.createElement("canvas");
@@ -1948,6 +1957,7 @@ export async function renderFlyerA6Canvas({ link, contactText }) {
   // 1. The exact same fixed reference graphic, fully untouched — nothing
   //    cropped, so the QR badge and every other pixel stay intact.
   ctx.drawImage(template, 0, 0, TEMPLATE_W, TEMPLATE_H);
+  drawTemplateTexts(ctx, "brochure"); // v6.062
 
   // 1.05. v3.102 — the dashed flow-arrow over the phone cluster.
   drawPhoneFlowArrow(ctx);
