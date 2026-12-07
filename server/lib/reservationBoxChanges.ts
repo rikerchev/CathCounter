@@ -411,7 +411,25 @@ export async function handleSaveReservationPeriod(req: Request, user: AuthUser |
   }
 }
 
-async function notifyPeople(changes: Change[], owner: AuthUser, wbName: string, wbId: string, scopeId: string): Promise<void> {
+let changeColumnsReady: Promise<void> | null = null;
+/** v6.068 — the state of the answer of the person who reserved: pending | confirmed | declined (null = no change was made). */
+export function ensureChangeColumns(): Promise<void> {
+  if (!changeColumnsReady) {
+    changeColumnsReady = (async () => {
+      await sql.unsafe(`ALTER TABLE sector_reservations ADD COLUMN IF NOT EXISTS change_status TEXT`);
+      await sql.unsafe(`ALTER TABLE sector_reservations ADD COLUMN IF NOT EXISTS change_at TIMESTAMPTZ`);
+    })().catch((e) => {
+      changeColumnsReady = null;
+      throw e;
+    });
+  }
+  return changeColumnsReady;
+}
+
+// v6.068 — one message PER changed reservation (scope_id = the reservation): the inbox shows the buttons "Потвърждавам" /
+// "Отказвам резервацията" under it (routes/messages.ts adds the state of the answer to the item; the answer is given with
+// the function answer-reservation-change). A reservation that was cancelled by the owner needs no answer.
+async function notifyPeople(changes: Change[], owner: AuthUser, wbName: string, wbId: string, _scopeId: string): Promise<void> {
   const ids = [...new Set(changes.map((c) => c.userId as string))];
   let users: { id: string; email: string | null; language?: string | null }[] = [];
   try {
@@ -424,27 +442,40 @@ async function notifyPeople(changes: Change[], owner: AuthUser, wbName: string, 
       return;
     }
   }
+  let canAsk = true;
+  try {
+    await ensureChangeColumns();
+  } catch (e) {
+    canAsk = false;
+    console.warn("[save-reservation-period] answer columns could not be added:", (e as Error).message);
+  }
   const byId = new Map(users.map((u) => [u.id, u]));
-  for (const uid of ids) {
+  for (const c of changes) {
+    const uid = c.userId as string;
     const u = byId.get(uid);
     const txt = changeText(u ? u.language : null);
-    const mine = changes.filter((c) => c.userId === uid);
-    const lines = mine.map((c) =>
-      fillText(txt[c.type], { wb: wbName, from: c.from, to: c.to, date: formatDate(c.date), olddate: formatDate(c.oldDate || c.date) }),
-    );
-    const body = lines.join("\n");
+    const ask = canAsk && c.type !== "cancelled";
+    let body = fillText(txt[c.type], { wb: wbName, from: c.from, to: c.to, date: formatDate(c.date), olddate: formatDate(c.oldDate || c.date) });
+    if (ask) {
+      body += `\n${txt.confirmHint}`;
+      try {
+        await sql`UPDATE sector_reservations SET change_status = 'pending', change_at = now() WHERE id = ${c.id}`;
+      } catch (e) {
+        console.warn("[save-reservation-period] change state failed:", (e as Error).message);
+      }
+    }
     try {
       await createMessage({
         senderId: owner.id,
         senderName: owner.full_name || owner.email || "",
         scope: "reservation",
-        scopeId,
+        scopeId: c.id,
         scopeTitle: wbName,
         kind: "reservation",
         title: txt.title,
         body,
         link: `/sector-reservations?water_body=${encodeURIComponent(wbId)}`,
-        units: [{ id: `u:${uid}`, name: mine[0].name || "—", userId: uid }],
+        units: [{ id: `u:${uid}`, name: c.name || "—", userId: uid }],
         push: true,
       });
     } catch (e) {
@@ -501,5 +532,94 @@ export async function handleNotifyReservationEdit(req: Request, user: AuthUser |
   } catch (e) {
     console.error("[notify-reservation-edit]", e);
     return json({ error: (e as Error).message }, 500);
+  }
+}
+
+/**
+ * v6.068 — the person who reserved answers the change of his reservation: "confirm" keeps it (the owner is told), "decline" cancels
+ * it (the box is free again; the owner is told). Body: { reservation_id, answer: "confirm" | "decline" }.
+ */
+export async function handleAnswerReservationChange(req: Request, user: AuthUser | null): Promise<Response> {
+  try {
+    if (!user) return json({ error: "Unauthorized" }, 401);
+    const body = ((await req.json().catch(() => ({}))) || {}) as { reservation_id?: string; answer?: string };
+    const answer = body.answer === "confirm" ? "confirm" : body.answer === "decline" ? "decline" : "";
+    if (!body.reservation_id || !answer) return json({ error: "Missing reservation or answer" }, 400);
+    await ensureChangeColumns();
+    const rrows = await sql`SELECT * FROM sector_reservations WHERE id = ${body.reservation_id}`;
+    if (!rrows.length) return json({ error: "Reservation not found" }, 404);
+    const r = rrows[0] as Record<string, unknown>;
+    if (!r.created_by_id || r.created_by_id !== user.id) return json({ error: "Forbidden" }, 403);
+    if (r.status === "cancelled") return json({ ok: true, state: "gone" });
+    if (r.change_status === "confirmed" && answer === "confirm") return json({ ok: true, state: "confirmed" });
+
+    if (answer === "confirm") await sql`UPDATE sector_reservations SET change_status = 'confirmed', change_at = now() WHERE id = ${String(r.id)}`;
+    else await sql`UPDATE sector_reservations SET status = 'cancelled', change_status = 'declined', change_at = now() WHERE id = ${String(r.id)}`;
+
+    // the owner(s) of the water / of the period are told
+    const wbRows = await sql`SELECT * FROM water_bodies WHERE id = ${String(r.water_body_id || "")}`;
+    const wb = (wbRows[0] || {}) as Record<string, unknown>;
+    const ownerIds = new Set<string>();
+    if (wb.created_by_id) ownerIds.add(String(wb.created_by_id));
+    if (r.availability_id) {
+      const arows = await sql`SELECT created_by_id FROM sector_availabilities WHERE id = ${String(r.availability_id)}`;
+      const c = arows.length ? (arows[0] as Record<string, unknown>).created_by_id : null;
+      if (c) ownerIds.add(String(c));
+    }
+    ownerIds.delete(user.id);
+    const ids = [...ownerIds];
+    if (ids.length > 0) {
+      waitUntil(notifyOwnersOfAnswer(ids, user, r, wb, answer));
+    }
+    return json({ ok: true, state: answer === "confirm" ? "confirmed" : "declined", notified: ids.length });
+  } catch (e) {
+    console.error("[answer-reservation-change]", e);
+    return json({ error: (e as Error).message }, 500);
+  }
+}
+
+async function notifyOwnersOfAnswer(ownerIds: string[], holder: AuthUser, r: Record<string, unknown>, wb: Record<string, unknown>, answer: string): Promise<void> {
+  let users: { id: string; email: string | null; language?: string | null }[] = [];
+  try {
+    users = await sql<{ id: string; email: string | null; language: string | null }[]>`SELECT id, email, language FROM users WHERE id IN ${sql(ownerIds)}`;
+  } catch {
+    try {
+      users = await sql<{ id: string; email: string | null }[]>`SELECT id, email FROM users WHERE id IN ${sql(ownerIds)}`;
+    } catch (e) {
+      console.warn("[answer-reservation-change] owners could not be read:", (e as Error).message);
+      return;
+    }
+  }
+  const wbName = String(wb.name || r.water_body_name || "");
+  const name = String(r.reserved_by_name || holder.full_name || holder.email || "");
+  for (const u of users) {
+    const txt = changeText(u.language);
+    const text = fillText(answer === "confirm" ? txt.answerConfirmed : txt.answerDeclined, {
+      wb: wbName, name, to: String(r.sector_number ?? ""), date: formatDate(String(r.date ?? "")),
+    });
+    try {
+      await createMessage({
+        senderId: holder.id,
+        senderName: holder.full_name || holder.email || "",
+        scope: "reservation",
+        scopeId: String(wb.id || r.water_body_id || ""),
+        scopeTitle: wbName,
+        kind: "reservation",
+        title: txt.answerTitle,
+        body: text,
+        link: "/water-body-management",
+        units: [{ id: `u:${u.id}`, name: "—", userId: u.id }],
+        push: true,
+      });
+    } catch (e) {
+      console.warn("[answer-reservation-change] inbox message failed:", (e as Error).message);
+    }
+    if (u.email) {
+      try {
+        await sendEmail({ to: u.email, subject: `${txt.answerTitle} — ${wbName}`, html: `<p>${escapeHtml(text)}</p>` });
+      } catch (e) {
+        console.error(`[answer-reservation-change] e-mail to ${u.email} failed:`, (e as Error).message);
+      }
+    }
   }
 }

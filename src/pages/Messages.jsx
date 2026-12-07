@@ -4,6 +4,7 @@ import { Mail, Loader2, CheckCheck, ChevronDown, ChevronUp, Users } from "lucide
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/lib/i18n";
+import { useToast } from "@/components/ui/use-toast";
 import { pushStatus } from "@/lib/pushClient";
 
 // v6.061 — "Съобщения": the inbox of the signed-in user (the messages of the organizers of the competitions and leagues he takes part in),
@@ -29,6 +30,7 @@ function InboxTab({ onChanged }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState(false);
   const [openId, setOpenId] = useState(params.get("open") || "");
+  const { toast } = useToast();
   // the phone alert needs the notifications switched on (Настройки и известия); otherwise the message waits here until the app is opened
   const [push, setPush] = useState("on");
   useEffect(() => { pushStatus().then(setPush).catch(() => {}); }, []);
@@ -61,6 +63,25 @@ function InboxTab({ onChanged }) {
     const m = items.find((x) => x.id === openId);
     if (m && !m.read_at) markRead(openId);
   }, [openId, items]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // v6.068 — the person who reserved confirms / declines the change of his reservation (function answer-reservation-change)
+  const [answering, setAnswering] = useState("");
+  async function answer(m, ans) {
+    const a = m.action;
+    if (!a || answering) return;
+    if (ans === "decline" && !window.confirm(t("rb.declineAsk"))) return;
+    setAnswering(m.id);
+    try {
+      const res = await base44.functions.invoke("answer-reservation-change", { reservation_id: a.reservation_id, answer: ans });
+      const state = res && res.state === "gone" ? "" : (res && res.state) || (ans === "confirm" ? "confirmed" : "declined");
+      setItems((list) => (list || []).map((x) => (x.id === m.id ? { ...x, action: state ? { ...a, state } : null } : x)));
+      toast({ title: t("rb.answerSent") });
+    } catch {
+      toast({ title: t("rb.answerFailed"), variant: "destructive" });
+    } finally {
+      setAnswering("");
+    }
+  }
 
   async function readAll() {
     setItems((list) => (list || []).map((x) => (x.read_at ? x : { ...x, read_at: new Date().toISOString() })));
@@ -108,6 +129,24 @@ function InboxTab({ onChanged }) {
                 {isOpen ? <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
               </div>
             </button>
+            {m.action && m.action.type === "reservation" && (
+              <div className="mt-2 pl-6" data-testid="reservation-answer">
+                {m.action.state === "pending" ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" className="min-h-[40px] bg-emerald-600 hover:bg-emerald-700 text-white" disabled={answering === m.id} onClick={() => answer(m, "confirm")} data-testid="answer-confirm">
+                      {answering === m.id && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}{t("rb.confirm")}
+                    </Button>
+                    <Button size="sm" variant="outline" className="min-h-[40px] text-red-600 border-red-200 hover:bg-red-50 dark:text-red-400 dark:border-red-900/50 dark:hover:bg-red-900/20" disabled={answering === m.id} onClick={() => answer(m, "decline")} data-testid="answer-decline">
+                      {t("rb.decline")}
+                    </Button>
+                  </div>
+                ) : (
+                  <p className={`text-xs font-medium ${m.action.state === "confirmed" ? "text-emerald-600 dark:text-emerald-400" : "text-slate-500"}`} data-testid="answer-state">
+                    {m.action.state === "confirmed" ? t("rb.confirmedState") : t("rb.declinedState")}
+                  </p>
+                )}
+              </div>
+            )}
             {isOpen && m.link && (
               <div className="mt-2 pl-6">
                 <Button size="sm" variant="outline" className="min-h-[36px] text-xs" onClick={() => navigate(m.link)}>

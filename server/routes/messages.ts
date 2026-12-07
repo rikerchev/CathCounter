@@ -382,10 +382,35 @@ export async function handleMessagesRoute(req: Request, path: string[], user: Au
       FROM inbox_recipients r JOIN inbox_messages m ON m.id = r.message_id
       WHERE r.user_id = ${user.id} ORDER BY m.created_at DESC LIMIT ${limit}
     `;
+    // v6.068 — a message about a changed reservation (scope_id = the reservation) carries the state of the answer, so that the inbox can show
+    // "Потвърждавам" / "Отказвам резервацията" (only under the newest message of a reservation, only for the person who reserved)
+    const items: Record<string, unknown>[] = rows.map((r) => ({ ...r }));
+    try {
+      const resIds = [...new Set(rows.filter((r: any) => r.scope === "reservation" && r.kind === "reservation" && UUID_RE.test(String(r.scope_id || ""))).map((r: any) => String(r.scope_id)))];
+      if (resIds.length > 0) {
+        const st = await sql<{ id: string; status: string | null; change_status: string | null }[]>`
+          SELECT id, status, change_status FROM sector_reservations WHERE id IN ${sql(resIds)} AND created_by_id = ${user.id}
+        `;
+        const byRes = new Map(st.map((x) => [x.id, x]));
+        const seen = new Set<string>();
+        for (const it of items as any[]) {
+          if (it.scope !== "reservation" || it.kind !== "reservation") continue;
+          const x = byRes.get(String(it.scope_id));
+          if (!x || seen.has(x.id)) continue;
+          seen.add(x.id);
+          let state = "";
+          if (x.status === "cancelled") state = x.change_status === "declined" ? "declined" : "";
+          else if (x.change_status === "pending" || x.change_status === "confirmed") state = x.change_status;
+          if (state) it.action = { type: "reservation", reservation_id: x.id, state };
+        }
+      }
+    } catch {
+      // the answer column does not exist yet (no change was ever made): no buttons
+    }
     const counts = await sql<{ unread: number }[]>`SELECT count(*)::int AS unread FROM inbox_recipients WHERE user_id = ${user.id} AND read_at IS NULL`;
     const fresh = rows.filter((r) => !r.delivered_at).map((r) => r.id);
     if (fresh.length > 0) await sql`UPDATE inbox_recipients SET delivered_at = now() WHERE user_id = ${user.id} AND delivered_at IS NULL AND id IN ${sql(fresh)}`;
-    return json({ items: rows, unread: counts[0] ? counts[0].unread : 0 });
+    return json({ items, unread: counts[0] ? counts[0].unread : 0 });
   }
 
   if (action === "read" && req.method === "POST") {
