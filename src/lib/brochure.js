@@ -879,19 +879,47 @@ const A5_FOOTER_RIGHT_MARGIN = 30;
 const A5_FOOTER_BOTTOM_MARGIN = 22;
 const A5_FOOTER_FONT = 16;
 
+// v6.059 — the "IG CatchCount.app · FB CatchCount" abbreviations are replaced by the Facebook and Instagram icons, each
+// with the short address of its page. Still ONE line (the strip has no room for another row): the pieces are measured and
+// the line is right-aligned as a whole. Its left end stays clear of the logo card, which ends 918px down at the lowest
+// (xlarge), while this line is at the very bottom of the strip.
+const A5_FOOTER_ICON = 22;
+const A5_FOOTER_ICON_GAP = 7;
+
 function drawCatchCountFooterCompact(ctx) {
   const fontStack = `"CatchCountBrochure", Arial, sans-serif`;
-  const text =
-    `${CATCHCOUNT_APP_LABEL}  ·  ${CATCHCOUNT_PHONE}  ·  ${CATCHCOUNT_EMAIL}  ·  ` +
-    `IG ${CATCHCOUNT_INSTAGRAM}  ·  FB ${CATCHCOUNT_FACEBOOK}`;
+  const SEP = "  ·  ";
+  const parts = [
+    { text: CATCHCOUNT_APP_LABEL },
+    { text: CATCHCOUNT_PHONE },
+    { text: CATCHCOUNT_EMAIL },
+    { icon: drawFacebookIcon, text: CATCHCOUNT_FACEBOOK_ADDR },
+    { icon: drawInstagramIcon, text: CATCHCOUNT_INSTAGRAM_ADDR },
+  ];
+  const baseline = PAGE_H - A5_FOOTER_BOTTOM_MARGIN;
   ctx.save();
-  ctx.textAlign = "right";
+  ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   ctx.font = `700 ${A5_FOOTER_FONT}px ${fontStack}`;
+  const sepW = ctx.measureText(SEP).width;
+  const widths = parts.map((p) => ctx.measureText(p.text).width + (p.icon ? A5_FOOTER_ICON + A5_FOOTER_ICON_GAP : 0));
+  const total = widths.reduce((a, b) => a + b, 0) + sepW * (parts.length - 1);
+  let x = TEMPLATE_W - A5_FOOTER_RIGHT_MARGIN - total;
   ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
   ctx.shadowBlur = 4;
-  ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
-  ctx.fillText(text, TEMPLATE_W - A5_FOOTER_RIGHT_MARGIN, PAGE_H - A5_FOOTER_BOTTOM_MARGIN);
+  parts.forEach((p, i) => {
+    if (p.icon) {
+      p.icon(ctx, x + A5_FOOTER_ICON / 2, baseline - A5_FOOTER_FONT * 0.36, A5_FOOTER_ICON);
+      x += A5_FOOTER_ICON + A5_FOOTER_ICON_GAP;
+    }
+    ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.fillText(p.text, x, baseline);
+    x += ctx.measureText(p.text).width;
+    if (i < parts.length - 1) {
+      ctx.fillText(SEP, x, baseline);
+      x += sepW;
+    }
+  });
   ctx.restore();
 }
 
@@ -1078,6 +1106,12 @@ const POSTER2_BOTTOM_BLOCK_X = POSTER2_MARGIN_X;
 // supplied.
 export const CATCHCOUNT_INSTAGRAM = "CatchCount.app";
 export const CATCHCOUNT_FACEBOOK = "CatchCount";
+// v6.059 — the real addresses of the two pages (ContactUs.jsx links to the URLs, the printed materials show the short
+// form next to the icon instead of the old "IG … / FB …" abbreviations)
+export const CATCHCOUNT_FACEBOOK_URL = "https://www.facebook.com/CatchCount";
+export const CATCHCOUNT_INSTAGRAM_URL = "https://www.instagram.com/catchcount.app/";
+export const CATCHCOUNT_FACEBOOK_ADDR = "facebook.com/CatchCount";
+export const CATCHCOUNT_INSTAGRAM_ADDR = "instagram.com/catchcount.app";
 
 // Plain line-art glyphs for the rows below — there's no existing
 // vector-icon style in this file to match (the feature-list icons on the
@@ -1159,18 +1193,32 @@ function drawEnvelopeIcon(ctx, cx, cy, size) {
   ctx.restore();
 }
 
+// v6.059 — the two social icons are now the familiar brand ones (they were plain white line-art): Facebook = the blue
+// circle with the white "f", Instagram = the rounded square with the yellow-pink-purple gradient and the white camera.
+// Drawn from simple shapes (no image files), so they stay sharp at any print size.
 function drawInstagramIcon(ctx, cx, cy, size) {
-  const half = size / 2;
+  const x = cx - size / 2;
+  const y = cy - size / 2;
   ctx.save();
+  const g = ctx.createRadialGradient(x + size * 0.3, y + size * 1.07, 0, x + size * 0.3, y + size * 1.07, size * 1.15);
+  g.addColorStop(0, "#fdf497");
+  g.addColorStop(0.1, "#fdf497");
+  g.addColorStop(0.45, "#fd5949");
+  g.addColorStop(0.6, "#d6249f");
+  g.addColorStop(0.9, "#285aeb");
+  roundRectPath(ctx, x, y, size, size, size * 0.26);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.shadowColor = "transparent";
   ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = Math.max(1.5, size * 0.1);
-  roundRectPath(ctx, cx - half, cy - half, size, size, size * 0.28);
+  ctx.lineWidth = Math.max(1.2, size * 0.075);
+  roundRectPath(ctx, x + size * 0.18, y + size * 0.18, size * 0.64, size * 0.64, size * 0.2);
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(cx, cy, size * 0.22, 0, Math.PI * 2);
+  ctx.arc(cx, cy, size * 0.15, 0, Math.PI * 2);
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(cx + half * 0.55, cy - half * 0.55, size * 0.07, 0, Math.PI * 2);
+  ctx.arc(x + size * 0.7, y + size * 0.3, size * 0.05, 0, Math.PI * 2);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
   ctx.restore();
@@ -1178,15 +1226,17 @@ function drawInstagramIcon(ctx, cx, cy, size) {
 
 function drawFacebookIcon(ctx, cx, cy, size) {
   ctx.save();
-  ctx.fillStyle = "#ffffff";
   ctx.beginPath();
   ctx.arc(cx, cy, size / 2, 0, Math.PI * 2);
+  ctx.fillStyle = "#1877f2";
   ctx.fill();
-  ctx.fillStyle = PIN_TAG_BG;
-  ctx.font = `700 ${Math.round(size * 0.68)}px Arial, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("f", cx, cy + size * 0.04);
+  ctx.shadowColor = "transparent";
+  ctx.clip();
+  // the white "f" in a 24 x 24 box; its stem runs out through the bottom of the circle, as in the official logo
+  ctx.translate(cx - size / 2, cy - size / 2);
+  ctx.scale(size / 24, size / 24);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill(new Path2D("M13.4 25v-9.7h3l.5-3.6h-3.5V9.4c0-1 .3-1.8 1.8-1.8h1.9V4.4c-.3 0-1.4-.1-2.7-.1-2.7 0-4.5 1.6-4.5 4.6v2.8H6.9v3.6h3.1V25h3.4z"));
   ctx.restore();
 }
 
@@ -1425,8 +1475,8 @@ function drawSocialRow(ctx, anchorX, y, { scale = 1, align = "center" } = {}) {
     anchorX,
     y,
     [
-      { icon: drawInstagramIcon, iconSize: 34 * scale, text: CATCHCOUNT_INSTAGRAM },
-      { icon: drawFacebookIcon, iconSize: 34 * scale, text: CATCHCOUNT_FACEBOOK },
+      { icon: drawFacebookIcon, iconSize: 34 * scale, text: CATCHCOUNT_FACEBOOK_ADDR },
+      { icon: drawInstagramIcon, iconSize: 34 * scale, text: CATCHCOUNT_INSTAGRAM_ADDR },
     ],
     { fontSize: 26 * scale, align },
   );

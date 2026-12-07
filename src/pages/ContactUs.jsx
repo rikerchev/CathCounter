@@ -8,7 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/lib/i18n";
-import { CATCHCOUNT_APP_LABEL, CATCHCOUNT_PHONE, CATCHCOUNT_EMAIL } from "@/lib/brochure";
+import {
+  CATCHCOUNT_APP_LABEL, CATCHCOUNT_PHONE, CATCHCOUNT_EMAIL,
+  CATCHCOUNT_FACEBOOK_URL, CATCHCOUNT_FACEBOOK_ADDR, CATCHCOUNT_INSTAGRAM_URL, CATCHCOUNT_INSTAGRAM_ADDR,
+} from "@/lib/brochure";
+import { FacebookIcon, InstagramIcon } from "@/components/SocialIcons";
 
 // v2.97 — "Връзка с нас". Any logged-in user can send a message; email and
 // phone are both mandatory (per the site owner's own request) so they can
@@ -85,6 +89,26 @@ export default function ContactUs() {
           className="flex items-center gap-2 text-sm text-slate-700 dark:text-foreground hover:text-cyan-600"
         >
           <Mail className="w-4 h-4 text-cyan-600 shrink-0" /> {CATCHCOUNT_EMAIL}
+        </a>
+        {/* v6.059 — the Facebook page and the Instagram page of CatchCount, with the familiar icons (same addresses as on the
+            printed brochures, see src/lib/brochure.js) */}
+        <a
+          href={CATCHCOUNT_FACEBOOK_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-2 text-sm text-slate-700 dark:text-foreground hover:text-cyan-600"
+          data-testid="contact-facebook"
+        >
+          <FacebookIcon className="w-4 h-4 shrink-0" /> {CATCHCOUNT_FACEBOOK_ADDR}
+        </a>
+        <a
+          href={CATCHCOUNT_INSTAGRAM_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-2 text-sm text-slate-700 dark:text-foreground hover:text-cyan-600"
+          data-testid="contact-instagram"
+        >
+          <InstagramIcon className="w-4 h-4 shrink-0" /> {CATCHCOUNT_INSTAGRAM_ADDR}
         </a>
       </div>
 
