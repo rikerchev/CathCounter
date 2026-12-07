@@ -3,3 +3,4 @@ Allow: /
 Disallow: /api/
 
 Sitemap: https://catchcount.app/sitemap.xml
+Sitemap: https://catchcount.app/sitemap-leagues.xml

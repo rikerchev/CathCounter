@@ -93,7 +93,7 @@ function Body({ league }) {
 
 export default function PublicLeague() {
   const { id } = useParams();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { isAuthenticated } = useAuth();
   const [league, setLeague] = useState(undefined); // undefined = loading, null = not found
   const [copied, setCopied] = useState(false);
@@ -118,7 +118,9 @@ export default function PublicLeague() {
   }, [league]);
 
   const cfg = league ? parseLeagueConfig(league.config) : null;
-  const link = `${window.location.origin}/league/${id}`;
+  // v6.058 — the copied link carries the language of the app: the preview of the link in a group (title / description) is
+  // then shown in that language (see server/routes/share.ts); the page itself ignores the parameter
+  const link = `${window.location.origin}/league/${id}${lang ? `?lang=${encodeURIComponent(lang)}` : ""}`;
   async function copy() {
     try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the link is shown anyway */ }
   }

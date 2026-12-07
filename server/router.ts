@@ -22,6 +22,7 @@ import { handleCommunityRoute } from "./routes/community.js";
 import { handleAnalyticsRoute } from "./routes/analytics.js";
 import { handleWeatherRoute } from "./routes/weather.js";
 import { handlePushRoute } from "./routes/push.js";
+import { handleShareRoute } from "./routes/share.js";
 
 // The actual API logic, as a plain Web-standard (Request) -> Response
 // handler. Deliberately has no opinion about HOW it's served — main.ts wraps
@@ -47,6 +48,25 @@ async function route(req: Request): Promise<Response> {
   // e.g. ["api", "entities", "Catch", "abc-123"]
 
   if (req.method === "OPTIONS") return new Response(null, { status: 204 });
+
+  // v6.058 — the link preview / search entry of the public page of a league: vercel.json sends ONLY the known preview and search
+  // crawlers here (the request keeps its original address), see server/routes/share.ts
+  if (segments[0] === "league" && segments.length === 2) {
+    try {
+      return await handleShareRoute(req, ["league", segments[1]]);
+    } catch (error) {
+      console.error("Unhandled share error:", error);
+      return new Response("Preview unavailable", { status: 502 });
+    }
+  }
+  if (segments.length === 1 && segments[0] === "sitemap-leagues.xml") {
+    try {
+      return await handleShareRoute(req, ["sitemap-leagues"]);
+    } catch (error) {
+      console.error("Unhandled share error:", error);
+      return new Response("Sitemap unavailable", { status: 503 });
+    }
+  }
 
   if (segments[0] !== "api") {
     return new Response("Not found", { status: 404 });
