@@ -69,6 +69,8 @@ export function ensureInboxTables(): Promise<void> {
       `);
       await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_inbox_recipients_user ON inbox_recipients(user_id, created_at DESC)`);
       await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_inbox_recipients_message ON inbox_recipients(message_id)`);
+      // v6.070 — a message made of fixed texts (reservations) keeps {k, v} here, so every reader sees it in the language of HIS app
+      await sql.unsafe(`ALTER TABLE inbox_messages ADD COLUMN IF NOT EXISTS i18n TEXT`);
     })().catch((e) => {
       tablesEnsured = null;
       throw e;
@@ -216,6 +218,8 @@ interface CreateInput {
   units: Unit[];
   extKey?: string;
   push: boolean;
+  /** v6.070 — the message as a fixed text: { k: key of the text, v: values, hint?: the line "confirm or decline" follows } (the body stays as the text in the language of the recipient's account, for push / e-mail) */
+  i18n?: { k: string; v: Record<string, string>; hint?: boolean };
 }
 
 async function pushTo(messageId: string, userIds: string[], note: { title: string; body: string }): Promise<{ devices: number; sent: number; failed: number }> {
@@ -272,8 +276,8 @@ export async function createMessage(o: CreateInput): Promise<CreateResult> {
   await ensureInboxTables();
   await sql.unsafe(`DELETE FROM inbox_messages WHERE created_at < now() - interval '${KEEP_DAYS} days'`);
   const inserted = await sql<{ id: string }[]>`
-    INSERT INTO inbox_messages (ext_key, sender_id, sender_name, scope, scope_id, scope_title, kind, title, body, link)
-    VALUES (${o.extKey || null}, ${o.senderId}, ${o.senderName}, ${o.scope}, ${o.scopeId}, ${o.scopeTitle}, ${o.kind}, ${o.title}, ${o.body}, ${o.link})
+    INSERT INTO inbox_messages (ext_key, sender_id, sender_name, scope, scope_id, scope_title, kind, title, body, link, i18n)
+    VALUES (${o.extKey || null}, ${o.senderId}, ${o.senderName}, ${o.scope}, ${o.scopeId}, ${o.scopeTitle}, ${o.kind}, ${o.title}, ${o.body}, ${o.link}, ${o.i18n ? JSON.stringify(o.i18n) : null})
     ON CONFLICT (ext_key) DO NOTHING RETURNING id
   `;
   if (!inserted[0]) {
@@ -378,7 +382,7 @@ export async function handleMessagesRoute(req: Request, path: string[], user: Au
   if (action === "inbox" && req.method === "GET") {
     const limit = clampInt(q.get("limit"), 20, 1, 100);
     const rows = await sql<{ id: string; delivered_at: string | null; read_at: string | null }[]>`
-      SELECT r.id, r.delivered_at, r.read_at, m.id AS message_id, m.kind, m.title, m.body, m.scope, m.scope_id, m.scope_title, m.link, m.sender_name, m.created_at
+      SELECT r.id, r.delivered_at, r.read_at, m.id AS message_id, m.kind, m.title, m.body, m.i18n, m.scope, m.scope_id, m.scope_title, m.link, m.sender_name, m.created_at
       FROM inbox_recipients r JOIN inbox_messages m ON m.id = r.message_id
       WHERE r.user_id = ${user.id} ORDER BY m.created_at DESC LIMIT ${limit}
     `;
@@ -472,7 +476,7 @@ export async function handleMessagesRoute(req: Request, path: string[], user: Au
     if (path[1]) {
       const id = path[1];
       if (!UUID_RE.test(id)) return json({ error: "Invalid id" }, 400);
-      const msgs = await sql<{ id: string; sender_id: string | null; scope: string; scope_id: string; kind: string | null; title: string | null; body: string; scope_title: string | null; sender_name: string | null; created_at: string }[]>`SELECT id, sender_id, scope, scope_id, kind, title, body, scope_title, sender_name, created_at FROM inbox_messages WHERE id = ${id}`;
+      const msgs = await sql<{ id: string; sender_id: string | null; scope: string; scope_id: string; kind: string | null; title: string | null; body: string; i18n: string | null; scope_title: string | null; sender_name: string | null; created_at: string }[]>`SELECT id, sender_id, scope, scope_id, kind, title, body, i18n, scope_title, sender_name, created_at FROM inbox_messages WHERE id = ${id}`;
       const msg = msgs[0];
       if (!msg) return json({ error: "Not found" }, 404);
       if (msg.sender_id !== user.id) {
@@ -493,14 +497,14 @@ export async function handleMessagesRoute(req: Request, path: string[], user: Au
       if (!info) return json({ error: "Not found" }, 404);
       if (!mayOrganize(user, info)) return json({ error: "Forbidden" }, 403);
       const items = await sql`
-        SELECT m.id, m.kind, m.title, m.body, m.scope, m.scope_id, m.scope_title, m.sender_name, m.created_at, ${counts()}
+        SELECT m.id, m.kind, m.title, m.body, m.i18n, m.scope, m.scope_id, m.scope_title, m.sender_name, m.created_at, ${counts()}
         FROM inbox_messages m LEFT JOIN inbox_recipients r ON r.message_id = m.id
         WHERE m.scope = ${scope} AND m.scope_id = ${scopeId} GROUP BY m.id ORDER BY m.created_at DESC LIMIT 50
       `;
       return json({ items });
     }
     const items = await sql`
-      SELECT m.id, m.kind, m.title, m.body, m.scope, m.scope_id, m.scope_title, m.sender_name, m.created_at, ${counts()}
+      SELECT m.id, m.kind, m.title, m.body, m.i18n, m.scope, m.scope_id, m.scope_title, m.sender_name, m.created_at, ${counts()}
       FROM inbox_messages m LEFT JOIN inbox_recipients r ON r.message_id = m.id
       WHERE m.sender_id = ${user.id} GROUP BY m.id ORDER BY m.created_at DESC LIMIT 50
     `;

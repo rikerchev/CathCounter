@@ -477,6 +477,7 @@ async function notifyPeople(changes: Change[], owner: AuthUser, wbName: string, 
         link: `/sector-reservations?water_body=${encodeURIComponent(wbId)}`,
         units: [{ id: `u:${uid}`, name: c.name || "—", userId: uid }],
         push: true,
+        i18n: { k: c.type, v: { wb: wbName, from: c.from, to: c.to, date: formatDate(c.date), olddate: formatDate(c.oldDate || c.date) }, hint: ask },
       });
     } catch (e) {
       console.warn("[save-reservation-period] inbox message failed:", (e as Error).message);
@@ -610,6 +611,7 @@ async function notifyOwnersOfAnswer(ownerIds: string[], holder: AuthUser, r: Rec
         link: "/water-body-management",
         units: [{ id: `u:${u.id}`, name: "—", userId: u.id }],
         push: true,
+        i18n: { k: answer === "confirm" ? "answerConfirmed" : "answerDeclined", v: { wb: wbName, name, to: String(r.sector_number ?? ""), date: formatDate(String(r.date ?? "")) } },
       });
     } catch (e) {
       console.warn("[answer-reservation-change] inbox message failed:", (e as Error).message);
@@ -674,6 +676,7 @@ export async function notifyOwnersOfReservationEvent(r: Record<string, unknown>,
           units: [{ id: `u:${u.id}`, name: "—", userId: u.id }],
           extKey: `res-${event}:${String(r.id)}:${u.id}`,
           push: true,
+          i18n: { k: event === "created" ? "newRes" : "cancelRes", v: { wb: wbName, name, who, to: String(r.sector_number ?? ""), date: formatDate(String(r.date ?? "")) } },
         });
         duplicate = !!res.duplicate;
       } catch (e) {

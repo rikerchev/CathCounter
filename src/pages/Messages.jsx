@@ -5,6 +5,7 @@ import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/lib/i18n";
 import { useToast } from "@/components/ui/use-toast";
+import { localizeMessage } from "@/lib/inboxText";
 import { pushStatus } from "@/lib/pushClient";
 
 // v6.061 — "Съобщения": the inbox of the signed-in user (the messages of the organizers of the competitions and leagues he takes part in),
@@ -107,7 +108,8 @@ function InboxTab({ onChanged }) {
       {items.length === 0 && <p className="text-sm text-slate-400" data-testid="inbox-empty">{t("inb.none")}</p>}
       {items.map((m) => {
         const isOpen = openId === m.id;
-        const heading = m.title || m.scope_title || t(`inb.kind.${m.kind || "message"}`);
+        const lm = localizeMessage(m, t);
+        const heading = lm.title || m.scope_title || t(`inb.kind.${m.kind || "message"}`);
         return (
           <div key={m.id} className={`rounded-2xl border p-3 shadow-sm ${!m.read_at ? "bg-cyan-50 border-cyan-200 dark:bg-cyan-950/20 dark:border-cyan-900/50" : "bg-white border-slate-100 dark:bg-card dark:border-border"}`} data-testid="inbox-item">
             <button
@@ -124,7 +126,7 @@ function InboxTab({ onChanged }) {
                   <p className="text-[11px] text-slate-400 mt-0.5">
                     {t(`inb.kind.${m.kind || "message"}`)}{m.sender_name ? ` · ${t("inb.from")}: ${m.sender_name}` : ""} · {whenText(m.created_at, lang)}
                   </p>
-                  <p className={`text-sm text-slate-600 dark:text-muted-foreground mt-1.5 whitespace-pre-wrap break-words ${isOpen ? "" : "line-clamp-2"}`}>{m.body}</p>
+                  <p className={`text-sm text-slate-600 dark:text-muted-foreground mt-1.5 whitespace-pre-wrap break-words ${isOpen ? "" : "line-clamp-2"}`}>{lm.body}</p>
                 </div>
                 {isOpen ? <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
               </div>
@@ -201,9 +203,9 @@ function SentItem({ m }) {
         <div className="flex items-start gap-2">
           <Users className="w-4 h-4 mt-0.5 shrink-0 text-slate-400" />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-slate-800 dark:text-foreground break-words">{m.title || m.scope_title || t(`inb.kind.${m.kind || "message"}`)}</p>
+            <p className="text-sm font-semibold text-slate-800 dark:text-foreground break-words">{localizeMessage(m, t).title || m.scope_title || t(`inb.kind.${m.kind || "message"}`)}</p>
             <p className="text-[11px] text-slate-400 mt-0.5">{m.scope_title ? `${m.scope_title} · ` : ""}{whenText(m.created_at, lang)}</p>
-            <p className="text-sm text-slate-600 dark:text-muted-foreground mt-1.5 whitespace-pre-wrap break-words line-clamp-3">{m.body}</p>
+            <p className="text-sm text-slate-600 dark:text-muted-foreground mt-1.5 whitespace-pre-wrap break-words line-clamp-3">{localizeMessage(m, t).body}</p>
             <p className="text-xs font-medium text-cyan-700 dark:text-cyan-400 mt-2" data-testid="sent-summary">{summary}</p>
           </div>
           {open ? <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}

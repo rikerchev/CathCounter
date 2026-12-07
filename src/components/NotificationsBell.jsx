@@ -5,6 +5,7 @@ import { base44 } from "@/api/base44Client";
 import { Bell, Mail } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import { quietSubscribe } from "@/lib/compPush";
+import { localizeMessage } from "@/lib/inboxText";
 
 // v3.197 — how often the bell asks the server while the app is open in front. It was 30 s: with many
 // users that alone is the biggest part of the free Vercel/Supabase request budget (about 120 requests an
@@ -212,9 +213,9 @@ export default function NotificationsBell() {
                 >
                   <p className="text-sm font-medium text-slate-800 dark:text-foreground flex items-center gap-1.5">
                     <Mail className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
-                    <span className="truncate">{it.m.title || it.m.scope_title || t(`inb.kind.${it.m.kind || "message"}`)}</span>
+                    <span className="truncate">{localizeMessage(it.m, t).title || it.m.scope_title || t(`inb.kind.${it.m.kind || "message"}`)}</span>
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-muted-foreground mt-0.5 line-clamp-5 whitespace-pre-line break-words">{it.m.body}</p>
+                  <p className="text-xs text-slate-500 dark:text-muted-foreground mt-0.5 line-clamp-5 whitespace-pre-line break-words">{localizeMessage(it.m, t).body}</p>
                 </button>
               ) : (
                 <button
