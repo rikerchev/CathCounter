@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { Bell, Mail } from "lucide-react";
@@ -20,6 +21,8 @@ export default function NotificationsBell() {
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  const panelRef = useRef(null);
+  const [pos, setPos] = useState(null);
   const navigate = useNavigate();
   // the effect below must not start again at every page change (that would be a new request each time): it reads the current navigate from here
   const navigateRef = useRef(navigate);
@@ -91,11 +94,51 @@ export default function NotificationsBell() {
 
   useEffect(() => {
     function handleClick(e) {
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+      const inBell = ref.current && ref.current.contains(e.target);
+      const inPanel = panelRef.current && panelRef.current.contains(e.target);
+      if (!inBell && !inPanel) setOpen(false);
     }
     document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    document.addEventListener("touchstart", handleClick, { passive: true });
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("touchstart", handleClick);
+    };
   }, []);
+
+  // v6.066 — the list is drawn on top of the page (a fixed box in <body>), placed from the position of the bell:
+  //   - in the narrow header (phone) it opens under the bell, as wide as the screen allows;
+  //   - in the left menu (computer) the bell is at the bottom-left, so it opens ABOVE the bell, next to the menu.
+  // Before, it was a child of the bell: the sticky blurred header and the sidebar cut it off (the top was under the ad strip,
+  // on the computer it ran out of the menu).
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    function place() {
+      const btn = ref.current;
+      if (!btn) return;
+      const r = btn.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const gap = 8;
+      const width = Math.min(380, vw - 2 * gap);
+      const bellOnRight = r.left + r.width / 2 > vw / 2;
+      const left = Math.max(gap, Math.min(bellOnRight ? r.right - width : r.left, vw - width - gap));
+      const below = vh - r.bottom - gap * 2;
+      const above = r.top - gap * 2;
+      if (below >= 260 || below >= above) {
+        setPos({ left, width, top: r.bottom + gap, maxHeight: Math.min(480, Math.max(160, below)) });
+      } else {
+        setPos({ left, width, bottom: vh - r.top + gap, maxHeight: Math.min(480, Math.max(160, above)) });
+      }
+    }
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
 
   const unreadNotifications = notifications.filter((n) => !n.read).length;
   const unreadTotal = unreadNotifications + unreadMessages;
@@ -138,8 +181,13 @@ export default function NotificationsBell() {
           </span>
         )}
       </button>
-      {open && (
-        <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white dark:bg-card border border-slate-200 dark:border-border rounded-xl shadow-lg max-h-96 overflow-y-auto z-50" data-testid="bell-panel">
+      {open && pos && createPortal(
+        <div
+          ref={panelRef}
+          className="fixed bg-white dark:bg-card border border-slate-200 dark:border-border rounded-xl shadow-lg overflow-y-auto z-[90]"
+          style={{ left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxHeight }}
+          data-testid="bell-panel"
+        >
           {items.length === 0 ? (
             <p className="text-center text-sm text-slate-400 py-8">{t("inb.none")}</p>
           ) : (
@@ -155,7 +203,7 @@ export default function NotificationsBell() {
                     <Mail className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
                     <span className="truncate">{it.m.title || it.m.scope_title || t(`inb.kind.${it.m.kind || "message"}`)}</span>
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-muted-foreground mt-0.5 line-clamp-2">{it.m.body}</p>
+                  <p className="text-xs text-slate-500 dark:text-muted-foreground mt-0.5 line-clamp-5 whitespace-pre-line break-words">{it.m.body}</p>
                 </button>
               ) : (
                 <button
@@ -176,7 +224,8 @@ export default function NotificationsBell() {
           >
             {t("inb.all")}
           </button>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
