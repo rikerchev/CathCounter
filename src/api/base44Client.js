@@ -293,6 +293,18 @@ export const base44 = {
     competitionInbox: (competitionId, registrationId, itemId) => apiFetch("/api/push/competition-inbox", { method: "POST", body: { competition_id: competitionId, registration_id: registrationId, item_id: itemId } }),
   },
 
+  // v6.061 — the messages inside the app (server/routes/messages.ts): the inbox of the signed-in user, and for the organizer of a
+  // competition / league: who a message would reach, sending it, and the status of the sent ones (per recipient)
+  messages: {
+    inbox: (limit = 20) => apiFetch(`/api/messages/inbox?limit=${limit}`),
+    read: (id) => apiFetch("/api/messages/read", { method: "POST", body: { id } }),
+    readAll: () => apiFetch("/api/messages/read", { method: "POST", body: { all: true } }),
+    recipients: (scope, scopeId) => apiFetch(`/api/messages/recipients?scope=${encodeURIComponent(scope)}&scope_id=${encodeURIComponent(scopeId)}`),
+    send: (body) => apiFetch("/api/messages/send", { method: "POST", body }),
+    sent: (scope, scopeId) => apiFetch(scope && scopeId ? `/api/messages/sent?scope=${encodeURIComponent(scope)}&scope_id=${encodeURIComponent(scopeId)}` : "/api/messages/sent"),
+    sentDetail: (id) => apiFetch(`/api/messages/sent/${encodeURIComponent(id)}`),
+  },
+
   functions: {
     invoke: (name, payload) => apiFetch(`/api/functions/${name}`, { method: "POST", body: payload }),
   },

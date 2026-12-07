@@ -21,6 +21,7 @@ import {
 } from "@/lib/competitionResults";
 import { downloadStandingsImage, downloadParticipantsImage } from "@/lib/standingsImage";
 import DialogSaveBar from "@/components/DialogSaveBar";
+import ComposeMessageDialog from "@/components/ComposeMessageDialog";
 import { canSee } from "@/lib/competitionLive";
 import { competitionFinished } from "@/lib/competitionOver";
 import { isTeamComp } from "@/lib/competitionRounds";
@@ -76,6 +77,8 @@ export default function Competitions() {
   // organizer records them. standingsFor is the competition currently
   // showing its standings dialog (all-registrations, read-only).
   const [standingsFor, setStandingsFor] = useState(null);
+  // v6.061 — the message of the organizer that stays in the inbox of the participants (components/ComposeMessageDialog.jsx)
+  const [composeFor, setComposeFor] = useState(null);
   // v6.048 — the league whose general standing is open
   const [leagueOpen, setLeagueOpen] = useState(null);
   // v2.89 — backs the "Изтегли като снимка" button in the standings dialog.
@@ -519,6 +522,18 @@ export default function Competitions() {
                           <Trophy className="w-3.5 h-3.5 mr-1" /> {t("comp.standings")}
                         </Button>
                       )}
+                      {/* v6.061 — a message to the participants that waits in their inbox ("Съобщения"), also after the end of the
+                          competition; the organizer of the competition (or the administrator) sees who received and read it */}
+                      {regsForComp.length > 0 && (hasRole(user, "admin") || c.created_by_id === user?.id) && (
+                        <Button
+                          variant="outline"
+                          onClick={() => setComposeFor(c)}
+                          className="min-h-[40px] w-full text-xs"
+                          data-testid="comp-compose"
+                        >
+                          <Mail className="w-3.5 h-3.5 mr-1" /> {t("inb.compose")}
+                        </Button>
+                      )}
                       {/* v6.048 — a round of a league: its general standing */}
                       {c.league_id && (
                         <Button variant="outline" onClick={() => setLeagueOpen(c.league_id)} className="min-h-[40px] w-full text-xs" data-testid="league-open">
@@ -733,6 +748,8 @@ export default function Competitions() {
           downloadStandingsImage) is drawn separately, straight onto a
           canvas, not screenshotted from here. */}
       <LeagueView leagueId={leagueOpen} onClose={() => setLeagueOpen(null)} />
+
+      <ComposeMessageDialog open={!!composeFor} onOpenChange={(o) => !o && setComposeFor(null)} scope="competition" scopeId={composeFor ? composeFor.id : ""} scopeTitle={composeFor ? composeFor.title : ""} />
 
       <Dialog open={!!standingsFor} onOpenChange={(o) => !o && setStandingsFor(null)}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">

@@ -192,8 +192,9 @@ self.addEventListener("push", (event) => {
   }
   // v6.013 — kind: "pause" | "resume" | "notice" (the message of the organizer, same signal as a pause)
   // v6.020 — "inbox": a message / a scale fish alert of a participant, for the organizer (3 x 1.2 s, stays until touched)
-  const kind = data.kind === "resume" ? "resume" : data.kind === "notice" ? "notice" : data.kind === "inbox" ? "inbox" : "pause";
-  const pause = kind !== "resume" && kind !== "inbox";
+  // v6.061 — "message": a message of an organizer in the inbox of the app (a short double vibration, no pause signal)
+  const kind = data.kind === "resume" ? "resume" : data.kind === "notice" ? "notice" : data.kind === "inbox" ? "inbox" : data.kind === "message" ? "message" : "pause";
+  const pause = kind !== "resume" && kind !== "inbox" && kind !== "message";
   const title = data.title || "CatchCount";
   const options = {
     body: data.body || "",
@@ -201,7 +202,7 @@ self.addEventListener("push", (event) => {
     renotify: true,
     requireInteraction: pause || kind === "inbox",
     silent: false,
-    vibrate: pause ? PAUSE_VIBRATE : RESUME_VIBRATE,
+    vibrate: pause ? PAUSE_VIBRATE : kind === "message" ? [250, 120, 250] : RESUME_VIBRATE,
     icon: "/icon-192.png",
     badge: "/icon-192.png",
     data: { url: data.url || "/" },
@@ -210,7 +211,8 @@ self.addEventListener("push", (event) => {
     Promise.all([
       self.registration.showNotification(title, options),
       self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-        for (const client of list) client.postMessage({ type: "cc-comp-push", kind });
+        // a message of the inbox only asks the open app to look at it again (the bell); it is no signal of a race
+        for (const client of list) client.postMessage(kind === "message" ? { type: "cc-inbox-push" } : { type: "cc-comp-push", kind });
       }),
     ]),
   );
@@ -222,7 +224,11 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const client of list) {
-        if ("focus" in client) return client.focus();
+        if ("focus" in client) {
+          // v6.061 — the app is already open: it goes to the inbox by itself (the bell listens to this)
+          if (/^\/messages/.test(url)) client.postMessage({ type: "cc-goto", url });
+          return client.focus();
+        }
       }
       return self.clients.openWindow ? self.clients.openWindow(url) : undefined;
     }),

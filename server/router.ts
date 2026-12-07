@@ -22,6 +22,7 @@ import { handleCommunityRoute } from "./routes/community.js";
 import { handleAnalyticsRoute } from "./routes/analytics.js";
 import { handleWeatherRoute } from "./routes/weather.js";
 import { handlePushRoute } from "./routes/push.js";
+import { handleMessagesRoute } from "./routes/messages.js";
 import { handleShareRoute } from "./routes/share.js";
 
 // The actual API logic, as a plain Web-standard (Request) -> Response
@@ -137,6 +138,10 @@ async function route(req: Request): Promise<Response> {
     // v6.012 — push notifications (the pause of a race reaches a locked phone), see server/routes/push.ts
     if (segments[1] === "push") {
       return await handlePushRoute(req, segments.slice(2), user);
+    }
+    // v6.061 — the messages inside the app (inbox, status of the sent ones), see server/routes/messages.ts
+    if (segments[1] === "messages") {
+      return await handleMessagesRoute(req, segments.slice(2), user);
     }
     if (segments[1] === "community") {
       return await handleCommunityRoute(req, segments.slice(2), user);

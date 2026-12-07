@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Trash2, Loader2, ArrowUp, ArrowDown, Copy, Lock, UserPlus, X, Archive, ArchiveRestore } from "lucide-react";
+import { Plus, Trash2, Loader2, ArrowUp, ArrowDown, Copy, Lock, UserPlus, X, Archive, ArchiveRestore, Mail } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import LeagueBoard from "@/components/LeagueBoard";
+import ComposeMessageDialog from "@/components/ComposeMessageDialog";
 import LeagueHistory from "@/components/LeagueHistory";
 import LeagueDivisions from "@/components/LeagueDivisions";
 import LeagueFinance, { FinanceForm } from "@/components/LeagueFinance";
@@ -46,6 +47,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
   const [tick, setTick] = useState(0);
   const [members, setMembers] = useState([]);
   const [newMember, setNewMember] = useState({ kind: "player", name: "" });
+  const [composing, setComposing] = useState(false); // v6.061 — a message to the participants of the league
 
   useEffect(() => { setForm(formOf(league)); }, [league && league.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -193,6 +195,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
 
   return (
     <div className="space-y-4" data-testid="league-manager">
+      {league && <ComposeMessageDialog open={composing} onOpenChange={setComposing} scope="league" scopeId={league.id} scopeTitle={league.name} />}
       <div className="space-y-3 rounded-xl bg-slate-50 dark:bg-accent p-3" data-testid="league-form">
         <div className="grid grid-cols-[1fr_7rem] gap-2">
           <div>
@@ -322,6 +325,11 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
           <Button onClick={save} disabled={saving} className="bg-cyan-600 hover:bg-cyan-700 min-h-[44px]" data-testid="league-save">
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : t("lg.save")}
           </Button>
+          {league && (
+            <Button variant="outline" onClick={() => setComposing(true)} className="min-h-[44px]" data-testid="league-compose">
+              <Mail className="w-4 h-4 mr-1" /> {t("inb.compose")}
+            </Button>
+          )}
           {league && (
             <Button variant="outline" onClick={copy} className="min-h-[44px]" data-testid="league-copy">
               <Copy className="w-4 h-4 mr-1" /> {t("lg.copy")}

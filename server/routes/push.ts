@@ -4,6 +4,7 @@ import { isAdmin } from "../middleware/auth.js";
 import { ensureNotifyColumn } from "../lib/competitionNotify.js";
 import { ensurePushTables, getVapidKeys, sendWebPush } from "../lib/webPush.js";
 import { pauseText } from "../lib/pushText.js";
+import { saveRaceCopy, applyPushTally } from "./messages.js";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -215,6 +216,8 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     let paused = false;
     // v6.020 — a private message goes only to the registrations it is for (null = everybody registered)
     let onlyTo: string[] | null = null;
+    // v6.061 — what is also kept in the inbox of the participants: [extId, kind, text]
+    let inboxCopy: { extId: string; kind: "notice" | "private"; text: string } | null = null;
     if (action === "competition-pause") {
       const state = parseRacePause(comp.race_pause);
       paused = state.paused;
@@ -228,10 +231,12 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
         const msg = parseRaceMsgs(comp.race_msgs).find((m) => m.id === messageId);
         if (!msg) return json({ error: "No message" }, 400);
         onlyTo = msg.to;
+        inboxCopy = { extId: msg.id, kind: "private", text: msg.text };
         build = (text) => ({ kind: "notice", title: text.privateTitle, body: msg.text, tag: `catchcount-comp-notice-${msg.id}`, competitionId, url: "/active-session" });
       } else {
         const notice = parseRaceNotice(comp.race_notice);
         if (!notice) return json({ error: "No message" }, 400);
+        if (notice.kind !== "times") inboxCopy = { extId: notice.id, kind: "notice", text: notice.text };
         build = (text) => ({ kind: "notice", title: notice.kind === "times" ? text.timesTitle : text.noticeTitle, body: notice.text, tag: `catchcount-comp-notice-${notice.id}`, competitionId, url: "/active-session" });
       }
     }
@@ -243,8 +248,11 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     // the devices of the people registered in the competition (their own registration, or one made for them)
     const only1 = onlyTo ? sql`AND r.id IN ${sql(onlyTo)}` : sql``;
     const only2 = onlyTo ? sql`AND r2.id IN ${sql(onlyTo)}` : sql``;
-    const devices = await sql<{ endpoint: string; p256dh: string; auth: string; language: string | null }[]>`
-      SELECT s.endpoint, s.p256dh, s.auth, u.language
+    // v6.061 — the copy in the inbox of the participants (they see it after the pop-up is gone; the organizer sees who received it)
+    const copyId = inboxCopy ? await saveRaceCopy({ sender: user, competitionId, extId: inboxCopy.extId, kind: inboxCopy.kind, text: inboxCopy.text, onlyRegIds: onlyTo }) : null;
+    const tally = new Map<string, { devices: number; sent: number; failed: number }>();
+    const devices = await sql<{ endpoint: string; p256dh: string; auth: string; language: string | null; user_id: string }[]>`
+      SELECT s.endpoint, s.p256dh, s.auth, u.language, s.user_id
       FROM push_subscriptions s
       JOIN users u ON u.id = s.user_id
       WHERE s.user_id IN (
@@ -261,22 +269,39 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     let failed = 0;
     let removed = 0;
     await Promise.all(
-      devices.map(async (d: { endpoint: string; p256dh: string; auth: string; language: string | null }) => {
+      devices.map(async (d: { endpoint: string; p256dh: string; auth: string; language: string | null; user_id: string }) => {
         const message = build(pauseText(d.language));
+        const t = tally.get(d.user_id) || { devices: 0, sent: 0, failed: 0 };
+        tally.set(d.user_id, t);
+        t.devices += 1;
         try {
           const status = await sendWebPush(d, message, keys);
-          if (status >= 200 && status < 300) sent += 1;
-          else if (status === 404 || status === 410) {
+          if (status >= 200 && status < 300) {
+            sent += 1;
+            t.sent += 1;
+          } else if (status === 404 || status === 410) {
             // the device unsubscribed / the app was removed: forget it
             removed += 1;
+            t.failed += 1;
             await sql`DELETE FROM push_subscriptions WHERE endpoint = ${d.endpoint}`;
-          } else failed += 1;
+          } else {
+            failed += 1;
+            t.failed += 1;
+          }
         } catch (e) {
           console.warn("[push] send failed:", e);
           failed += 1;
+          t.failed += 1;
         }
       }),
     );
+    if (copyId) {
+      try {
+        await applyPushTally(copyId, tally);
+      } catch (e) {
+        console.warn("[push] could not save the result of the push for the inbox:", e);
+      }
+    }
     return json({ paused, devices: devices.length, sent, failed, removed });
   }
 
