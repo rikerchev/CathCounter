@@ -57,7 +57,10 @@ export default function GeoBoxMap({
     if (!el) return undefined;
     const startCenter = view?.center ? [view.center.lat, view.center.lng] : pins[0] ? [pins[0].lat, pins[0].lng] : [42.7, 25.3];
     const startZoom = view?.zoom || (pins.length ? 17 : 7);
-    const map = L.map(el, { center: startCenter, zoom: startZoom, maxZoom: 22, scrollWheelZoom: editable, attributionControl: true });
+    const map = L.map(el, { center: startCenter, zoom: startZoom, maxZoom: 22, scrollWheelZoom: editable,
+      // v6.064 — a map that is only LOOKED at (not edited) must not catch the one-finger drag on a phone: that drag
+      // scrolls the dialog / page. Two fingers (pinch) still zoom and move it.
+      dragging: editable || !L.Browser.mobile, attributionControl: true });
     mapRef.current = map;
     map.on("click", (e) => {
       if (cb.current.editable && cb.current.onMapClick) cb.current.onMapClick(e.latlng.lat, e.latlng.lng);
