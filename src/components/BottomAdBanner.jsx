@@ -49,6 +49,7 @@ export default function BottomAdBanner() {
   return (
     <div
       ref={ref}
+      data-ad-zone="bottom"
       className="fixed inset-x-0 bottom-0 z-20 bg-white/90 dark:bg-card/90 backdrop-blur-md border-t border-slate-100 dark:border-border"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >

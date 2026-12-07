@@ -106,8 +106,8 @@ export default function NotificationsBell() {
     };
   }, []);
 
-  // v6.066 — the list is drawn on top of the page (a fixed box in <body>), placed from the position of the bell:
-  //   - in the narrow header (phone) it opens under the bell, as wide as the screen allows;
+  // v6.066 / v6.067 — the list is drawn on top of the page (a fixed box in <body>), placed from the position of the bell:
+  //   - in the narrow header (phone) it opens under the bell AND UNDER the top ad banner, as wide as the screen allows;
   //   - in the left menu (computer) the bell is at the bottom-left, so it opens ABOVE the bell, next to the menu.
   // Before, it was a child of the bell: the sticky blurred header and the sidebar cut it off (the top was under the ad strip,
   // on the computer it ran out of the menu).
@@ -123,12 +123,23 @@ export default function NotificationsBell() {
       const width = Math.min(380, vw - 2 * gap);
       const bellOnRight = r.left + r.width / 2 > vw / 2;
       const left = Math.max(gap, Math.min(bellOnRight ? r.right - width : r.left, vw - width - gap));
-      const below = vh - r.bottom - gap * 2;
-      const above = r.top - gap * 2;
-      if (below >= 260 || below >= above) {
-        setPos({ left, width, top: r.bottom + gap, maxHeight: Math.min(480, Math.max(160, below)) });
+      // the ad banners (marked data-ad-zone in AdBanner / BottomAdBanner) are never covered: the list lives between them
+      let minTop = gap;
+      let maxBottom = vh - gap;
+      document.querySelectorAll("[data-ad-zone]").forEach((el) => {
+        const z = el.getBoundingClientRect();
+        if (z.height <= 0 || z.bottom <= 0 || z.top >= vh) return;
+        if (z.top + z.height / 2 < vh / 2) minTop = Math.max(minTop, z.bottom + gap);
+        else maxBottom = Math.min(maxBottom, z.top - gap);
+      });
+      const belowStart = Math.max(r.bottom + gap, minTop);
+      const belowSpace = maxBottom - belowStart;
+      const aboveEnd = Math.min(r.top - gap, maxBottom);
+      const aboveSpace = aboveEnd - minTop;
+      if (belowSpace >= 260 || belowSpace >= aboveSpace) {
+        setPos({ left, width, top: belowStart, maxHeight: Math.min(480, Math.max(120, belowSpace)) });
       } else {
-        setPos({ left, width, bottom: vh - r.top + gap, maxHeight: Math.min(480, Math.max(160, above)) });
+        setPos({ left, width, bottom: vh - aboveEnd, maxHeight: Math.min(480, Math.max(120, aboveSpace)) });
       }
     }
     place();

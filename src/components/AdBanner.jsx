@@ -34,7 +34,7 @@ export default function AdBanner() {
 
   if (preview) {
     return (
-      <div className="bg-white/90 dark:bg-card/90 backdrop-blur-md border-b border-slate-100 dark:border-border">
+      <div data-ad-zone="top" className="bg-white/90 dark:bg-card/90 backdrop-blur-md border-b border-slate-100 dark:border-border">
         <AdBannerItem ad={previewAdFor(preview)} userCountry={userCountry} />
       </div>
     );
@@ -43,7 +43,7 @@ export default function AdBanner() {
   if (top.sourceType === "adsense") {
     if (!top.adUnitId) return null;
     return (
-      <div className="bg-white/90 dark:bg-card/90 backdrop-blur-md border-b border-slate-100 dark:border-border">
+      <div data-ad-zone="top" className="bg-white/90 dark:bg-card/90 backdrop-blur-md border-b border-slate-100 dark:border-border">
         <AdSenseSlot publisherId={publisherId} adUnitId={top.adUnitId} layoutKey={top.adUnitLayoutKey} />
       </div>
     );
@@ -52,7 +52,7 @@ export default function AdBanner() {
   if (top.ads.length === 0) return null;
 
   return (
-    <div className="bg-white/90 dark:bg-card/90 backdrop-blur-md border-b border-slate-100 dark:border-border">
+    <div data-ad-zone="top" className="bg-white/90 dark:bg-card/90 backdrop-blur-md border-b border-slate-100 dark:border-border">
       {top.ads.map((ad) => (
         <AdBannerItem key={ad.id} ad={ad} userCountry={userCountry} eligibleMerchantKeys={eligibleMerchantKeys[ad.id]} />
       ))}
