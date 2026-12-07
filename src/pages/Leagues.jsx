@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Trophy, Plus, Loader2, Settings2, ListOrdered, Mailbox } from "lucide-react";
+import { Trophy, Plus, Loader2, Settings2, ListOrdered, Mailbox, Archive, Globe } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import LeagueBoard from "@/components/LeagueBoard";
 import LeagueManager from "@/components/LeagueManager";
 import LeagueJoin from "@/components/LeagueJoin";
+import LeagueChampions from "@/components/LeagueChampions";
 import { parseLeagueConfig } from "@/lib/league";
 
 // v6.049 — CatchCount League: the leagues of the app (a championship of several competitions on one or on different water
@@ -85,6 +86,19 @@ function Invitations({ user, onChanged }) {
   );
 }
 
+// the archived leagues grouped by series (the newest season first; the leagues without a series last)
+function seriesGroups(list) {
+  const map = new Map();
+  for (const l of list) {
+    const cfg = parseLeagueConfig(l.config);
+    const key = cfg.series || "";
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(l);
+  }
+  const bySeason = (a, b) => parseLeagueConfig(b.config).season.localeCompare(parseLeagueConfig(a.config).season) || (parseLeagueConfig(a.config).level || 99) - (parseLeagueConfig(b.config).level || 99);
+  return [...map.entries()].map(([k, v]) => [k, v.sort(bySeason)]).sort((a, b) => (a[0] === "" ? 1 : b[0] === "" ? -1 : a[0].localeCompare(b[0])));
+}
+
 export default function Leagues() {
   const { t } = useLanguage();
   const { toast } = useToast();
@@ -110,6 +124,43 @@ export default function Leagues() {
 
   const toggle = (id, what) => setOpen((o) => ({ ...o, [id]: o[id] === what ? null : what }));
   const mineOrAdmin = (l) => isAdmin || l.created_by_id === user?.id;
+  const isArchived = (l) => parseLeagueConfig(l.config).archived;
+  const active = leagues.filter((l) => !isArchived(l));
+  const archived = leagues.filter(isArchived);
+  const [showArchive, setShowArchive] = useState(false);
+
+  const renderCard = (l) => {
+    const cfg = parseLeagueConfig(l.config);
+    return (
+        <div key={l.id} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-4 shadow-sm space-y-3" data-testid="league-card">
+          <div>
+            <p className="font-bold text-slate-800 dark:text-foreground break-words">{l.name}</p>
+            <p className="text-xs text-slate-400">{l.rounds_count} {t("lg.roundsWord")} · {t(`lg.st.${cfg.standing}`)} · {t(`lg.sys.${cfg.system}`)}</p>
+            {cfg.archived && <LeagueChampions league={l} />}
+            {cfg.series && <p className="text-xs text-cyan-700 dark:text-cyan-400" data-testid="league-badge">{cfg.series}{cfg.season ? ` · ${cfg.season}` : ""}{cfg.level ? ` · ${t("lg.div.levelRow").replace("{level}", String(cfg.level))}` : ""}</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => toggle(l.id, "standings")} className="min-h-[36px] text-xs" data-testid="league-standings-btn">
+              <ListOrdered className="w-3.5 h-3.5 mr-1" /> {t("lg.standings")}
+            </Button>
+            <a href={`/league/${l.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center rounded-md border border-input bg-transparent px-3 min-h-[36px] text-xs font-medium shadow-sm hover:bg-accent dark:border-border" data-testid="league-public-link">
+              <Globe className="w-3.5 h-3.5 mr-1" /> {t("lg.pub.open")}
+            </a>
+            {mineOrAdmin(l) && (
+              <Button size="sm" variant="outline" onClick={() => toggle(l.id, "manage")} className="min-h-[36px] text-xs" data-testid="league-manage-btn">
+                <Settings2 className="w-3.5 h-3.5 mr-1" /> {t("lg.manageBtn")}
+              </Button>
+            )}
+          </div>
+          {cfg.registration === "season" && <LeagueJoin league={l} user={user} onChanged={() => setTick((x) => x + 1)} />}
+          {open[l.id] === "standings" && <LeagueBoard league={l} reloadKey={tick} />}
+          {open[l.id] === "manage" && mineOrAdmin(l) && (
+            <LeagueManager league={l} user={user} allLeagues={leagues} onSaved={load} onCopied={async (n) => { await load(); if (n && n.id) setOpen((o) => ({ ...o, [l.id]: null, [n.id]: "manage" })); }} onDeleted={async () => { setOpen((o) => ({ ...o, [l.id]: null })); await load(); }} />
+          )}
+        </div>
+
+    );
+  };
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-5" data-testid="leagues-page">
@@ -140,32 +191,21 @@ export default function Leagues() {
         <p className="text-sm text-slate-400" data-testid="leagues-empty">{t("lg.noneAll")}</p>
       ) : (
         <div className="space-y-3">
-          {leagues.map((l) => {
-            const cfg = parseLeagueConfig(l.config);
-            return (
-              <div key={l.id} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-4 shadow-sm space-y-3" data-testid="league-card">
-                <div>
-                  <p className="font-bold text-slate-800 dark:text-foreground break-words">{l.name}</p>
-                  <p className="text-xs text-slate-400">{l.rounds_count} {t("lg.roundsWord")} · {t(`lg.st.${cfg.standing}`)} · {t(`lg.sys.${cfg.system}`)}</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => toggle(l.id, "standings")} className="min-h-[36px] text-xs" data-testid="league-standings-btn">
-                    <ListOrdered className="w-3.5 h-3.5 mr-1" /> {t("lg.standings")}
-                  </Button>
-                  {mineOrAdmin(l) && (
-                    <Button size="sm" variant="outline" onClick={() => toggle(l.id, "manage")} className="min-h-[36px] text-xs" data-testid="league-manage-btn">
-                      <Settings2 className="w-3.5 h-3.5 mr-1" /> {t("lg.manageBtn")}
-                    </Button>
-                  )}
-                </div>
-                {cfg.registration === "season" && <LeagueJoin league={l} user={user} onChanged={() => setTick((x) => x + 1)} />}
-                {open[l.id] === "standings" && <LeagueBoard league={l} reloadKey={tick} />}
-                {open[l.id] === "manage" && mineOrAdmin(l) && (
-                  <LeagueManager league={l} user={user} onSaved={load} onCopied={async (n) => { await load(); if (n && n.id) setOpen((o) => ({ ...o, [l.id]: null, [n.id]: "manage" })); }} onDeleted={async () => { setOpen((o) => ({ ...o, [l.id]: null })); await load(); }} />
-                )}
-              </div>
-            );
-          })}
+          {active.map(renderCard)}
+        </div>
+      )}
+
+      {archived.length > 0 && (
+        <div className="space-y-3" data-testid="leagues-archive">
+          <Button variant="outline" size="sm" onClick={() => setShowArchive((x) => !x)} className="min-h-[40px]" data-testid="archive-toggle">
+            <Archive className="w-4 h-4 mr-1" /> {t("lg.arch.title")} ({archived.length})
+          </Button>
+          {showArchive && seriesGroups(archived).map(([name, list]) => (
+            <div key={name || "—"} className="space-y-3" data-testid="archive-group">
+              <p className="text-xs font-bold text-slate-500">{name || t("lg.arch.noSeries")}</p>
+              {list.map(renderCard)}
+            </div>
+          ))}
         </div>
       )}
     </div>

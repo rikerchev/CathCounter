@@ -204,6 +204,22 @@ function ensureLeagueTable(): Promise<void> {
         )
       `);
       await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_members_league ON league_members(league_id)`);
+      // v6.055 — the payments received by the organizer of a league (a record only, no money is handled; readable by the organizer who wrote it)
+      await sql.unsafe(`
+        CREATE TABLE IF NOT EXISTS league_payments (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          league_id TEXT,
+          kind TEXT,
+          member_name TEXT,
+          amount NUMERIC,
+          note TEXT,
+          created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_payments_league ON league_payments(league_id)`);
+      dbColumnsCache.delete("league_payments");
       dbColumnsCache.delete("leagues");
       dbColumnsCache.delete("league_rounds");
       dbColumnsCache.delete("league_audit");
@@ -413,6 +429,7 @@ async function guardLeagueMember(op: "create" | "update" | "delete", payload: Re
   } catch { return "League not found"; }
   if (!league) return "League not found";
   const owner = admin || league.created_by_id === uid;
+  if (op !== "delete" && !admin && leagueArchived(league.config)) return "League is archived";
   if (op === "update") {
     if (!owner) return "Forbidden";
     delete payload.league_id;
@@ -438,6 +455,36 @@ async function guardLeagueMember(op: "create" | "update" | "delete", payload: Re
   if (kind === "player" && same.some((m) => m.kind === "player" && m.created_by_id === uid)) return "Already registered";
   if (kind === "team" && same.filter((m) => m.kind === "team" && m.created_by_id === uid).length >= 3) return "Too many teams";
   if (rules.lateJoin === false && (await leagueStartedServer(leagueId))) return "Registration is closed - the season has started";
+  return null;
+}
+
+// v6.055 — a payment record of a league: only the organizer of the league (or the administrator) writes them
+async function guardLeaguePayment(op: "create" | "update" | "delete", payload: Record<string, unknown>, existing: Record<string, any> | null, user: AuthUser | null | undefined): Promise<string | null> {
+  const uid = user?.id;
+  if (!uid) return "Forbidden";
+  const leagueId = String((existing ? existing.league_id : payload.league_id) ?? "");
+  let owner: string | null | undefined;
+  try {
+    const rows = await sql<{ created_by_id: string | null }[]>`SELECT created_by_id FROM leagues WHERE id = ${leagueId}`;
+    if (rows.length === 0) return "League not found";
+    owner = rows[0].created_by_id;
+  } catch { return "League not found"; }
+  if (!(isAdmin(user ?? null) || owner === uid)) return "Forbidden";
+  if (op === "delete") return null;
+  delete payload.league_id;
+  if (op === "create") payload.league_id = leagueId;
+  if (op === "create" || "member_name" in payload) {
+    const name = String(payload.member_name ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+    if (!name) return "Name is required";
+    payload.member_name = name;
+  }
+  if (op === "create" || "amount" in payload) {
+    const n = Number(payload.amount);
+    if (!Number.isFinite(n) || n < 0 || n > 1000000) return "Bad amount";
+    payload.amount = Math.round(n * 100) / 100;
+  }
+  if ("kind" in payload || op === "create") payload.kind = payload.kind === "team" ? "team" : "player";
+  if ("note" in payload) payload.note = String(payload.note ?? "").slice(0, 120);
   return null;
 }
 
@@ -478,6 +525,10 @@ async function guardLeagueRules(payload: Record<string, unknown>, existing: Reco
 // - only the owner of the water body confirms it ("accepted") and only with a competition of that water body that he owns;
 // - the owner of the league cannot confirm for somebody else, and cannot move a round to another league / water body;
 // - the owner of the water body (not of the league) changes only the status and the competition of the invitation.
+// v6.056 — an archived league (config.archived) is closed: no new rounds / registrations until the organizer takes it out of the archive
+const leagueArchived = (config: unknown): boolean => {
+  try { const o = typeof config === "string" ? JSON.parse(config) : config; return !!o && typeof o === "object" && (o as any).archived === true; } catch { return false; }
+};
 async function guardLeagueRound(payload: Record<string, unknown>, existing: Record<string, any> | null, user: AuthUser | null | undefined): Promise<string | null> {
   if (isAdmin(user ?? null)) return null;
   const uid = user?.id;
@@ -487,8 +538,9 @@ async function guardLeagueRound(payload: Record<string, unknown>, existing: Reco
   if (!["invited", "accepted", "declined"].includes(final.status)) return "Bad status";
   let leagueOwner: string | null = null;
   try {
-    const rows = await sql<{ created_by_id: string | null }[]>`SELECT created_by_id FROM leagues WHERE id = ${String(final.league_id)}`;
+    const rows = await sql<{ created_by_id: string | null; config: string | null }[]>`SELECT created_by_id, config FROM leagues WHERE id = ${String(final.league_id)}`;
     leagueOwner = rows[0]?.created_by_id ?? null;
+    if (rows[0] && leagueArchived(rows[0].config)) return "League is archived";
   } catch { return "League not found"; }
   if (!leagueOwner) return "League not found";
   let wbOwner: string | null = null;
@@ -553,7 +605,7 @@ export async function handleEntitiesRoute(
   if (!entity) return json({ error: `Unknown entity: ${entityName}` }, 404);
   const table = entity.table;
   const cols = columnNames(entity);
-  if (entityName === "League" || entityName === "LeagueRound" || entityName === "LeagueAudit" || entityName === "LeagueMember") await ensureLeagueTable(); // v6.048
+  if (entityName === "League" || entityName === "LeagueRound" || entityName === "LeagueAudit" || entityName === "LeagueMember" || entityName === "LeaguePayment") await ensureLeagueTable(); // v6.048
 
   // ---- LIST: GET /api/entities/:name ----
   if (req.method === "GET" && !sub) {
@@ -649,6 +701,10 @@ export async function handleEntitiesRoute(
       const bad = await guardLeagueMember("create", payload, null, user); // v6.051
       if (bad) return json({ error: bad }, 403);
     }
+    if (entityName === "LeaguePayment") {
+      const bad = await guardLeaguePayment("create", payload, null, user); // v6.055
+      if (bad) return json({ error: bad }, 403);
+    }
     if (entityName === "LeagueRound") {
       const bad = await guardLeagueRound(payload, null, user); // v6.049
       if (bad) return json({ error: bad }, 403);
@@ -676,7 +732,7 @@ export async function handleEntitiesRoute(
 
   // ---- BULK CREATE: POST /api/entities/:name/bulk-create  (body = { records: [...] }) ----
   if (req.method === "POST" && sub === "bulk-create") {
-    if (entityName === "LeagueRound" || entityName === "LeagueMember") return json({ error: "Not supported" }, 405); // v6.049 - every round / member goes through its guard
+    if (entityName === "LeagueRound" || entityName === "LeagueMember" || entityName === "LeaguePayment") return json({ error: "Not supported" }, 405); // v6.049 - every round / member goes through its guard
     const body = await req.json().catch(() => ({ records: [] }));
     const records = Array.isArray(body.records) ? body.records : [];
     if (!(await isAllowed(entity, "create", user))) return json({ error: "Forbidden" }, 403);
@@ -710,6 +766,10 @@ export async function handleEntitiesRoute(
     }
     if (entityName === "LeagueMember") {
       const bad = await guardLeagueMember("update", payload, existing, user); // v6.051
+      if (bad) return json({ error: bad }, 403);
+    }
+    if (entityName === "LeaguePayment") {
+      const bad = await guardLeaguePayment("update", payload, existing, user); // v6.055
       if (bad) return json({ error: bad }, 403);
     }
     let leagueRulesAudit: Record<string, unknown> | undefined;
@@ -796,7 +856,7 @@ export async function handleEntitiesRoute(
 
   // ---- BULK UPDATE: PUT /api/entities/:name/bulk-update (body = { records: [{id, ...}] }) ----
   if (req.method === "PUT" && sub === "bulk-update") {
-    if (entityName === "LeagueRound" || entityName === "LeagueMember") return json({ error: "Not supported" }, 405); // v6.049
+    if (entityName === "LeagueRound" || entityName === "LeagueMember" || entityName === "LeaguePayment") return json({ error: "Not supported" }, 405); // v6.049
     const body = await req.json().catch(() => ({ records: [] }));
     const records = Array.isArray(body.records) ? body.records : [];
     const updated = [];
@@ -851,6 +911,10 @@ export async function handleEntitiesRoute(
     }
     if (entityName === "LeagueMember") {
       const bad = await guardLeagueMember("delete", {}, existing, user); // v6.051
+      if (bad) return json({ error: bad }, 403);
+    }
+    if (entityName === "LeaguePayment") {
+      const bad = await guardLeaguePayment("delete", {}, existing, user); // v6.055
       if (bad) return json({ error: bad }, 403);
     }
     await sql`DELETE FROM ${sql(table)} WHERE id = ${sub}`;

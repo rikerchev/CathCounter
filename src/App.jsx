@@ -58,6 +58,7 @@ import AdminTranslations from './pages/AdminTranslations';
 import ContactUs from './pages/ContactUs';
 import Terms from './pages/Terms';
 import TermsGate from './components/TermsGate';
+import PublicLeague from '@/pages/PublicLeague';
 import PhoneGate from './components/PhoneGate';
 
 // v2.68/v2.69 — capture a ?ref=<code> (peer invite) or ?merchant=<type:id>
@@ -70,7 +71,8 @@ captureMerchantFromUrl();
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin, isAuthenticated, user } = useAuth();
-  const isAuthPage = ["/login", "/register", "/forgot-password", "/reset-password"].includes(window.location.pathname);
+  // v6.057 — the public page of a league (/league/<id>) is readable without signing in, like the auth pages
+  const isAuthPage = ["/login", "/register", "/forgot-password", "/reset-password"].includes(window.location.pathname) || /^\/league\/[^/]+\/?$/.test(window.location.pathname);
 
   // Show loading spinner while checking app public settings or auth
   if (isLoadingPublicSettings || isLoadingAuth) {
@@ -172,6 +174,7 @@ const AuthenticatedApp = () => {
       </Route>
       {/* Terms is reachable without being logged in too (public legal page) */}
       <Route path="/terms" element={<Terms />} />
+      <Route path="/league/:id" element={<PublicLeague />} />
       <Route path="*" element={<PageNotFound />} />
     </Routes>
   );

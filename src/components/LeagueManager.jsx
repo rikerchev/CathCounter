@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Trash2, Loader2, ArrowUp, ArrowDown, Copy, Lock, UserPlus, X } from "lucide-react";
+import { Plus, Trash2, Loader2, ArrowUp, ArrowDown, Copy, Lock, UserPlus, X, Archive, ArchiveRestore } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import LeagueBoard from "@/components/LeagueBoard";
 import LeagueHistory from "@/components/LeagueHistory";
+import LeagueDivisions from "@/components/LeagueDivisions";
+import LeagueFinance, { FinanceForm } from "@/components/LeagueFinance";
 import { hasRole } from "@/lib/roles";
 import {
   LEAGUE_SYSTEMS, LEAGUE_STANDINGS, MAX_LEAGUE_ROUNDS, TIEBREAK_KEYS, leagueLocked, sameRules, parseLeagueConfig, stringifyLeagueConfig, parsePointsText, pointsText,
@@ -25,10 +27,13 @@ const formOf = (l) => {
     id: l ? l.id : null, name: l ? l.name || "" : "", rounds_count: String(l ? l.rounds_count || 1 : 6), standing: cfg.standing, system: cfg.system, pointsText: pointsText(cfg.points), counting: cfg.counting, best: String(cfg.best),
     tbOrder: [...cfg.tiebreak, ...TIEBREAK_KEYS.filter((k) => !cfg.tiebreak.includes(k))], tbOn: cfg.tiebreak.slice(),
     registration: cfg.registration, lateJoin: cfg.lateJoin !== false,
+    awards: cfg.awards.map((a) => ({ ...a })),
+    finance: { fee: String(cfg.finance.fee || ""), teamFee: String(cfg.finance.teamFee || ""), currency: cfg.finance.currency, prizePct: String(cfg.finance.prizePct), prizesText: cfg.finance.prizes.join(", "), sponsors: cfg.finance.sponsors.map((x) => ({ name: x.name, amount: String(x.amount) })) },
+    series: cfg.series, season: cfg.season, level: String(cfg.level), promote: String(cfg.promote), relegate: String(cfg.relegate),
   };
 };
 
-export default function LeagueManager({ league, user, onSaved, onDeleted, onCopied }) {
+export default function LeagueManager({ league, user, onSaved, onDeleted, onCopied, allLeagues = [] }) {
   const { t } = useLanguage();
   const { toast } = useToast();
   const [form, setForm] = useState(() => formOf(league));
@@ -91,7 +96,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
     const payload = {
       name: form.name.trim(),
       rounds_count: Math.min(MAX_LEAGUE_ROUNDS, Math.max(1, Math.round(Number(form.rounds_count)) || 1)),
-      config: stringifyLeagueConfig({ ...cfg, standing: form.standing, system: form.system, points: parsePointsText(form.pointsText), counting: form.counting, best: Number(form.best), tiebreak: form.tbOrder.filter((k) => form.tbOn.includes(k)), registration: form.registration, lateJoin: form.lateJoin }),
+      config: stringifyLeagueConfig({ ...cfg, standing: form.standing, system: form.system, points: parsePointsText(form.pointsText), counting: form.counting, best: Number(form.best), tiebreak: form.tbOrder.filter((k) => form.tbOn.includes(k)), registration: form.registration, lateJoin: form.lateJoin, awards: form.awards.filter((a) => a.title.trim()), finance: { fee: form.finance.fee, teamFee: form.finance.teamFee, currency: form.finance.currency, prizePct: form.finance.prizePct, sponsors: form.finance.sponsors, prizes: parsePointsText(form.finance.prizesText) }, series: form.series, season: form.season, level: Number(form.level), promote: Number(form.promote), relegate: Number(form.relegate) }),
     };
     setSaving(true);
     try {
@@ -114,7 +119,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
       const created = await base44.entities.League.create({
         name: `${league.name} (${t("lg.copySuffix")})`,
         rounds_count: league.rounds_count,
-        config: stringifyLeagueConfig({ ...rules, players: [], teams: [], version: 1 }),
+        config: stringifyLeagueConfig({ ...rules, players: [], teams: [], version: 1, archived: false, awards: [], season: "" }), // v6.056: the series, the division and the fees are kept for the next season
       });
       toast({ title: t("lg.copied") });
       if (onCopied) await onCopied(created);
@@ -147,7 +152,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
   }
 
   async function guard(fn) {
-    try { await fn(); await reload(); setTick((x) => x + 1); } catch (e) { toast({ title: t("lg.error"), description: e.message, variant: "destructive" }); }
+    try { await fn(); await reload(); setTick((x) => x + 1); } catch (e) { toast({ title: t("lg.error"), description: /archived/i.test(e.message || "") ? t("lg.arch.closedError") : e.message, variant: "destructive" }); }
   }
 
   const addMember = () => guard(async () => {
@@ -262,12 +267,58 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
           )}
           <p className="text-[11px] text-slate-400 mt-1">{form.registration === "season" ? t("lg.reg.seasonHint") : t("lg.reg.openHint")}</p>
         </div>
+        <FinanceForm form={form} set={set} />
+        <div className="space-y-2" data-testid="league-awards-form">
+          <p className="text-xs font-bold text-slate-600 dark:text-muted-foreground">{t("lg.aw.edit")}</p>
+          {form.awards.map((a, i) => (
+            <div key={i} className="flex gap-2" data-testid="award-edit-row">
+              <Input value={a.title} onChange={(e) => set({ awards: form.awards.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} maxLength={60} placeholder={t("lg.aw.titlePh")} className="min-h-[40px]" data-testid="award-title" />
+              <Input value={a.winner} onChange={(e) => set({ awards: form.awards.map((x, j) => (j === i ? { ...x, winner: e.target.value } : x)) })} maxLength={80} placeholder={t("lg.aw.winnerPh")} className="min-h-[40px]" data-testid="award-winner" />
+              <Button type="button" size="sm" variant="ghost" onClick={() => set({ awards: form.awards.filter((_, j) => j !== i) })} aria-label={t("lg.memberRemove")}><X className="w-4 h-4" /></Button>
+            </div>
+          ))}
+          {form.awards.length < 20 && <Button type="button" size="sm" variant="outline" onClick={() => set({ awards: [...form.awards, { title: "", winner: "" }] })} className="min-h-[36px] text-xs" data-testid="award-add"><Plus className="w-3.5 h-3.5 mr-1" /> {t("lg.aw.addRow")}</Button>}
+          <p className="text-[11px] text-slate-400">{t("lg.aw.hint")}</p>
+        </div>
+        <div className="space-y-2" data-testid="league-division-form">
+          <p className="text-xs font-bold text-slate-600 dark:text-muted-foreground">{t("lg.div.title")}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="col-span-2">
+              <label className="text-xs text-slate-500">{t("lg.div.series")}</label>
+              <Input value={form.series} onChange={(e) => set({ series: e.target.value })} maxLength={60} className="min-h-[40px]" data-testid="league-series" />
+            </div>
+            <div>
+              <label className="text-xs text-slate-500">{t("lg.div.season")}</label>
+              <Input value={form.season} onChange={(e) => set({ season: e.target.value })} maxLength={30} className="min-h-[40px]" data-testid="league-season" />
+            </div>
+            <div>
+              <label className="text-xs text-slate-500">{t("lg.div.level")}</label>
+              <Input type="number" min="0" max="9" value={form.level} onChange={(e) => set({ level: e.target.value })} className="min-h-[40px]" data-testid="league-level" />
+            </div>
+            <div>
+              <label className="text-xs text-slate-500">{t("lg.div.promote")}</label>
+              <Input type="number" min="0" max="20" value={form.promote} onChange={(e) => set({ promote: e.target.value })} className="min-h-[40px]" data-testid="league-promote" />
+            </div>
+            <div>
+              <label className="text-xs text-slate-500">{t("lg.div.relegate")}</label>
+              <Input type="number" min="0" max="20" value={form.relegate} onChange={(e) => set({ relegate: e.target.value })} className="min-h-[40px]" data-testid="league-relegate" />
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-400">{t("lg.div.hint")}</p>
+        </div>
         <p className="text-[11px] text-slate-400">{t("lg.missedHint")}</p>
         {league && <p className="text-[11px] text-slate-500" data-testid="league-version">{t("lg.version")}: {cfgNow.version}</p>}
+        {cfgNow.archived && <p className="text-xs text-slate-600 dark:text-muted-foreground flex items-start gap-1" data-testid="league-archived-note"><Archive className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {t("lg.arch.note")}</p>}
+        {!cfgNow.archived && league && <p className="text-[11px] text-slate-400">{t("lg.arch.hint")}</p>}
         {locked && (
           <p className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1" data-testid="league-locked"><Lock className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {admin ? t("lg.lockedAdmin") : t("lg.locked")}</p>
         )}
         <div className="flex flex-wrap gap-2">
+          {league && (
+            <Button type="button" variant="outline" onClick={() => saveConfig({ ...cfgNow, archived: !cfgNow.archived })} className="min-h-[44px]" data-testid="league-archive-btn">
+              {cfgNow.archived ? <ArchiveRestore className="w-4 h-4 mr-1" /> : <Archive className="w-4 h-4 mr-1" />} {cfgNow.archived ? t("lg.arch.restore") : t("lg.arch.archive")}
+            </Button>
+          )}
           <Button onClick={save} disabled={saving} className="bg-cyan-600 hover:bg-cyan-700 min-h-[44px]" data-testid="league-save">
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : t("lg.save")}
           </Button>
@@ -324,6 +375,10 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
           {warnings.map((w) => <p key={w} className="text-xs text-amber-700 dark:text-amber-400" data-testid="league-warning">{t(`lg.w.${w}`)}</p>)}
         </div>
       )}
+
+      {league && <LeagueFinance league={league} reloadKey={tick} />}
+
+      {league && cfgNow.series && <LeagueDivisions league={league} allLeagues={allLeagues} user={user} reloadKey={tick} />}
 
       {league && form.registration === "season" && (
         <div className="rounded-xl border border-slate-100 dark:border-border p-3 space-y-2" data-testid="league-members">

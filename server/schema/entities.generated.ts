@@ -241,6 +241,24 @@ export const ENTITIES: Record<string, EntityDef> = {
       delete: { kind: "owner_or_relation", field: "created_by_id", fk: "water_body_id", table: "water_bodies" },
     },
   },
+  // v6.055 — a payment received by the organizer of a league (read only by the organizer who wrote it; see guardLeaguePayment)
+  LeaguePayment: {
+    name: "LeaguePayment",
+    table: "league_payments",
+    columns: [
+      { name: "league_id", type: "string", required: true },
+      { name: "kind", type: "string", required: false },
+      { name: "member_name", type: "string", required: true },
+      { name: "amount", type: "number", required: true },
+      { name: "note", type: "string", required: false },
+    ],
+    rules: {
+      read: { kind: "owner", field: "created_by_id" },
+      create: { kind: "authenticated" },
+      update: { kind: "owner_or_relation", field: "created_by_id", fk: "league_id", table: "leagues" },
+      delete: { kind: "owner_or_relation", field: "created_by_id", fk: "league_id", table: "leagues" },
+    },
+  },
   // v6.051 — a participant / team registered for the season of a league (see server/routes/entities.ts guardLeagueMember)
   LeagueMember: {
     name: "LeagueMember",

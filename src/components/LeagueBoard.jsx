@@ -4,15 +4,17 @@ import { Button } from "@/components/ui/button";
 import LeagueIdentities from "@/components/LeagueIdentities";
 import { base44 } from "@/api/base44Client";
 import { useLanguage } from "@/lib/i18n";
-import { leagueStandings, leagueProgress, parseLeagueConfig, leagueCompsFor } from "@/lib/league";
+import { leagueStandings, leagueProgress, leagueTitleCalc, leagueAwards, parseLeagueConfig, leagueCompsFor } from "@/lib/league";
 import LeagueChart from "@/components/LeagueChart";
+import LeagueTitle from "@/components/LeagueTitle";
+import LeagueAwards from "@/components/LeagueAwards";
 
 // v6.048 — the general standing(s) of a league: individual and/or team. The rounds (accepted LeagueRound records), their
 // competitions and registrations are loaded here, so the standing is always computed from the current results.
 const fmt = (n) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
 
 // the accepted rounds of the league, their competitions and the registrations of them
-function useLeagueData(league, reloadKey) {
+export function useLeagueData(league, reloadKey) {
   const [data, setData] = useState({ comps: [], regs: [], loaded: false });
   const id = league ? league.id : "";
   useEffect(() => {
@@ -101,6 +103,8 @@ export default function LeagueBoard({ league, reloadKey = 0, onSaveConfig = null
   const rounds = leagueCompsFor(league, data.records || [], data.comps);
   const st = leagueStandings(league, rounds, data.regs, Date.now(), data.members || []);
   const pr = leagueProgress(league, rounds, data.regs, Date.now(), data.members || []);
+  const aw = leagueAwards(league, rounds, data.regs, Date.now(), data.members || []);
+  const tc = leagueTitleCalc(league, rounds, data.regs, Date.now(), data.members || []);
   const anyRunning = (st.individual || st.team) && (st.individual || st.team).rounds.some((r) => r.state === "running");
   return (
     <div className="space-y-4" data-testid="league-board">
@@ -111,6 +115,9 @@ export default function LeagueBoard({ league, reloadKey = 0, onSaveConfig = null
       <Table b={st.team} kind="team" />
       {pr.individual && <LeagueChart progress={pr.individual} kind="individual" />}
       {pr.team && <LeagueChart progress={pr.team} kind="team" />}
+      <LeagueTitle calc={tc.individual} kind="individual" />
+      <LeagueTitle calc={tc.team} kind="team" />
+      <LeagueAwards awards={aw} />
       {(st.individual || st.team) && (
         <div className="space-y-0.5 text-[10px] text-slate-400">
           <p>{t("lg.dropped")}</p>

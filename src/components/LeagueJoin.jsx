@@ -29,7 +29,7 @@ export default function LeagueJoin({ league, user, onChanged }) {
 
   const fail = (e) => {
     const msg = e.message || "";
-    toast({ title: t("lg.error"), description: /closed/i.test(msg) ? t("lg.regClosed") : /withdrawn|before the season/i.test(msg) ? t("lg.regLocked") : /already/i.test(msg) ? t("lg.regAlready") : msg, variant: "destructive" });
+    toast({ title: t("lg.error"), description: /archived/i.test(msg) ? t("lg.arch.closedError") : /closed/i.test(msg) ? t("lg.regClosed") : /withdrawn|before the season/i.test(msg) ? t("lg.regLocked") : /already/i.test(msg) ? t("lg.regAlready") : msg, variant: "destructive" });
   };
   async function add(kind, value) {
     try {

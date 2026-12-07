@@ -27,7 +27,7 @@
 //     to it, so a changed name or a different spelling in another round does not split the results. A name that is in
 //     the registry of nobody is identified by its normalized text (case and extra spaces do not matter) until the
 //     organizer merges it or gives it an identifier (see mergeIdentity / renameIdentity).
-import { rankByPenaltyAndWeight } from "./competitionResults";
+import { rankByPenaltyAndWeight, parseCatchResults } from "./competitionResults";
 import { teamStandings } from "./competitionTeams";
 import { competitionFinished } from "./competitionOver";
 
@@ -37,6 +37,20 @@ export const LEAGUE_STANDINGS = ["individual", "team", "both"];
 export const TIEBREAK_KEYS = ["wins1", "wins2", "wins3", "weight", "lastRound"];
 export const DEFAULT_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 export const MAX_LEAGUE_ROUNDS = 30;
+
+const money = (v, max = 1000000) => { const n = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(n) && n >= 0 ? Math.round(Math.min(n, max) * 100) / 100 : 0; };
+function parseFinance(raw) {
+  const o = raw && typeof raw === "object" ? raw : {};
+  const pct = o.prizePct === undefined || o.prizePct === null || o.prizePct === "" ? 100 : Math.min(100, money(o.prizePct, 100));
+  return {
+    fee: money(o.fee),
+    teamFee: money(o.teamFee),
+    currency: String(o.currency || "EUR").trim().slice(0, 6) || "EUR",
+    prizePct: pct,
+    sponsors: (Array.isArray(o.sponsors) ? o.sponsors : []).filter((x) => x && typeof x.name === "string" && x.name.trim()).map((x) => ({ name: x.name.trim().slice(0, 60), amount: money(x.amount) })).slice(0, 20),
+    prizes: (Array.isArray(o.prizes) ? o.prizes : []).map((x) => money(x, 100)).slice(0, 10),
+  };
+}
 
 export function parseLeagueConfig(json) {
   let raw = json;
@@ -64,6 +78,23 @@ export function parseLeagueConfig(json) {
     // participants / teams registered for the season (LeagueMember); lateJoin = they may still register after the season started
     registration: o.registration === "season" ? "season" : "open",
     lateJoin: o.lateJoin !== false,
+    // v6.053 — the series / division (not rules: they may be changed any time): leagues of one series are the seasons and the
+    // divisions of one tournament (level 1 = the highest division, 0 = no division); promote / relegate = how many move
+    series: String(o.series || "").trim().slice(0, 60),
+    season: String(o.season || "").trim().slice(0, 30),
+    level: Math.min(9, Math.max(0, Math.round(Number(o.level)) || 0)),
+    promote: Math.min(20, Math.max(0, Math.round(Number(o.promote)) || 0)),
+    relegate: Math.min(20, Math.max(0, Math.round(Number(o.relegate)) || 0)),
+    // v6.054 — the awards the organizer gives by hand: [{ title, winner }]
+    awards: (Array.isArray(o.awards) ? o.awards : [])
+      .filter((a) => a && typeof a.title === "string" && a.title.trim())
+      .map((a) => ({ title: a.title.trim().slice(0, 60), winner: String(a.winner || "").trim().slice(0, 80) }))
+      .slice(0, 20),
+    // v6.056 — an archived league (a finished season) is closed: no new rounds / registrations, listed in the archive
+    archived: o.archived === true,
+    // v6.055 — the money of the league (not rules; a record only - the app does not handle any payment):
+    // fee per participant / team, the part of the collected fees that goes to the prize fund, sponsors, the shares of the prize fund by place
+    finance: parseFinance(o.finance),
     // v6.050 — the version of the regulation (raised by the server on every change of the rules)
     version: Number(o.version) >= 1 ? Math.round(Number(o.version)) : 1,
   };
@@ -384,6 +415,168 @@ export function leagueProgress(league, comps, regs, now = Date.now(), members = 
     individual: cfg.standing === "team" ? null : one("individual"),
     team: cfg.standing === "individual" ? null : one("team"),
   };
+}
+
+// v6.052 — the CHAMPIONSHIP CALCULATOR: what is still possible with the rounds that are left (planned rounds minus the finished
+// ones). Only for the systems where the best result of a round is known (league points: the 1st place; percent: 100) -
+// for the others (classic, french, weight) a round has no known best/worst result, so nothing can be guaranteed.
+//   max     - the total if the participant wins all the remaining rounds (the best-K rule applied);
+//   clinched - his total (it can not fall) is more than the max of everybody else: the title is decided;
+//   out      - his max is less than the total of the leader: he can not even tie;
+//   alive    - otherwise (equal max = can tie: the tie-break decides).
+export function leagueTitleCalc(league, comps, regs, now = Date.now(), members = []) {
+  const cfg = parseLeagueConfig(league && league.config);
+  const rounds = roundsOf(league, comps, regs, now);
+  const planned = Math.max(Number(league && league.rounds_count) || 0, rounds.length);
+  const one = (kind) => {
+    const b = board(kind, cfg, rounds, members);
+    if (b.rows.length === 0 || b.doneCount === 0) return null;
+    const remaining = Math.max(0, planned - b.doneCount);
+    const per = cfg.system === "points" ? (cfg.points[0] ?? 0) : cfg.system === "percent" ? 100 : null;
+    if (per == null) return { supported: false, remaining, rows: [] };
+    const agg = (vals) => {
+      const v = vals.slice().sort((x, y) => y - x);
+      return round2((cfg.counting === "best" ? v.slice(0, cfg.best) : v).reduce((s, x) => s + x, 0));
+    };
+    const rows = b.rows.map((row) => {
+      const vals = row.cells.filter((c) => c.state === "done").map((c) => c.value);
+      return { key: row.key, name: row.name, rank: row.rank, total: row.total, max: agg([...vals, ...Array(remaining).fill(per)]) };
+    });
+    const leaderTotal = Math.max(...rows.map((r) => r.total));
+    for (const r of rows) {
+      const othersMax = Math.max(-Infinity, ...rows.filter((x) => x.key !== r.key).map((x) => x.max));
+      if (remaining === 0) r.status = r.rank === 1 ? "clinched" : "out";
+      else if (r.total > othersMax) r.status = "clinched";
+      else if (r.max < leaderTotal) r.status = "out";
+      else r.status = "alive";
+      r.behind = round2(leaderTotal - r.total);
+    }
+    const champs = rows.filter((r) => r.status === "clinched");
+    return { supported: true, remaining, per, rows, decided: champs.length > 0, champions: champs.map((r) => r.name), contenders: rows.filter((r) => r.status !== "out").length };
+  };
+  return {
+    individual: cfg.standing === "team" ? null : one("individual"),
+    team: cfg.standing === "individual" ? null : one("team"),
+  };
+}
+
+// v6.053 — DIVISIONS: the leagues of one series (same series name, case and spaces do not matter), the newest season first, the
+// higher division first.
+export function seriesLeagues(league, leagues) {
+  const cfg = parseLeagueConfig(league && league.config);
+  if (!cfg.series) return [];
+  return (leagues || [])
+    .map((l) => ({ league: l, cfg: parseLeagueConfig(l.config) }))
+    .filter((x) => normKey(x.cfg.series) === normKey(cfg.series))
+    .sort((a, b) => b.cfg.season.localeCompare(a.cfg.season) || (a.cfg.level || 99) - (b.cfg.level || 99) || String(a.league.name).localeCompare(String(b.league.name)));
+}
+
+// Who moves between the divisions according to the standing: the best `promote` go up (never from level 1), the worst `relegate`
+// go down (not the same participant). `complete` = every planned round is finished; `tie` = the cut goes through a shared place.
+export function divisionMoves(league, comps, regs, now = Date.now(), members = []) {
+  const cfg = parseLeagueConfig(league && league.config);
+  const st = leagueStandings(league, comps, regs, now, members);
+  const one = (kind, b) => {
+    if (!b) return null;
+    const ranked = b.rows.filter((r) => r.rank != null);
+    const planned = Number(league && league.rounds_count) || b.rounds.length;
+    const pick = (r) => ({ key: r.key, name: r.name, rank: r.rank });
+    const up = cfg.level > 1 ? ranked.slice(0, cfg.promote) : [];
+    const rest = ranked.filter((r) => !up.some((u) => u.key === r.key));
+    const down = cfg.relegate > 0 ? rest.slice(-cfg.relegate) : [];
+    const tieUp = up.length > 0 && ranked.length > up.length && ranked[up.length].rank === up[up.length - 1].rank;
+    const firstDown = down.length > 0 ? rest.indexOf(down[0]) : -1;
+    const tieDown = firstDown > 0 && rest[firstDown - 1].rank === down[0].rank;
+    return { kind, complete: b.doneCount > 0 && b.doneCount >= planned, up: up.map(pick), down: down.map(pick), tie: tieUp || tieDown };
+  };
+  return { individual: one("player", st.individual), team: one("team", st.team) };
+}
+
+// v6.054 — SEASONAL AWARDS, computed from the results (the organizer adds his own by hand in config.awards):
+//   the podium of the general standing; most wins of a round; biggest total catch; most consistent (every finished round played,
+//   the best average place); the biggest fish; the biggest climb in the standing (first finished round -> now).
+// `final` = every planned round is finished. Ties give several names.
+export function leagueAwards(league, comps, regs, now = Date.now(), members = []) {
+  const cfg = parseLeagueConfig(league && league.config);
+  const rounds = roundsOf(league, comps, regs, now);
+  const planned = Number(league && league.rounds_count) || rounds.length;
+  const top = (list, score, minimum = 0, lower = false) => {
+    const scored = list.map((x) => ({ x, v: score(x) })).filter((e) => e.v != null && Number.isFinite(e.v) && (lower || e.v > minimum));
+    if (scored.length === 0) return null;
+    const best = lower ? Math.min(...scored.map((e) => e.v)) : Math.max(...scored.map((e) => e.v));
+    return { names: scored.filter((e) => e.v === best).map((e) => e.x.name), value: best };
+  };
+  const one = (kind) => {
+    const b = board(kind, cfg, rounds, members);
+    if (b.doneCount === 0 || b.rows.length === 0) return null;
+    const podium = [1, 2, 3].map((place) => ({ place, names: b.rows.filter((r) => r.rank === place).map((r) => r.name) })).filter((p) => p.names.length > 0);
+    const out = { kind, final: b.doneCount >= planned, podium, awards: [] };
+    if (kind === "team") return out;
+    const doneCells = (r) => r.cells.filter((c) => c.state === "done");
+    const add = (key, res, extra = {}) => { if (res) out.awards.push({ key, names: res.names, value: res.value, ...extra }); };
+    add("mostWins", top(b.rows, (r) => doneCells(r).filter((c) => c.played && c.place === 1).length));
+    add("mostWeight", top(b.rows, (r) => round2(doneCells(r).reduce((s, c) => s + (c.weight || 0), 0))));
+    if (b.doneCount >= 2) add("steady", top(b.rows.filter((r) => doneCells(r).every((c) => c.played)), (r) => round2(doneCells(r).reduce((s, c) => s + c.place, 0) / b.doneCount), 0, true));
+    // the biggest fish of a round (catch_big) by identity
+    const big = [];
+    for (const r of rounds) {
+      if (r.state !== "done") continue;
+      for (const reg of r.regs) {
+        if (reg.status === "cancelled" || reg.slot_type === "reserve") continue;
+        const w = Math.max(0, ...parseCatchResults(reg.catch_big).filter((x) => typeof x === "number" && x > 0));
+        if (w <= 0) continue;
+        const id = resolveIdentity(cfg, "player", reg.participant_name);
+        if (!normKey(reg.participant_name) || !b.rows.some((row) => row.key === id.key)) continue;
+        big.push({ name: id.name, v: w });
+      }
+    }
+    add("bigFish", top(big, (x) => x.v));
+    const pr = leagueProgress(league, comps, regs, now, members).individual;
+    if (pr) {
+      add("climber", top(pr.series.map((s) => ({ name: s.name, gain: (s.ranks.find((x) => x != null) ?? 0) - (s.ranks[s.ranks.length - 1] ?? 0), had: s.ranks.find((x) => x != null) != null })).filter((s) => s.had), (s) => s.gain));
+    }
+    return out;
+  };
+  return {
+    individual: cfg.standing === "team" ? null : one("player"),
+    team: cfg.standing === "individual" ? null : one("team"),
+    custom: cfg.awards,
+  };
+}
+
+// v6.055 — the FINANCE of a league: what the participants owe (fee per participant / team), what was paid (payments = records of
+// money the organizer received), the prize fund (the part of the collected fees + the sponsors) and its shares by place.
+//   members  - [{ kind: "player"|"team", name }] who owes a fee; payments - [{ kind, member_name, amount }];
+//   winners  - optional: [names of the 1st place, of the 2nd, ...] to put names beside the prizes.
+export function leagueFinance(league, members, payments, winners = []) {
+  const cfg = parseLeagueConfig(league && league.config);
+  const f = cfg.finance;
+  const keyOf = (kind, name) => `${kind}:${resolveIdentity(cfg, kind, name).key}`;
+  const rows = new Map();
+  for (const m of members || []) {
+    const kind = m.kind === "team" ? "team" : "player";
+    if (m.status === "withdrawn" || !normKey(m.name)) continue;
+    const k = keyOf(kind, m.name);
+    if (!rows.has(k)) rows.set(k, { key: k, kind, name: resolveIdentity(cfg, kind, m.name).name, due: kind === "team" ? f.teamFee : f.fee, paid: 0, member: true });
+  }
+  for (const p of payments || []) {
+    const kind = p.kind === "team" ? "team" : "player";
+    if (!normKey(p.member_name)) continue;
+    const k = keyOf(kind, p.member_name);
+    if (!rows.has(k)) rows.set(k, { key: k, kind, name: resolveIdentity(cfg, kind, p.member_name).name, due: 0, paid: 0, member: false });
+    rows.get(k).paid = round2(rows.get(k).paid + (Number(p.amount) || 0));
+  }
+  const list = [...rows.values()].map((r) => ({ ...r, balance: round2(r.due - r.paid), status: r.paid <= 0 ? (r.due > 0 ? "unpaid" : "none") : r.paid < r.due ? "partial" : r.paid > r.due ? "over" : "paid" }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const expected = round2(list.reduce((s, r) => s + r.due, 0));
+  const collected = round2(list.reduce((s, r) => s + r.paid, 0));
+  const outstanding = round2(list.reduce((s, r) => s + Math.max(0, r.due - r.paid), 0));
+  const sponsorsTotal = round2(f.sponsors.reduce((s, x) => s + x.amount, 0));
+  const prizeFund = round2((collected * f.prizePct) / 100 + sponsorsTotal);
+  const prizeFundExpected = round2((expected * f.prizePct) / 100 + sponsorsTotal);
+  const payouts = f.prizes.map((pct, i) => ({ place: i + 1, pct, amount: round2((prizeFund * pct) / 100), amountExpected: round2((prizeFundExpected * pct) / 100), names: winners[i] || [] }));
+  const pctSum = round2(f.prizes.reduce((s, x) => s + x, 0));
+  return { currency: f.currency, fee: f.fee, teamFee: f.teamFee, rows: list, expected, collected, outstanding, sponsorsTotal, prizeFund, prizeFundExpected, payouts, pctSum, retained: round2(collected - (collected * f.prizePct) / 100) };
 }
 
 // problems the organizer should know about (shown in the dialog; none of them blocks saving)
