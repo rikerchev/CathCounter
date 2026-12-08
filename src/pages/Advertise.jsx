@@ -15,6 +15,7 @@ import { useLanguage } from "@/lib/i18n";
 import { COUNTRY_GROUPS, COUNTRY_NAME_BY_CODE, ALL_COUNTRIES } from "@/lib/countries";
 import { calculateCountryPrice, calculateTotalPrice } from "@/lib/pricing";
 import PaymentInfoCard from "@/components/PaymentInfoCard";
+import MerchantTermsConsent from "@/components/MerchantTermsConsent";
 import SaveCancelButtons from "@/components/SaveCancelButtons";
 
 const ALL_COUNTRY_CODES = ALL_COUNTRIES.map((c) => c.code);
@@ -85,6 +86,8 @@ export default function Advertise() {
   const [totalSlotCount, setTotalSlotCount] = useState(null); // how many AdSlot rows exist at all, regardless of availability — lets the UI tell "none configured yet" apart from "all currently rented"
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  // v6.079 — terms for merchants (section 16), required to send the ad request
+  const [termsAck, setTermsAck] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [targetAllCountries, setTargetAllCountries] = useState(false);
@@ -199,6 +202,10 @@ export default function Advertise() {
       toast({ title: t("adv.selectCountry"), variant: "destructive" });
       return;
     }
+    if (!termsAck) {
+      toast({ title: t("merch.consentRequired"), variant: "destructive" });
+      return;
+    }
     setSubmitting(true);
     try {
       const total = parseFloat(totalPrice);
@@ -232,6 +239,7 @@ export default function Advertise() {
       });
       toast({ title: t("adv.requestSent"), description: t("adv.requestSentDesc") });
       setForm(emptyForm);
+      setTermsAck(false);
       setSelectedCountries([]);
       setCountryContent({});
       setTargetAllCountries(false);
@@ -506,6 +514,8 @@ export default function Advertise() {
             </div>
           </div>
         )}
+
+        <MerchantTermsConsent checked={termsAck} onChange={setTermsAck} />
 
       </div>
 

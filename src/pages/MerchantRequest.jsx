@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import MerchantBannerEditor from "@/components/MerchantBannerEditor";
+import MerchantTermsConsent from "@/components/MerchantTermsConsent";
 import PageSaveBar from "@/components/PageSaveBar";
 import { getCurrentLocation } from "@/lib/geolocation";
 import { useLanguage } from "@/lib/i18n";
@@ -50,6 +51,8 @@ export default function MerchantRequest() {
   const auto = searchParams.get("auto") === "1" && isAdmin;
   const typeLocked = auto && ["venue", "water_body", "advertiser"].includes(searchParams.get("type"));
   const [submitting, setSubmitting] = useState(false);
+  // v6.079 — terms for merchants (section 16): required for everybody except an administrator who registers a merchant (auto)
+  const [termsAck, setTermsAck] = useState(false);
   const [locating, setLocating] = useState(false);
 
   const [wbForm, setWbForm] = useState({
@@ -104,6 +107,10 @@ export default function MerchantRequest() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (!auto && !termsAck) {
+      toast({ title: t("merch.consentRequired"), variant: "destructive" });
+      return;
+    }
     setSubmitting(true);
     try {
       let created;
@@ -286,6 +293,8 @@ export default function MerchantRequest() {
             isAdmin={auto}
           />
 
+          {!auto && <MerchantTermsConsent checked={termsAck} onChange={setTermsAck} />}
+
         </form>
       ) : (
         <form id="merchant-request-venue" onSubmit={handleSubmit} className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-5 shadow-sm space-y-4">
@@ -331,6 +340,8 @@ export default function MerchantRequest() {
             onChange={(patch) => setVenueForm((f) => ({ ...f, ...patch }))}
             isAdmin={auto}
           />
+
+          {!auto && <MerchantTermsConsent checked={termsAck} onChange={setTermsAck} />}
 
         </form>
       )}
