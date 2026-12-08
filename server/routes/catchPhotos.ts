@@ -78,7 +78,7 @@ export async function handleCatchPhotosRoute(
     `;
     if (!rows.length) return new Response("Not found", { status: 404 });
     const row = rows[0];
-    return new Response(row.data, {
+    return new Response(row.data as unknown as ConstructorParameters<typeof Response>[0], {
       headers: {
         "content-type": row.mime_type,
         // Photo bytes never change once uploaded (catches are re-photographed

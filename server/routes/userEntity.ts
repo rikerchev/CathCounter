@@ -80,8 +80,8 @@ export async function handleUserEntityRoute(
     const criteria = await req.json().catch(() => ({}));
     if (!isAdminUser && criteria.id !== user.id) return json({ error: "Forbidden" }, 403);
 
-    let rows = await withSafeColumns((cols) => sql`SELECT ${sql.unsafe(cols)} FROM users`);
-    rows = rows.filter((r: Record<string, unknown>) =>
+    const allRows: Record<string, unknown>[] = await withSafeColumns((cols) => sql`SELECT ${sql.unsafe(cols)} FROM users`);
+    const rows = allRows.filter((r: Record<string, unknown>) =>
       Object.entries(criteria).every(([k, v]) => r[k] === v)
     );
     return json(rows);

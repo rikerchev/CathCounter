@@ -46,7 +46,7 @@ export async function isAllowed(
       // For create, the fk value lives in the incoming payload, not `row`;
       // callers pass it in via `row` for both create and update checks.
       const rows = await sql`
-        SELECT created_by_id FROM ${sql(rule.table)} WHERE id = ${fkValue}
+        SELECT created_by_id FROM ${sql(rule.table)} WHERE id = ${fkValue as string}
       `;
       return rows[0]?.created_by_id === user.id;
     }
@@ -57,7 +57,7 @@ export async function isAllowed(
       const fkValue = row ? row[rule.fk] : undefined;
       if (!fkValue) return false;
       const rows = await sql`
-        SELECT created_by_id FROM ${sql(rule.table)} WHERE id = ${fkValue}
+        SELECT created_by_id FROM ${sql(rule.table)} WHERE id = ${fkValue as string}
       `;
       return rows[0]?.created_by_id === user.id;
     }
