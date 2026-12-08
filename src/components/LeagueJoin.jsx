@@ -62,6 +62,8 @@ export default function LeagueJoin({ league, user, onChanged }) {
           <Button size="sm" onClick={() => add("player", name)} disabled={!name.trim()} className="bg-cyan-600 hover:bg-cyan-700 min-h-[40px] shrink-0" data-testid="join-btn"><UserPlus className="w-4 h-4 mr-1" /> {t("lg.regJoin")}</Button>
         </div>
       )}
+      {/* v6.077 — the name is shown in the general standing and on the public page of the league (terms, section 14) */}
+      <p className="text-[11px] text-slate-500 dark:text-muted-foreground" data-testid="join-public-note">{t("lg.regPublicNote")}</p>
       {cfg.standing !== "individual" && (
         <div className="space-y-1.5">
           {myTeams.map((m) => (

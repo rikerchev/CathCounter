@@ -56,6 +56,8 @@ export default function Competitions() {
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [registerFor, setRegisterFor] = useState(null);
+  // v6.077 — the participant confirms that he has read how his data will be shown (see the notice in the registration dialog)
+  const [regAck, setRegAck] = useState(false);
   const [regName, setRegName] = useState(user?.full_name || "");
   // v3.03 — phone is now mandatory (see handleRegister below); pre-filled
   // from the account's own phone (Register.jsx/Profile.jsx) the same way
@@ -180,6 +182,11 @@ export default function Competitions() {
     // happened to type a phone in voluntarily.
     if (!regPhone.trim()) {
       toast({ title: t("comp.enterPhone"), variant: "destructive" });
+      return;
+    }
+    // v6.077 — the notice about who will see the name, the place and the result must be confirmed before the entry is made
+    if (!regAck) {
+      toast({ title: t("comp.regNoticeRequired"), variant: "destructive" });
       return;
     }
     setSubmitting(true);
@@ -646,6 +653,7 @@ export default function Competitions() {
                         <Button
                           onClick={() => {
                             setRegisterFor(c);
+                            setRegAck(false);
                             setRegName(myRegs.length > 0 ? "" : (user?.full_name || ""));
                             // v3.03 — phone auto-fills from the account's own
                             // number only for the FIRST registration, same
@@ -696,6 +704,14 @@ export default function Competitions() {
             <div className="space-y-1.5">
               <Label>{t("comp.phone")} *</Label>
               <Input value={regPhone} onChange={(e) => setRegPhone(e.target.value)} className="min-h-[44px]" />
+            </div>
+            {/* v6.077 — who will see the data of the participant (terms and conditions, section 14) */}
+            <div className="rounded-xl bg-sky-50 border border-sky-200 dark:bg-sky-900/20 dark:border-sky-800 p-3 space-y-2 text-xs text-sky-900 dark:text-sky-200" data-testid="reg-privacy-notice">
+              <p>{t("comp.regNotice")} <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline font-medium">{t("nav.terms")}</a></p>
+              <label className="flex items-start gap-2 cursor-pointer select-none">
+                <input type="checkbox" checked={regAck} onChange={(e) => setRegAck(e.target.checked)} className="mt-0.5 w-4 h-4 accent-cyan-600 flex-shrink-0" data-testid="reg-privacy-check" />
+                <span>{t("comp.regNoticeCheck")}</span>
+              </label>
             </div>
             <p className="text-xs text-slate-400">
               {registerFor && countsFor(registerFor.id).main >= registerFor.max_participants

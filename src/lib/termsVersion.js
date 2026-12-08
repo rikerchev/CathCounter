@@ -1,0 +1,13 @@
+// v6.077 — the moment the current text of the terms and conditions came into force (08.12.2026). A user who accepted the terms
+// before it (terms_accepted_at older) has to accept the new text once more (TermsGate.jsx); the date is the start of the day, so
+// accepting the new text (terms_accepted_at = now) is always later and the question never repeats. The value "pending-migration"
+// (the column is not migrated yet, see server/middleware/auth.ts) is not a date and is treated as accepted, exactly as before.
+export const TERMS_EFFECTIVE_AT = "2026-12-08T00:00:00Z";
+
+export function termsAcceptanceNeeded(user) {
+  const at = user && user.terms_accepted_at;
+  if (!at) return true;
+  const ms = new Date(at).getTime();
+  if (Number.isNaN(ms)) return false;
+  return ms < new Date(TERMS_EFFECTIVE_AT).getTime();
+}

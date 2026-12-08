@@ -265,7 +265,7 @@ export function getDemoSeed() {
     phone: "+359 888 000 000",
     country: "BG",
     language: "bg",
-    terms_accepted_at: "2026-08-01T08:00:00.000Z",
+    terms_accepted_at: "2026-12-08T08:00:00.000Z",
     premium_until: new Date(Date.now() + 365 * 86400000).toISOString(),
     menu_group_id: null,
     created_date: "2026-08-01T08:00:00.000Z",

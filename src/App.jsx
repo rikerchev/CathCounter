@@ -59,6 +59,7 @@ import AdminTranslations from './pages/AdminTranslations';
 import ContactUs from './pages/ContactUs';
 import Terms from './pages/Terms';
 import TermsGate from './components/TermsGate';
+import { termsAcceptanceNeeded } from './lib/termsVersion';
 import PublicLeague from '@/pages/PublicLeague';
 import PhoneGate from './components/PhoneGate';
 
@@ -101,7 +102,8 @@ const AuthenticatedApp = () => {
   // password or via Google) must accept the Terms & Conditions once before
   // using anything else. Rendered in place of the whole <Routes> tree so it
   // can't be bypassed by deep-linking a specific page — see TermsGate.jsx.
-  if (isAuthenticated && user && !user.terms_accepted_at) {
+  // v6.077 — also when the user accepted an older text (see lib/termsVersion.js)
+  if (isAuthenticated && user && termsAcceptanceNeeded(user)) {
     return <TermsGate />;
   }
 

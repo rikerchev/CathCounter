@@ -35,6 +35,32 @@ export default function TermsContent() {
         </h2>
         <p>{t("terms.s13.p1")}</p>
       </section>
+
+      {/* v6.077 — personal data of the participants of competitions and leagues; reservations, messages, notifications. */}
+      <section className="space-y-1.5">
+        <h2 className="font-semibold text-slate-800 dark:text-foreground">
+          {t("terms.s14.title")}
+        </h2>
+        <p>{t("terms.s14.p1")}</p>
+        <p>{t("terms.s14.p2")}</p>
+        <p>{t("terms.s14.p3")}</p>
+        <p>{t("terms.s14.p4")}</p>
+      </section>
+
+      <section className="space-y-1.5">
+        <h2 className="font-semibold text-slate-800 dark:text-foreground">
+          {t("terms.s15.title")}
+        </h2>
+        <p>{t("terms.s15.p1")}</p>
+      </section>
+
+      {/* v6.078 — merchants (water body owners, commercial venues, advertisers): indicative prices, no payments through the app, consent to logo / name / contacts. */}
+      <section className="space-y-1.5">
+        <h2 className="font-semibold text-slate-800 dark:text-foreground">
+          {t("terms.s16.title")}
+        </h2>
+        {[1, 2, 3, 4, 5, 6].map((i) => (<p key={i}>{t(`terms.s16.p${i}`)}</p>))}
+      </section>
     </>
   );
 }
