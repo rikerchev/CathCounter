@@ -12,6 +12,7 @@ import AuthLayout from "@/components/AuthLayout";
 import GoogleIcon from "@/components/GoogleIcon";
 import { toast } from "@/components/ui/use-toast";
 import { safeReturnTo } from "@/lib/authReturnTo";
+import { passwordOk } from "@/lib/passwordRules";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 // v3.117 — any pending peer-invite (?ref=) or merchant-brochure (?merchant=)
 // code sitting in sessionStorage (captured on first page load — see
@@ -53,6 +54,10 @@ export default function Register() {
     setError("");
     if (password !== confirmPassword) {
       setError(t("auth.errMismatch"));
+      return;
+    }
+    if (!passwordOk(password)) {
+      setError(t("auth.passwordRules"));
       return;
     }
     if (!acceptedTerms) {
@@ -264,6 +269,7 @@ export default function Register() {
               required
             />
           </div>
+          <p className="text-xs text-muted-foreground">{t("auth.passwordRules")}</p>
         </div>
         <div className="space-y-2">
           <Label htmlFor="confirm">{t("auth.confirmPassword")}</Label>

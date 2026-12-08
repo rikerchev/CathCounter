@@ -70,21 +70,25 @@ function defaultForMissing(col: OptionalUserColumn): string | boolean | null {
 
 let notifyColumnTried = false;
 
-async function selectUser(id: string, skip: OptionalUserColumn[]): Promise<AuthUser | null> {
-  const columns = [...BASE_USER_COLUMNS, ...OPTIONAL_USER_COLUMNS.filter((c) => !skip.includes(c))];
+// v6.074 — the same value as lib/jwt.ts passwordFingerprint(): the first 16 hex characters of SHA-256 of the stored password hash
+const PASSWORD_FP_SQL = "left(encode(sha256(convert_to(coalesce(password_hash, ''), 'UTF8')), 'hex'), 16) AS pw_fp";
+
+async function selectUser(id: string, skip: OptionalUserColumn[]): Promise<{ user: AuthUser; fp: string } | null> {
+  const columns = [...BASE_USER_COLUMNS, ...OPTIONAL_USER_COLUMNS.filter((c) => !skip.includes(c)), PASSWORD_FP_SQL];
   try {
-    const rows = await sql.unsafe<AuthUser[]>(
+    const rows = await sql.unsafe<(AuthUser & { pw_fp?: string })[]>(
       `SELECT ${columns.join(", ")} FROM users WHERE id = $1`,
       [id],
     );
     const row = rows[0];
     if (!row) return null;
-    const result = { ...row } as AuthUser;
+    const { pw_fp, ...rest } = row;
+    const result = { ...rest } as AuthUser;
     for (const c of skip) {
       (result as unknown as Record<string, unknown>)[c] = defaultForMissing(c);
       if (c === "phone") result.phone_migration_pending = true;
     }
-    return result;
+    return { user: result, fp: String(pw_fp ?? "") };
   } catch (e) {
     // Postgres reports one missing column per error — recurse, dropping
     // exactly that column from the next attempt, until the select succeeds
@@ -116,7 +120,12 @@ export async function getUserFromRequest(req: Request): Promise<AuthUser | null>
   const payload = verifyToken(token);
   if (!payload) return null;
 
-  return selectUser(payload.sub, []);
+  const found = await selectUser(payload.sub, []);
+  if (!found) return null;
+  // v6.074 — a token issued for a password that has since been changed (reset) is no longer valid. Tokens made before 6.074 carry
+  // no fingerprint and are accepted until they expire (30 days) or JWT_SECRET is changed.
+  if (payload.pv !== undefined && payload.pv !== found.fp) return null;
+  return found.user;
 }
 
 // `role` (singular, legacy/primary) and `roles` (array, supports someone

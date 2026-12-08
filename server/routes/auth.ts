@@ -2,7 +2,8 @@ import { sql } from "../db.js";
 import { absoluteUrl } from "../lib/url.js";
 import { env } from "../env.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
-import { signToken } from "../lib/jwt.js";
+import { passwordFingerprint, signToken } from "../lib/jwt.js";
+import { passwordProblem } from "../lib/passwordPolicy.js";
 import { randomOtpCode, randomToken, sha256Hex } from "../lib/hash.js";
 import { sendEmail } from "../lib/email.js";
 import { clearEvents, clientIp, isLimited, recordEvent } from "../lib/rateLimit.js";
@@ -314,7 +315,9 @@ export async function handleAuthRoute(
     const { email, password, acceptedTerms, full_name, phone, ref, merchant } = await req.json();
     if (!email || !password) return json({ error: "Missing email or password" }, 400);
     if (typeof email !== "string" || typeof password !== "string") return json({ error: "Invalid input" }, 400);
-    if (password.length < 6) return json({ error: "Паролата трябва да е поне 6 символа" }, 400);
+    // v6.074 — at least 8 characters and a digit (lib/passwordPolicy.ts); a sign-in is NOT checked against it
+    const regProblem = passwordProblem(password);
+    if (regProblem) return json({ error: regProblem }, 400);
     // v6.071 — at most 10 registrations / re-sent codes per hour from one address
     const regIp = clientIp(req);
     if (await isLimited("register", regIp, 10, 60)) return tooMany();
@@ -390,7 +393,7 @@ export async function handleAuthRoute(
 
     if (first) {
       await recordLogin(u.id, ipCountry(req));
-      const token = signToken({ sub: u.id, email: u.email, role: u.role });
+      const token = signToken({ sub: u.id, email: u.email, role: u.role, pv: passwordFingerprint((u as { password_hash?: string | null }).password_hash) });
       return json({ access_token: token, user: publicUser(u) });
     }
 
@@ -459,7 +462,7 @@ export async function handleAuthRoute(
     `;
     const u = userRows[0];
     await recordLogin(u.id, ipCountry(req));
-    const token = signToken({ sub: u.id, email: u.email, role: u.role });
+    const token = signToken({ sub: u.id, email: u.email, role: u.role, pv: passwordFingerprint((u as { password_hash?: string | null }).password_hash) });
     return json({ access_token: token });
   }
 
@@ -482,7 +485,7 @@ export async function handleAuthRoute(
     }
     await clearEvents("login_fail", lk);
     await recordLogin(u.id, ipCountry(req));
-    const token = signToken({ sub: u.id, email: u.email, role: u.role });
+    const token = signToken({ sub: u.id, email: u.email, role: u.role, pv: passwordFingerprint((u as { password_hash?: string | null }).password_hash) });
     return json({ access_token: token, user: publicUser(u) });
   }
 
@@ -572,7 +575,7 @@ export async function handleAuthRoute(
     }
     const u = rows[0];
     await recordLogin(u.id, ipCountry(req));
-    const token = signToken({ sub: u.id, email: u.email, role: u.role });
+    const token = signToken({ sub: u.id, email: u.email, role: u.role, pv: passwordFingerprint((u as { password_hash?: string | null }).password_hash) });
 
     // Full-page browser redirect back to the SPA; the frontend's base44Client
     // shim reads the token from the URL fragment and stores it (mirrors how
@@ -627,7 +630,8 @@ export async function handleAuthRoute(
   if (action === "reset-password" && req.method === "POST") {
     const { resetToken, newPassword } = await req.json();
     if (typeof resetToken !== "string" || typeof newPassword !== "string" || !resetToken) return json({ error: "Линкът е невалиден или изтекъл" }, 400);
-    if (newPassword.length < 6) return json({ error: "Паролата трябва да е поне 6 символа" }, 400);
+    const newProblem = passwordProblem(newPassword);
+    if (newProblem) return json({ error: newProblem }, 400);
     if (await isLimited("reset_fail_ip", clientIp(req), 20, 15)) return tooMany();
     const hash = await sha256Hex(resetToken);
     const rows = await sql`

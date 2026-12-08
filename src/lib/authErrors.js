@@ -8,6 +8,8 @@ const KNOWN = {
   "Линкът е невалиден или изтекъл": "auth.errLinkExpired",
   "Трябва да приемете общите условия": "auth.errTerms",
   "Име и телефон са задължителни": "auth.errFields",
+  // v6.074 — the rule for a new password (8 characters and a digit), routes/auth.ts + lib/passwordPolicy.ts
+  "Паролата трябва да е поне 8 символа и да съдържа цифра": "auth.passwordRules",
 };
 
 export function translateAuthError(message, t) {

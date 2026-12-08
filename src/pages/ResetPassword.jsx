@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Lock, Loader2, AlertTriangle, WifiOff } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { passwordOk } from "@/lib/passwordRules";
 
 // v3.60 — see the matching comment in Register.jsx: this page isn't on the
 // translation system, so this stays hardcoded Bulgarian too.
@@ -32,6 +33,10 @@ export default function ResetPassword() {
     setError("");
     if (newPassword !== confirmPassword) {
       setError(t("auth.errMismatch"));
+      return;
+    }
+    if (!passwordOk(newPassword)) {
+      setError(t("auth.passwordRules"));
       return;
     }
     setLoading(true);
@@ -99,6 +104,7 @@ export default function ResetPassword() {
               required
             />
           </div>
+          <p className="text-xs text-muted-foreground">{t("auth.passwordRules")}</p>
         </div>
         <div className="space-y-2">
           <Label htmlFor="confirm">{t("auth.confirmPassword")}</Label>
