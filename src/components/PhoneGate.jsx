@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { Phone, Loader2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
+import { useLanguage } from "@/lib/i18n";
+import { checkPhoneText, serverPhoneText } from "@/lib/phoneText";
 
 // v3.05 — blocks the whole app (rendered by App.jsx's AuthenticatedApp, right
 // after the terms gate, in place of <Routes>) until a logged-in user has a
@@ -21,6 +23,7 @@ import { useAuth } from "@/lib/AuthContext";
 // pattern used elsewhere.
 export default function PhoneGate() {
   const { checkUserAuth, logout } = useAuth();
+  const { t } = useLanguage();
   const [phone, setPhone] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -28,13 +31,19 @@ export default function PhoneGate() {
   async function handleSave(e) {
     e.preventDefault();
     if (!phone.trim()) return;
+    // v6.083 — a number that does not look real is not accepted (the server checks it again)
+    const check = checkPhoneText(phone, t);
+    if (!check.ok) {
+      setError(check.message);
+      return;
+    }
     setSubmitting(true);
     setError("");
     try {
-      await base44.auth.updateMe({ phone: phone.trim() });
+      await base44.auth.updateMe({ phone: check.e164 });
       await checkUserAuth();
     } catch (err) {
-      setError(err.message || "Неуспешно записване на телефона. Опитайте отново.");
+      setError(serverPhoneText(err, t) || err.message || "Неуспешно записване на телефона. Опитайте отново.");
     } finally {
       setSubmitting(false);
     }
@@ -57,10 +66,11 @@ export default function PhoneGate() {
             type="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="Вашият телефон"
+            placeholder="+49 171 4826059"
             autoFocus
             className="w-full min-h-[48px] px-3 rounded-xl border border-slate-200 dark:border-border dark:bg-background text-base"
           />
+          <p className="text-xs text-slate-500 dark:text-muted-foreground">{t("ph.hint")}</p>
           {error && (
             <div className="p-3 rounded-lg bg-destructive/10 text-destructive text-sm">{error}</div>
           )}

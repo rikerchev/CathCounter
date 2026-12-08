@@ -20,6 +20,7 @@ import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 // purely so the admin's "new user" email can say who/what the account came
 // in through. Actual redemption is unrelated and still happens after login.
 import { getPendingReferralCode, getPendingMerchantCode } from "@/lib/referral";
+import { checkPhoneText, serverPhoneText } from "@/lib/phoneText";
 
 // v3.60 — this page (unlike Login.jsx) doesn't go through the translation
 // system at all — every string here is already hardcoded Bulgarian — so
@@ -68,12 +69,18 @@ export default function Register() {
       setError(t("auth.errFields"));
       return;
     }
+    // v6.083 — the phone must look like a real one (with the country code); the same check is done again by the server
+    const phoneCheck = checkPhoneText(phone, t);
+    if (!phoneCheck.ok) {
+      setError(phoneCheck.message);
+      return;
+    }
     setLoading(true);
     try {
       const result = await base44.auth.register({
         email, password, acceptedTerms,
         full_name: fullName.trim(),
-        phone: phone.trim(),
+        phone: phoneCheck.e164,
         ref: getPendingReferralCode(),
         merchant: getPendingMerchantCode(),
       });
@@ -87,7 +94,7 @@ export default function Register() {
       }
       setShowOtp(true);
     } catch (err) {
-      setError(err.isNetworkError ? NETWORK_ERROR_MESSAGE : (translateAuthError(err.message, t) || t("auth.errRegFailed")));
+      setError(err.isNetworkError ? NETWORK_ERROR_MESSAGE : (serverPhoneText(err, t) || translateAuthError(err.message, t) || t("auth.errRegFailed")));
     } finally {
       setLoading(false);
     }
@@ -326,12 +333,13 @@ export default function Register() {
                 id="phone"
                 type="tel"
                 autoComplete="tel"
-                placeholder="+00 000 000 000"
+                placeholder="+49 171 4826059"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 className="h-12"
                 required
               />
+              <p className="text-xs text-muted-foreground">{t("ph.hint")}</p>
             </div>
           </>
         )}

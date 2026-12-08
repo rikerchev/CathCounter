@@ -11,6 +11,7 @@ import { useLanguage } from "@/lib/i18n";
 import { usePremium } from "@/hooks/usePremium";
 import { useAuth } from "@/lib/AuthContext";
 import { ROLE_LABELS, hasRole } from "@/lib/roles";
+import { checkPhoneText, serverPhoneText } from "@/lib/phoneText";
 
 const loadLocations = () => {
   try {
@@ -177,13 +178,20 @@ export default function Profile() {
   };
 
   const savePhone = async () => {
+    // v6.083 — a number that does not look real is not saved (the server checks it again); it is saved as +359888123456
+    const check = checkPhoneText(phone, t);
+    if (!check.ok) {
+      toast({ title: t("profile.couldNotUpdate"), description: check.message, variant: "destructive" });
+      return;
+    }
     setSavingPhone(true);
     try {
-      await base44.auth.updateMe({ phone });
-      setUser((u) => ({ ...u, phone }));
+      await base44.auth.updateMe({ phone: check.e164 });
+      setUser((u) => ({ ...u, phone: check.e164 }));
+      setPhone(check.e164);
       toast({ title: t("profile.phoneUpdated") });
-    } catch {
-      toast({ title: t("profile.couldNotUpdate"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("profile.couldNotUpdate"), description: serverPhoneText(err, t) || undefined, variant: "destructive" });
     } finally {
       setSavingPhone(false);
     }
@@ -264,6 +272,7 @@ export default function Profile() {
           <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">{t("profile.phone")}</h2>
         </div>
         <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t("profile.yourPhone")} />
+        <p className="text-xs text-slate-500">{t("ph.hint")}</p>
         <Button onClick={savePhone} disabled={savingPhone} className="bg-cyan-600 hover:bg-cyan-700 w-full">
           {savingPhone ? <Loader2 className="w-4 h-4 animate-spin" /> : t("profile.savePhone")}
         </Button>

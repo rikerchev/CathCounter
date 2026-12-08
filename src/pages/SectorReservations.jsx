@@ -18,6 +18,7 @@ import DialogSaveBar from "@/components/DialogSaveBar";
 import BoxMapView from "@/components/BoxMapView";
 import { parseBoxMap, normLabel, hasPin } from "@/lib/boxMap";
 import { competitionBlocks, blockedKeysOn, isLabelBlocked } from "@/lib/reservationBoxes";
+import { checkPhoneText, serverPhoneText } from "@/lib/phoneText";
 
 function formatDate(d, lang) {
   if (!d) return "—";
@@ -255,6 +256,16 @@ export default function SectorReservations() {
       toast({ title: t("sr.invalidSector"), description: t("sr.arrivalTimeRequired"), variant: "destructive" });
       return;
     }
+    // v6.083 — the phone is optional here, but when it is given it must look like a real one (the server checks it again)
+    let phoneToSave = phone;
+    if (phone.trim()) {
+      const phoneCheck = checkPhoneText(phone, t);
+      if (!phoneCheck.ok) {
+        toast({ title: t("sr.errorReserving"), description: phoneCheck.message, variant: "destructive" });
+        return;
+      }
+      phoneToSave = phoneCheck.e164;
+    }
     setSubmitting(true);
     try {
       // v2.77 — payment_status is set once and never changes anymore (the
@@ -269,7 +280,7 @@ export default function SectorReservations() {
         date: resDate,
         sector_number: sectorLabel,
         reserved_by_name: name,
-        reserved_by_phone: phone,
+        reserved_by_phone: phoneToSave,
         arrival_time: arrivalTime,
         fee: avail.fee_per_person || 0,
         payment_status: "pending",
@@ -295,7 +306,7 @@ export default function SectorReservations() {
         console.error("notify-sector-reservation failed:", err);
       }
     } catch (e) {
-      toast({ title: t("sr.errorReserving"), description: e.message, variant: "destructive" });
+      toast({ title: t("sr.errorReserving"), description: serverPhoneText(e, t) || e.message, variant: "destructive" });
     } finally {
       setSubmitting(false);
     }
@@ -637,7 +648,7 @@ export default function SectorReservations() {
               </div>
               <div className="space-y-1.5">
                 <Label>{t("sr.phone")}</Label>
-                <Input value={phone} onChange={(e) => setPhone(e.target.value)} className="min-h-[44px]" />
+                <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+49 171 4826059" className="min-h-[44px]" />
               </div>
               {/* v3.11 — free-text, not a strict time picker: "около 10:00",
                   "следобед" etc. are all fine — the point is just to give

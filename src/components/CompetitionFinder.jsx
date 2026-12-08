@@ -17,6 +17,7 @@ import { matchRegistrations } from "@/lib/competitionLink";
 import { canSee, canFollow, isVisibleAll } from "@/lib/competitionLive";
 import { competitionFinished } from "@/lib/competitionOver";
 import { CalendarLegend, markProps, MARK_CSS } from "@/components/CompDayMarker";
+import { checkPhoneText, serverPhoneText } from "@/lib/phoneText";
 
 // v6.038 — "Състезание в реално време": the competitions are opened by the date in the calendar and the filters by
 // country and region. After a date is picked and the filters are applied, the available competitions appear with their
@@ -105,6 +106,9 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
     if (!registerFor) return;
     if (!regName.trim()) { toast({ title: t("comp.enterName"), variant: "destructive" }); return; }
     if (!regPhone.trim()) { toast({ title: t("comp.enterPhone"), variant: "destructive" }); return; }
+    // v6.083 — the phone must look like a real one (the server checks it again)
+    const phoneCheck = checkPhoneText(regPhone, t);
+    if (!phoneCheck.ok) { toast({ title: phoneCheck.message, variant: "destructive" }); return; }
     setSubmitting(true);
     try {
       // the places are counted on the freshest list (somebody may have registered a moment ago)
@@ -121,7 +125,7 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
       await base44.entities.CompetitionRegistration.create({
         competition_id: registerFor.id,
         participant_name: regName,
-        participant_phone: regPhone,
+        participant_phone: phoneCheck.e164,
         slot_type: slotType,
         registered_by_email: user?.email || null,
         payment_status: "pending",
@@ -135,7 +139,7 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
       setRegPhone("");
       await onReload();
     } catch (e) {
-      toast({ title: t("comp.errorRegistering"), description: e.message, variant: "destructive" });
+      toast({ title: t("comp.errorRegistering"), description: serverPhoneText(e, t) || e.message, variant: "destructive" });
     } finally {
       setSubmitting(false);
     }
@@ -298,7 +302,7 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
             </div>
             <div className="space-y-1.5">
               <Label>{t("comp.phone")} *</Label>
-              <Input value={regPhone} onChange={(e) => setRegPhone(e.target.value)} className="min-h-[44px]" />
+              <Input value={regPhone} onChange={(e) => setRegPhone(e.target.value)} placeholder="+49 171 4826059" className="min-h-[44px]" />
             </div>
           </div>
         </DialogContent>

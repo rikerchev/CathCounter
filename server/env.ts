@@ -70,6 +70,11 @@ export const env = {
   // acceptable since all it does is run a trivial read-only query.
   CRON_SECRET: optional("CRON_SECRET"),
 
+  // --- v6.083 phone number check (server/lib/phoneLookup.ts): OPTIONAL online check of a new phone number with Veriphone (free key from veriphone.io,
+  // 1 000 checks a month). Empty = only the offline check of the format. PHONE_LOOKUP_BLOCK=false = a number reported as not valid is only logged.
+  PHONE_LOOKUP_KEY: optional("PHONE_LOOKUP_KEY"),
+  PHONE_LOOKUP_BLOCK: optional("PHONE_LOOKUP_BLOCK", "true"),
+
   // --- weather (server/routes/weather.ts): WeatherAPI.com ---
   // Free key from weatherapi.com (100 000 calls/month). Without it /api/weather
   // answers 503 and the app uses its second source (MET Norway).

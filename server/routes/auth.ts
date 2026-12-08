@@ -4,6 +4,8 @@ import { env } from "../env.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
 import { passwordFingerprint, signToken } from "../lib/jwt.js";
 import { passwordProblem } from "../lib/passwordPolicy.js";
+import { checkPhone } from "../lib/phone.js";
+import { phoneAllowedOnline } from "../lib/phoneLookup.js";
 import { randomOtpCode, randomToken, sha256Hex } from "../lib/hash.js";
 import { sendEmail } from "../lib/email.js";
 import { clearEvents, clientIp, isLimited, recordEvent } from "../lib/rateLimit.js";
@@ -337,6 +339,9 @@ export async function handleAuthRoute(
     if (!full_name || !String(full_name).trim() || !phone || !String(phone).trim()) {
       return json({ error: "Име и телефон са задължителни" }, 400);
     }
+    // v6.083 — the number must look like a real one (country code, length of the country, no repeated / sequential digits); stored as +359888123456
+    const regPhoneCheck = checkPhone(phone);
+    if (!regPhoneCheck.ok) return json({ error: "Invalid phone number", code: "invalid_phone", reason: regPhoneCheck.reason }, 400);
 
     const existing = await sql<{ id: string; email_verified: boolean }[]>`
       SELECT id, email_verified FROM users WHERE email = ${email}
@@ -360,6 +365,9 @@ export async function handleAuthRoute(
       return json({ success: true });
     }
 
+    // v6.083 — optional online check (only the number leaves; fails open) - after the checks that need no credit
+    if (!(await phoneAllowedOnline(regPhoneCheck.e164))) return json({ error: "Invalid phone number", code: "invalid_phone", reason: "lookup" }, 400);
+
     const first = await isFirstUser();
     const passwordHash = await hashPassword(password);
     // Email verification — re-enabled in v2.51 now that SMTP is configured
@@ -381,7 +389,7 @@ export async function handleAuthRoute(
       email,
       passwordHash,
       full_name: String(full_name).trim(),
-      phone: String(phone).trim(),
+      phone: regPhoneCheck.e164,
       role: first ? "admin" : "user",
       verified: first,
       menu_group_id: menuGroupId,
@@ -703,6 +711,18 @@ export async function handleAuthRoute(
     const allowed = ["full_name", "phone", "country", "menu_group_id", "language", "notify_competitions", "notify_organizer"] as const;
     const set: Record<string, unknown> = {};
     for (const k of allowed) if (k in patch) set[k] = patch[k];
+    // v6.083 — a NEW or CHANGED phone number is checked (format + optional online check); a number that is already saved is never re-checked, so an
+    // old account is not locked out and saving the name or the language never fails because of an old number
+    if ("phone" in set) {
+      const same = typeof set.phone === "string" && set.phone.trim() === String((user as { phone?: string | null }).phone ?? "").trim();
+      if (same) delete set.phone;
+      else {
+        const pc = checkPhone(set.phone);
+        if (!pc.ok) return json({ error: "Invalid phone number", code: "invalid_phone", reason: pc.reason }, 400);
+        if (!(await phoneAllowedOnline(pc.e164))) return json({ error: "Invalid phone number", code: "invalid_phone", reason: "lookup" }, 400);
+        set.phone = pc.e164;
+      }
+    }
     if ("language" in set) {
       const lang = typeof set.language === "string" ? set.language.trim().toLowerCase() : "";
       if (/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/.test(lang)) set.language = lang;

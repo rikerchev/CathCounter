@@ -12,6 +12,7 @@ import { rebalanceCompetition } from "../lib/competitionRebalance.js";
 import { tablesSecured, enableRls } from "../lib/rls.js";
 import { addColumns } from "../lib/columns.js";
 import { isLimited, recordEvent } from "../lib/rateLimit.js";
+import { checkPhone } from "../lib/phone.js"; // v6.083
 import { checkRequestFields, checkOfferFields, cleanNote, validParticipants, notifyLeagueRound, leagueMayCreateCompetition } from "../lib/leagueRound.js"; // v6.081
 
 // Best-effort cleanup of a catch's OLD photo, called only after the row
@@ -689,6 +690,13 @@ const REGISTRATION_ORGANIZER_FIELDS = [
 // the only fields a participant writes on his own registration
 const REGISTRATION_PARTICIPANT_FIELDS = new Set(["participant_name", "participant_phone", "status", "live_catch", "ack_state", "msg_out"]);
 
+// v6.083 — a guard answers "phone_invalid:<reason>" for a phone number that does not look real; the handler turns it into 400 + code "invalid_phone"
+const PHONE_BAD = "phone_invalid:";
+const guardAnswer = (bad: string, status: number): Response =>
+  bad.startsWith(PHONE_BAD)
+    ? json({ error: "Invalid phone number", code: "invalid_phone", reason: bad.slice(PHONE_BAD.length) }, 400)
+    : json({ error: bad }, status);
+
 // Registration of a participant (CompetitionRegistration). Returns an error text to refuse the request, or null; fields the caller may not write are
 // removed from the payload (the tolerant style of the rest of this file).
 //  - create: whoever registers (the organizer too) always starts as "active" / payment "pending" with no result, place or team; main or reserve is
@@ -708,6 +716,12 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
     if ("status" in payload && payload.status !== "cancelled") delete payload.status;
     delete payload.competition_id;
     return null;
+  }
+  // v6.083 — the phone of a participant must look like a real one (the organizer, who may write the phone of somebody who told it to him, is not checked)
+  if (comp.created_by_id !== uid && comp.wb_owner !== uid) {
+    const pc = checkPhone(payload.participant_phone);
+    if (!pc.ok) return PHONE_BAD + pc.reason;
+    payload.participant_phone = pc.e164;
   }
   for (const k of REGISTRATION_ORGANIZER_FIELDS) delete payload[k];
   delete payload.live_catch;
@@ -764,6 +778,12 @@ async function guardSectorReservation(op: "create" | "update", payload: Record<s
     payload.status = "active";
     const day = dayOf(payload.date);
     if (!day || (av.d && day < av.d) || day > (av.e || av.d || "9999-12-31")) return "The day is outside the period";
+    // v6.083 — the phone is optional here, but when it is given it must look like a real one
+    if (typeof payload.reserved_by_phone === "string" && payload.reserved_by_phone.trim()) {
+      const pc = checkPhone(payload.reserved_by_phone);
+      if (!pc.ok) return PHONE_BAD + pc.reason;
+      payload.reserved_by_phone = pc.e164;
+    }
     if (!boxKey(payload.sector_number)) return "Box is required";
     payload.sector_number = boxKey(payload.sector_number); // v6.082 - the same spelling the unique index of the database compares
     if (await boxTaken(av.water_body_id, day, payload.sector_number, null)) return "Box already reserved";
@@ -960,11 +980,11 @@ export async function handleEntitiesRoute(
     await guardTeamFields(entityName, payload, payload.competition_id, user);
     if (entityName === "CompetitionRegistration") {
       const bad = await guardRegistration("create", payload, null, user); // v6.071
-      if (bad) return json({ error: bad }, 403);
+      if (bad) return guardAnswer(bad, 403);
     }
     if (entityName === "SectorReservation") {
       const bad = await guardSectorReservation("create", payload, null, user); // v6.071
-      if (bad) return json({ error: bad }, 409);
+      if (bad) return guardAnswer(bad, 409);
     }
     if (entityName === "RoleRequest" || entityName === "AdSlotRequest") guardRequest(entityName, "create", payload, user); // v6.071
     if (entityName === "LeagueMember") {
