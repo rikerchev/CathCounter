@@ -9,6 +9,7 @@ import { handleUserEntityRoute } from "./userEntity.js";
 import { gcPhotoUrl } from "../lib/photoGc.js";
 import { competitionOverServer } from "../lib/competitionOver.js";
 import { rebalanceCompetition } from "../lib/competitionRebalance.js";
+import { tablesSecured, enableRls } from "../lib/rls.js";
 
 // Best-effort cleanup of a catch's OLD photo, called only after the row
 // that used to point at it has already been updated/deleted — never lets a
@@ -138,91 +139,96 @@ function ensureMerchantBannerColumns(table: string): Promise<void> {
   return p;
 }
 
+const LEAGUE_TABLES = ["leagues", "league_rounds", "league_audit", "league_members", "league_payments"];
+
+// v6.072 — the creation of the tables is run only when something is missing (see lib/rls.ts)
+async function createLeagueTables(): Promise<void> {
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS leagues (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      name TEXT,
+      rounds_count INTEGER,
+      config TEXT,
+      created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+  `);
+  await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_leagues_created_by ON leagues(created_by_id)`);
+  // v6.049 — the rounds of a league: an invitation to a water body (status "invited") that its owner confirms with one of
+  // his competitions ("accepted"), or a round the owner of both the league and the water body adds at once
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS league_rounds (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      league_id TEXT,
+      round_no INTEGER,
+      water_body_id TEXT,
+      water_body_name TEXT,
+      competition_id TEXT,
+      status TEXT,
+      created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+  `);
+  await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_rounds_league ON league_rounds(league_id)`);
+  await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_rounds_wb ON league_rounds(water_body_id)`);
+  // v6.050 — the history of the league: a change of the rules, a correction of a result in a finished round, a change of a round
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS league_audit (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      league_id TEXT,
+      competition_id TEXT,
+      kind TEXT,
+      actor_id TEXT,
+      actor_name TEXT,
+      detail TEXT,
+      created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+  `);
+  await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_audit_league ON league_audit(league_id)`);
+  // v6.051 — the participants / teams registered for the season of a league
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS league_members (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      league_id TEXT,
+      kind TEXT,
+      name TEXT,
+      status TEXT,
+      created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+  `);
+  await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_members_league ON league_members(league_id)`);
+  // v6.055 — the payments received by the organizer of a league (a record only, no money is handled; readable by the organizer who wrote it)
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS league_payments (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      league_id TEXT,
+      kind TEXT,
+      member_name TEXT,
+      amount NUMERIC,
+      note TEXT,
+      created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+  `);
+  await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_payments_league ON league_payments(league_id)`);
+  // v6.071 — Row Level Security like every other table (the app is the owner of the tables and is exempt; it closes the automatic API of Supabase)
+  await enableRls(LEAGUE_TABLES, "entities");
+}
+
 // v6.048 — the table of the leagues (CatchCount League) is created on first use too, so no migration is needed.
 // Only the fixed statement below is run (nothing comes from a request). A failure is logged and retried on the next request.
 let leagueTableEnsured: Promise<void> | null = null;
 function ensureLeagueTable(): Promise<void> {
   if (!leagueTableEnsured) {
     leagueTableEnsured = (async () => {
-      await sql.unsafe(`
-        CREATE TABLE IF NOT EXISTS leagues (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          name TEXT,
-          rounds_count INTEGER,
-          config TEXT,
-          created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        )
-      `);
-      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_leagues_created_by ON leagues(created_by_id)`);
-      // v6.049 — the rounds of a league: an invitation to a water body (status "invited") that its owner confirms with one of
-      // his competitions ("accepted"), or a round the owner of both the league and the water body adds at once
-      await sql.unsafe(`
-        CREATE TABLE IF NOT EXISTS league_rounds (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          league_id TEXT,
-          round_no INTEGER,
-          water_body_id TEXT,
-          water_body_name TEXT,
-          competition_id TEXT,
-          status TEXT,
-          created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        )
-      `);
-      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_rounds_league ON league_rounds(league_id)`);
-      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_rounds_wb ON league_rounds(water_body_id)`);
-      // v6.050 — the history of the league: a change of the rules, a correction of a result in a finished round, a change of a round
-      await sql.unsafe(`
-        CREATE TABLE IF NOT EXISTS league_audit (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          league_id TEXT,
-          competition_id TEXT,
-          kind TEXT,
-          actor_id TEXT,
-          actor_name TEXT,
-          detail TEXT,
-          created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        )
-      `);
-      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_audit_league ON league_audit(league_id)`);
-      // v6.051 — the participants / teams registered for the season of a league
-      await sql.unsafe(`
-        CREATE TABLE IF NOT EXISTS league_members (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          league_id TEXT,
-          kind TEXT,
-          name TEXT,
-          status TEXT,
-          created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        )
-      `);
-      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_members_league ON league_members(league_id)`);
-      // v6.055 — the payments received by the organizer of a league (a record only, no money is handled; readable by the organizer who wrote it)
-      await sql.unsafe(`
-        CREATE TABLE IF NOT EXISTS league_payments (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          league_id TEXT,
-          kind TEXT,
-          member_name TEXT,
-          amount NUMERIC,
-          note TEXT,
-          created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        )
-      `);
-      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_league_payments_league ON league_payments(league_id)`);
-      // v6.071 — Row Level Security like every other table (the app is the owner of the tables and is exempt; it closes the automatic API of Supabase)
-      for (const t of ["leagues", "league_rounds", "league_audit", "league_members", "league_payments"]) {
-        try { await sql.unsafe(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`); } catch (e) { console.warn(`[entities] RLS on ${t}:`, (e as Error)?.message); }
-      }
+      if (!(await tablesSecured(LEAGUE_TABLES).catch(() => false))) await createLeagueTables();
       dbColumnsCache.delete("league_payments");
       dbColumnsCache.delete("leagues");
       dbColumnsCache.delete("league_rounds");

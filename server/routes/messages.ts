@@ -1,4 +1,5 @@
 import { sql } from "../db.js";
+import { tablesSecured, hasColumn, enableRls } from "../lib/rls.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { isAdmin } from "../middleware/auth.js";
 import { absoluteUrl } from "../lib/url.js";
@@ -34,6 +35,12 @@ let tablesEnsured: Promise<void> | null = null;
 export function ensureInboxTables(): Promise<void> {
   if (!tablesEnsured) {
     tablesEnsured = (async () => {
+      // v6.072 — when everything is already in place (the normal case) nothing is run: the ALTER TABLE statements below take a
+      // lock on the tables, and a cold instance doing it made the other requests of the inbox wait for the 9 s timeout
+      const ready = await Promise.all([tablesSecured(["inbox_messages", "inbox_recipients"]), hasColumn("inbox_messages", "i18n")])
+        .then(([a, b]) => a && b)
+        .catch(() => false);
+      if (ready) return;
       await sql.unsafe(`
         CREATE TABLE IF NOT EXISTS inbox_messages (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -72,9 +79,7 @@ export function ensureInboxTables(): Promise<void> {
       // v6.070 — a message made of fixed texts (reservations) keeps {k, v} here, so every reader sees it in the language of HIS app
       await sql.unsafe(`ALTER TABLE inbox_messages ADD COLUMN IF NOT EXISTS i18n TEXT`);
       // v6.071 — Row Level Security like every other table (the app is the owner of the tables and is exempt; it closes the automatic API of Supabase)
-      for (const t of ["inbox_messages", "inbox_recipients"]) {
-        try { await sql.unsafe(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`); } catch (e) { console.warn(`[messages] RLS on ${t}:`, (e as Error)?.message); }
-      }
+      await enableRls(["inbox_messages", "inbox_recipients"], "messages");
     })().catch((e) => {
       tablesEnsured = null;
       throw e;

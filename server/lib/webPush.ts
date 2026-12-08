@@ -1,6 +1,7 @@
 import { createCipheriv, createECDH, createHmac, createPrivateKey, randomBytes, sign } from "node:crypto";
 import { sql } from "../db.js";
 import { env } from "../env.js";
+import { tablesSecured, enableRls } from "./rls.js";
 
 // v6.012 — Web Push (RFC 8030 + 8291 aes128gcm + 8292 VAPID), written with node:crypto only (no extra package):
 // the way a "the race is paused" message reaches a phone whose screen is locked. The page cannot listen then, the
@@ -108,6 +109,11 @@ export async function sendWebPush(sub: PushSubscriptionRow, message: unknown, ke
 let tablesEnsured = false;
 export async function ensurePushTables(): Promise<void> {
   if (tablesEnsured) return;
+  // v6.072 — already in place (the normal case): nothing is run, see lib/rls.ts
+  if (await tablesSecured(["push_config", "push_subscriptions"]).catch(() => false)) {
+    tablesEnsured = true;
+    return;
+  }
   await sql.unsafe(`
     CREATE TABLE IF NOT EXISTS push_config (
       id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
@@ -130,9 +136,7 @@ export async function ensurePushTables(): Promise<void> {
   await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id)`);
   // v6.071 — Row Level Security like every other table (the app connects as the owner of the tables and is exempt; this only closes
   // the automatic API of Supabase to them - push_config holds the private key of the notifications)
-  for (const t of ["push_config", "push_subscriptions"]) {
-    try { await sql.unsafe(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`); } catch (e) { console.warn(`[webPush] RLS on ${t}:`, (e as Error)?.message); }
-  }
+  await enableRls(["push_config", "push_subscriptions"], "webPush");
   tablesEnsured = true;
 }
 

@@ -268,9 +268,11 @@ const RETRY_SECOND_MS = 5000;
 // every start and a 504 there looked like a broken session): same retry.
 // v4.024 — and GET /api/catch-photos/:id (a catch photo): a 504 there left a broken
 // picture and an error in the console; the photo is read again on a fresh connection.
+// v6.072 — and GET /api/messages/inbox (the bell asks for it at every start and often after that; it only repeats an idempotent
+// "delivered" mark): in the Vercel log of 8 Dec it answered 504 / 500 (CONNECTION_DESTROYED) while the next request was fine.
 function canRetryRead(req: Request): boolean {
   if (!isReadRequest(req)) return false;
-  return /^\/api\/(settings|entities)\/|^\/api\/auth\/me\/?$|^\/api\/catch-photos\/[^/]+\/?$/.test(new URL(req.url, "http://x").pathname);
+  return /^\/api\/(settings|entities)\/|^\/api\/auth\/me\/?$|^\/api\/catch-photos\/[^/]+\/?$|^\/api\/messages\/inbox\/?$/.test(new URL(req.url, "http://x").pathname);
 }
 
 // resolves to the response, or to null when it took longer than `ms`

@@ -1,4 +1,5 @@
 import { sql } from "../db.js";
+import { tablesSecured, enableRls } from "./rls.js";
 
 // v6.071 — a small database-backed limiter (works across serverless instances, like the public contact form).
 // One row per event: kind ("login_fail", "otp_send", ...), key (e-mail, e-mail|ip, ip) and the time. A check counts the
@@ -9,6 +10,8 @@ let ensured: Promise<void> | null = null;
 function ensureTable(): Promise<void> {
   if (!ensured) {
     ensured = (async () => {
+      // v6.072 — already in place (the normal case): nothing is run, see lib/rls.ts
+      if (await tablesSecured(["rate_events"]).catch(() => false)) return;
       await sql.unsafe(`
         CREATE TABLE IF NOT EXISTS rate_events (
           id BIGSERIAL PRIMARY KEY,
@@ -18,7 +21,7 @@ function ensureTable(): Promise<void> {
         )
       `);
       await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_rate_events_lookup ON rate_events (kind, key, created_at)`);
-      await sql.unsafe(`ALTER TABLE rate_events ENABLE ROW LEVEL SECURITY`);
+      await enableRls(["rate_events"], "rateLimit");
     })().catch((e) => {
       ensured = null;
       throw e;
