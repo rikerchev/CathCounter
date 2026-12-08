@@ -11,6 +11,7 @@ import ComposeMessageDialog from "@/components/ComposeMessageDialog";
 import LeagueHistory from "@/components/LeagueHistory";
 import LeagueDivisions from "@/components/LeagueDivisions";
 import LeagueFinance, { FinanceForm } from "@/components/LeagueFinance";
+import { RoundRequestForm, RoundSummary, AcceptOffer } from "@/components/LeagueRoundRequest";
 import { hasRole } from "@/lib/roles";
 import {
   LEAGUE_SYSTEMS, LEAGUE_STANDINGS, MAX_LEAGUE_ROUNDS, TIEBREAK_KEYS, leagueLocked, sameRules, parseLeagueConfig, stringifyLeagueConfig, parsePointsText, pointsText,
@@ -43,7 +44,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
   const [comps, setComps] = useState([]);
   const [waterBodies, setWaterBodies] = useState([]);
   const [pickOwn, setPickOwn] = useState("");
-  const [pickWb, setPickWb] = useState("");
+  const [accepting, setAccepting] = useState(null); // v6.081 — the round whose offer is being accepted
   const [tick, setTick] = useState(0);
   const [members, setMembers] = useState([]);
   const [newMember, setNewMember] = useState({ kind: "player", name: "" });
@@ -170,13 +171,6 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
     await base44.entities.LeagueRound.create({ league_id: league.id, round_no: nextNo, water_body_id: c.water_body_id, water_body_name: c.water_body_name || "", competition_id: c.id, status: "accepted" });
     await base44.entities.Competition.update(c.id, { league_id: league.id, league_round: String(nextNo) });
     setPickOwn("");
-  });
-
-  const invite = () => guard(async () => {
-    const w = waterBodies.find((x) => x.id === pickWb);
-    if (!w) return;
-    await base44.entities.LeagueRound.create({ league_id: league.id, round_no: nextNo, water_body_id: w.id, water_body_name: w.name || "", status: "invited" });
-    setPickWb("");
   });
 
   const renumber = (r, value) => guard(async () => {
@@ -350,14 +344,21 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
           <p className="text-sm font-bold text-slate-800 dark:text-foreground">{t("lg.rounds")} ({live.length}/{planned})</p>
           {records.length === 0 && <p className="text-xs text-slate-400">{t("lg.noLinked")}</p>}
           {records.map((r) => (
-            <div key={r.id} className="flex items-center gap-2 rounded-lg bg-slate-50 dark:bg-accent p-2" data-testid="league-linked">
+            <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 dark:bg-accent p-2" data-testid="league-linked">
               <label className="text-xs text-slate-500 shrink-0">{t("lg.roundNo")}</label>
               <Input type="number" min="1" max={MAX_LEAGUE_ROUNDS} defaultValue={r.round_no || ""} onBlur={(e) => renumber(r, e.target.value)} className="min-h-[36px] w-16 text-sm" data-testid="league-round-no" />
               <div className="flex-1 min-w-0">
                 <p className="truncate text-sm text-slate-700 dark:text-foreground">{r.water_body_name || t("lg.waterBody")}{r.competition_id ? ` · ${titleOf(r.competition_id) || "…"}` : ""}</p>
                 <p className={`text-[11px] ${r.status === "accepted" ? "text-emerald-600" : r.status === "declined" ? "text-red-500" : "text-amber-600"}`} data-testid="league-round-status">{statusLabel(r)}</p>
+                <RoundSummary r={r} />
               </div>
+              {r.status === "offered" && accepting !== r.id && (
+                <Button size="sm" onClick={() => setAccepting(r.id)} className="bg-emerald-600 hover:bg-emerald-700 min-h-[34px] text-xs shrink-0" data-testid="league-accept-offer">{t("lg.req.accept")}</Button>
+              )}
               <Button size="sm" variant="ghost" onClick={() => removeRound(r)} className="shrink-0" aria-label={t("lg.unlink")} title={t("lg.unlink")} data-testid="league-unlink"><Trash2 className="w-4 h-4" /></Button>
+              {r.status === "offered" && accepting === r.id && (
+                <AcceptOffer league={league} round={r} comps={comps} onCancel={() => setAccepting(null)} onDone={async () => { setAccepting(null); await reload(); setTick((x) => x + 1); }} />
+              )}
             </div>
           ))}
           {live.length < planned ? (
@@ -370,14 +371,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
                 <Button onClick={addOwn} disabled={!pickOwn} variant="outline" className="min-h-[40px] shrink-0" data-testid="league-link"><Plus className="w-4 h-4" /></Button>
               </div>
               <p className="text-[11px] text-slate-400">{t("lg.pickOwnHint")} <Link to="/water-body-management" className="text-cyan-600 underline">{t("nav.traderWaterBodies")}</Link></p>
-              <div className="flex gap-2">
-                <select className={SELECT_CLS} value={pickWb} onChange={(e) => setPickWb(e.target.value)} data-testid="league-pick-wb">
-                  <option value="">{t("lg.pickWb")}</option>
-                  {waterBodies.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                </select>
-                <Button onClick={invite} disabled={!pickWb} variant="outline" className="min-h-[40px] shrink-0" data-testid="league-invite">{t("lg.invite")}</Button>
-              </div>
-              <p className="text-[11px] text-slate-400">{t("lg.inviteHint")}</p>
+              <RoundRequestForm league={league} waterBodies={waterBodies.filter((w) => w.created_by_id !== user?.id)} nextNo={nextNo} onSent={async () => { await reload(); setTick((x) => x + 1); }} />
             </div>
           ) : <p className="text-xs text-slate-400">{t("lg.full")}</p>}
           {warnings.map((w) => <p key={w} className="text-xs text-amber-700 dark:text-amber-400" data-testid="league-warning">{t(`lg.w.${w}`)}</p>)}

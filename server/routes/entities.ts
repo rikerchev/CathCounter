@@ -10,6 +10,7 @@ import { gcPhotoUrl } from "../lib/photoGc.js";
 import { competitionOverServer } from "../lib/competitionOver.js";
 import { rebalanceCompetition } from "../lib/competitionRebalance.js";
 import { tablesSecured, enableRls } from "../lib/rls.js";
+import { checkRequestFields, checkOfferFields, cleanNote, validParticipants, notifyLeagueRound, leagueMayCreateCompetition } from "../lib/leagueRound.js"; // v6.081
 
 // Best-effort cleanup of a catch's OLD photo, called only after the row
 // that used to point at it has already been updated/deleted — never lets a
@@ -118,6 +119,8 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   // v6.045 — team_config (TEXT): a team competition - the size of a team and the teams (JSON, see src/lib/competitionRounds.js)
   // v6.048 — league_id (TEXT, the id of a League) + league_round (TEXT, the number of the round): the competition is a round of the league
   competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system", "team_config", "league_id", "league_round"],
+  // v6.081 — the request of a league to a water body and the answer of its owner (see guardLeagueRound, lib/leagueRound.ts)
+  league_rounds: ["expected_participants", "date_from", "date_to", "request_note", "offer_sectors", "offer_date_from", "offer_date_to", "owner_note"],
 };
 const BOOLEAN_COLUMNS = new Set(["visible_all", "live_all"]);
 const merchantBannerEnsured = new Map<string, Promise<void>>();
@@ -545,7 +548,7 @@ async function guardLeagueRound(payload: Record<string, unknown>, existing: Reco
   if (!uid) return "Forbidden";
   const final: Record<string, any> = { ...(existing || {}), ...payload };
   if (final.status == null || final.status === "") final.status = "invited";
-  if (!["invited", "accepted", "declined"].includes(final.status)) return "Bad status";
+  if (!["invited", "offered", "accepted", "declined"].includes(final.status)) return "Bad status";
   let leagueOwner: string | null = null;
   try {
     const rows = await sql<{ created_by_id: string | null; config: string | null }[]>`SELECT created_by_id, config FROM leagues WHERE id = ${String(final.league_id)}`;
@@ -561,15 +564,57 @@ async function guardLeagueRound(payload: Record<string, unknown>, existing: Reco
   if (!wbOwner) return "Water body not found";
   const isLeagueOwner = leagueOwner === uid;
   const isWbOwner = wbOwner === uid;
+  // v6.081 — who writes what: the organizer of the league writes the request (competitors, dates, note) and accepts an offer; the owner of the
+  // water writes the answer (the sectors and boxes he offers, another date, a note) or refuses
+  const REQUEST_FIELDS = ["round_no", "expected_participants", "date_from", "date_to", "request_note", "status", "competition_id"];
+  const ANSWER_FIELDS = ["status", "competition_id", "offer_sectors", "offer_date_from", "offer_date_to", "owner_note"];
   if (!existing) {
     if (!isLeagueOwner) return "Forbidden";
+    const bad = checkRequestFields(payload);
+    if (bad) return bad;
+    if ("request_note" in payload) payload.request_note = cleanNote(payload.request_note);
+    if (payload.expected_participants != null && payload.expected_participants !== "") payload.expected_participants = String(validParticipants(payload.expected_participants));
+    if (!isWbOwner) {
+      // a request to somebody else's water: only a request - no answer fields, always "invited" (never offered / accepted from the start)
+      for (const k of ANSWER_FIELDS) if (k !== "status" && k !== "competition_id") delete payload[k];
+      payload.status = "invited";
+      delete payload.competition_id;
+    } else if (payload.status === "offered") {
+      return "Bad status";
+    }
   } else {
     if (!isLeagueOwner && !isWbOwner) return "Forbidden";
     if (payload.league_id !== undefined && payload.league_id !== existing.league_id) return "Cannot move a round";
     if (payload.water_body_id !== undefined && payload.water_body_id !== existing.water_body_id) return "Cannot move a round";
-    if (!isLeagueOwner) {
-      for (const k of Object.keys(payload)) if (!["status", "competition_id"].includes(k)) delete payload[k];
+    const allowed = new Set<string>([...(isLeagueOwner ? REQUEST_FIELDS : []), ...(isWbOwner ? ANSWER_FIELDS : [])]);
+    for (const k of Object.keys(payload)) if (!allowed.has(k)) delete payload[k];
+    // the request can be changed only while the owner has not answered it
+    if (isLeagueOwner && existing.status !== "invited") {
+      for (const k of ["expected_participants", "date_from", "date_to", "request_note"]) delete payload[k];
     }
+    if (payload.expected_participants != null && payload.expected_participants !== "") payload.expected_participants = String(validParticipants(payload.expected_participants));
+    if ("request_note" in payload) payload.request_note = cleanNote(payload.request_note);
+    const to = payload.status;
+    const from = existing.status || "invited";
+    if (to !== undefined && to !== from) {
+      const byLeague = isLeagueOwner && ((from === "offered" && to === "accepted") || (isWbOwner && to !== "offered"));
+      const byWater = isWbOwner && ((from === "invited" && ((to === "offered" && !isLeagueOwner) || to === "declined" || to === "accepted")) || (from === "offered" && to === "declined"));
+      if (!byLeague && !byWater) return "Bad status change";
+      if (to === "offered") {
+        const bad = checkOfferFields({ ...existing, ...payload }, existing);
+        if (bad) return bad;
+      }
+    }
+    if ("owner_note" in payload) payload.owner_note = cleanNote(payload.owner_note);
+    if ("offer_sectors" in payload || "offer_date_from" in payload || "offer_date_to" in payload) {
+      if (existing.status === "accepted" && !isAdmin(user ?? null)) return "The round is already confirmed";
+      if (payload.offer_date_from != null || payload.offer_date_to != null) {
+        const bad = checkOfferFields({ ...existing, ...payload }, existing);
+        if (bad && final.status === "offered") return bad;
+      }
+    }
+    const badReq = checkRequestFields({ ...existing, ...payload });
+    if (badReq) return badReq;
   }
   const changedCompetition = !existing || existing.competition_id !== final.competition_id;
   if (final.status === "accepted" && (!existing || existing.status !== "accepted" || changedCompetition)) {
@@ -885,7 +930,7 @@ export async function handleEntitiesRoute(
   // ---- CREATE: POST /api/entities/:name ----
   if (req.method === "POST" && !sub) {
     const body = await req.json().catch(() => ({}));
-    if (!(await isAllowed(entity, "create", user, body))) return json({ error: "Forbidden" }, 403);
+    if (!(await isAllowed(entity, "create", user, body)) && !(entityName === "Competition" && (await leagueMayCreateCompetition(user, body)))) return json({ error: "Forbidden" }, 403); // v6.081 - a league organizer creates the round on a water that confirmed his request
     const payload = await stripMissingColumns(table, sanitizePayload(entity, body));
     payload.created_by_id = user?.id ?? null;
     await guardTeamFields(entityName, payload, payload.competition_id, user);
@@ -923,6 +968,7 @@ export async function handleEntitiesRoute(
     if (entityName === "LeagueRound") { // v6.050
       const r = rows[0] as Record<string, any>;
       await logLeagueAudit(r.league_id, r.competition_id, "round", user, { round_no: r.round_no, water_body: r.water_body_name, status: r.status, was: null });
+      await notifyLeagueRound(null, r, user); // v6.081
     }
     if (entityName === "LeagueMember") { // v6.051
       const r = rows[0] as Record<string, any>;
@@ -1048,6 +1094,7 @@ export async function handleEntitiesRoute(
       if (existing.status !== r.status || existing.round_no !== r.round_no || existing.competition_id !== r.competition_id) {
         await logLeagueAudit(r.league_id, r.competition_id, "round", user, { round_no: r.round_no, water_body: r.water_body_name, status: r.status, was: existing.status, was_round_no: existing.round_no });
       }
+      await notifyLeagueRound(existing, r, user); // v6.081
     }
     if (entityName === "CompetitionRegistration") {
       const fields = ["catch_results", "catch_results_scale", "catch_big", "catch_scale_fish"].filter((k) => k in payload && (existing[k] ?? null) !== (payload[k] ?? null));

@@ -12,6 +12,12 @@ const KEYS = {
   answerDeclined: ["answerTitle", "answerDeclined"],
   newRes: ["newResTitle", "newResBody"],
   cancelRes: ["cancelResTitle", "cancelResBody"],
+  // v6.081 — the request of a league to a water body (translations/lr81.js)
+  lrReq: ["lrReqTitle", "lrReqBody"],
+  lrOffer: ["lrAnsTitle", "lrOfferBody"],
+  lrCounter: ["lrAnsTitle", "lrCounterBody"],
+  lrDecl: ["lrAnsTitle", "lrDeclBody"],
+  lrAcc: ["lrAccTitle", "lrAccBody"],
 };
 
 function fill(text, vars) {

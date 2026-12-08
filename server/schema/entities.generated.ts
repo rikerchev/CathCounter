@@ -232,7 +232,18 @@ export const ENTITIES: Record<string, EntityDef> = {
       { name: "water_body_id", type: "string", required: true },
       { name: "water_body_name", type: "string", required: false },
       { name: "competition_id", type: "string", required: false },
-      { name: "status", type: "enum", required: false, enumValues: ["invited", "accepted", "declined"] },
+      { name: "status", type: "enum", required: false, enumValues: ["invited", "offered", "accepted", "declined"] },
+      // v6.081 — the request of the league organizer (how many competitors, which dates, a note) and the answer of the owner of the water (the
+      // sectors and boxes he offers as JSON like Competition.sectors_config, possibly another date, a note). All TEXT; created on first use
+      // (see MERCHANT_BANNER_COLUMNS in server/routes/entities.ts), checked in guardLeagueRound.
+      { name: "expected_participants", type: "string", required: false },
+      { name: "date_from", type: "string", required: false },
+      { name: "date_to", type: "string", required: false },
+      { name: "request_note", type: "string", required: false },
+      { name: "offer_sectors", type: "string", required: false },
+      { name: "offer_date_from", type: "string", required: false },
+      { name: "offer_date_to", type: "string", required: false },
+      { name: "owner_note", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

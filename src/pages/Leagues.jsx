@@ -10,6 +10,8 @@ import LeagueBoard from "@/components/LeagueBoard";
 import LeagueManager from "@/components/LeagueManager";
 import LeagueJoin from "@/components/LeagueJoin";
 import LeagueChampions from "@/components/LeagueChampions";
+import LeagueRoundAnswer from "@/components/LeagueRoundAnswer";
+import { periodText } from "@/lib/leagueRound";
 import { parseLeagueConfig } from "@/lib/league";
 
 // v6.049 — CatchCount League: the leagues of the app (a championship of several competitions on one or on different water
@@ -33,9 +35,10 @@ function Invitations({ user, onChanged }) {
       ]);
       const myWb = new Set((wbs || []).filter((w) => w.created_by_id === user?.id).map((w) => w.id));
       const taken = new Set((recs || []).filter((r) => r.status === "accepted" && r.competition_id).map((r) => r.competition_id));
-      setItems((recs || []).filter((r) => r.status === "invited" && myWb.has(r.water_body_id)).map((r) => ({
+      setItems((recs || []).filter((r) => (r.status === "invited" || r.status === "offered") && myWb.has(r.water_body_id)).map((r) => ({
         rec: r,
         league: (leagues || []).find((l) => l.id === r.league_id),
+        allComps: comps || [],
         comps: (comps || []).filter((c) => c.water_body_id === r.water_body_id && c.created_by_id === user?.id && c.status !== "cancelled" && !taken.has(c.id)),
       })));
     } catch { setItems([]); }
@@ -68,7 +71,17 @@ function Invitations({ user, onChanged }) {
           <p className="text-sm text-slate-800 dark:text-foreground">
             <b>{it.league ? it.league.name : "—"}</b> · {t("lg.roundNo")} {it.rec.round_no} · {it.rec.water_body_name}
           </p>
-          {it.comps.length === 0 ? (
+          {it.rec.status === "offered" ? (
+            // v6.081 — the owner has answered: the organizer of the league has to accept the offer (he can still withdraw it)
+            <>
+              <p className="text-xs text-slate-500" data-testid="invite-waiting">{t("lg.ans.waiting")}{it.rec.offer_date_from ? ` ${periodText(it.rec.offer_date_from, it.rec.offer_date_to)}` : ""}</p>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => answer(it, false)} className="min-h-[36px]" data-testid="invite-decline">{t("lg.inv.decline")}</Button>
+              </div>
+            </>
+          ) : it.rec.expected_participants ? (
+            <LeagueRoundAnswer rec={it.rec} league={it.league} comps={it.allComps} onDone={async () => { await load(); if (onChanged) await onChanged(); }} />
+          ) : it.comps.length === 0 ? (
             <p className="text-xs text-slate-500">{t("lg.inv.noComp")}</p>
           ) : (
             <select className={SELECT_CLS} value={pick[it.rec.id] || ""} onChange={(e) => setPick((p) => ({ ...p, [it.rec.id]: e.target.value }))} data-testid="invite-pick">
@@ -76,10 +89,12 @@ function Invitations({ user, onChanged }) {
               {it.comps.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
             </select>
           )}
-          <div className="flex gap-2">
-            <Button size="sm" onClick={() => answer(it, true)} disabled={!pick[it.rec.id]} className="bg-emerald-600 hover:bg-emerald-700 min-h-[36px]" data-testid="invite-accept">{t("lg.inv.accept")}</Button>
-            <Button size="sm" variant="outline" onClick={() => answer(it, false)} className="min-h-[36px]" data-testid="invite-decline">{t("lg.inv.decline")}</Button>
-          </div>
+          {it.rec.status !== "offered" && !it.rec.expected_participants && (
+            <div className="flex gap-2">
+              <Button size="sm" onClick={() => answer(it, true)} disabled={!pick[it.rec.id]} className="bg-emerald-600 hover:bg-emerald-700 min-h-[36px]" data-testid="invite-accept">{t("lg.inv.accept")}</Button>
+              <Button size="sm" variant="outline" onClick={() => answer(it, false)} className="min-h-[36px]" data-testid="invite-decline">{t("lg.inv.decline")}</Button>
+            </div>
+          )}
         </div>
       ))}
     </div>
