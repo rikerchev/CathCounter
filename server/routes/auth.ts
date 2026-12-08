@@ -606,6 +606,8 @@ export async function handleAuthRoute(
       const token = randomToken();
       const hash = await sha256Hex(token);
       const expires = new Date(Date.now() + RESET_TTL_MINUTES * 60_000);
+      // v6.073 — a new link cancels the older ones that were not used yet (only the newest e-mail works)
+      await sql`UPDATE otp_codes SET consumed_at = now() WHERE email = ${email} AND purpose = 'password_reset' AND consumed_at IS NULL`;
       await sql`
         INSERT INTO otp_codes (email, code_hash, purpose, expires_at)
         VALUES (${email}, ${hash}, 'password_reset', ${expires})
@@ -641,7 +643,8 @@ export async function handleAuthRoute(
 
     const passwordHash = await hashPassword(newPassword);
     await sql`UPDATE users SET password_hash = ${passwordHash} WHERE email = ${rows[0].email}`;
-    await sql`UPDATE otp_codes SET consumed_at = now() WHERE id = ${rows[0].id}`;
+    // v6.073 — after a successful change every other link of this address that is still open is closed too
+    await sql`UPDATE otp_codes SET consumed_at = now() WHERE email = ${rows[0].email} AND purpose = 'password_reset' AND consumed_at IS NULL`;
     return json({ success: true });
   }
 
