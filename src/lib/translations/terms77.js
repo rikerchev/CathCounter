@@ -3,6 +3,7 @@
 // these values replace the older terms.* texts of the language files.
 // v6.078 — section 16 (merchants: indicative prices, no payments through the app, consent to logo/name/contacts).
 // v6.079 — merch.consent* : notice + required checkbox when a merchant sends a request (water body / venue / advertiser / ad).
+// v6.080 — terms.validFrom ({date} = TERMS_EFFECTIVE_AT formatted in the language of the app); terms.lastUpdated is no longer shown.
 export const terms77Translations = {
   "bg": {
     "terms.lastUpdated": "Последна актуализация: 08.12.2026 г.",
@@ -32,7 +33,8 @@ export const terms77Translations = {
     "terms.s16.p6": "Търговецът е самостоятелен администратор на личните данни на клиентите, които получава чрез Приложението (напр. име и телефон при резервация или записване за състезание): ползва ги само за обработване на съответната заявка и услуга, спазва GDPR и не ги използва за маркетинг без съгласие на лицето. Когато предоставя данни за свои служители или други лица (имена, телефони), той гарантира, че те са уведомени. Търговецът действа самостоятелно и за своя сметка, няма трудово правоотношение или представителство спрямо нас и не може да поема задължения от наше име.",
     "merch.consentNotice": "Преди да изпратите заявката: според раздел 16 от Общите условия (Търговци) цените и услугите, които публикувате в приложението, са само за ориентир, а Вие определяте цената на място; приложението не приема плащания от клиенти към Вас; логото, търговското Ви наименование и контактите (сайт, имейл, телефон) ще се показват и ползват за реклама в платформата.",
     "merch.consentCheck": "Запознат съм с раздел 16 от Общите условия и декларирам, че съм съгласен с него, включително с публикуването на логото, наименованието и контактите ми.",
-    "merch.consentRequired": "Отбележете съгласието с условията за търговци, за да изпратите заявката."
+    "merch.consentRequired": "Отбележете съгласието с условията за търговци, за да изпратите заявката.",
+    "terms.validFrom": "В сила от {date}."
   },
   "en": {
     "terms.lastUpdated": "Last updated: December 8, 2026",
@@ -62,7 +64,8 @@ export const terms77Translations = {
     "terms.s16.p6": "The Merchant is an independent controller of the personal data of customers it receives through the App (e.g. name and phone number for a reservation or competition entry): it uses them only to handle that request and service, complies with the GDPR and does not use them for marketing without the person’s consent. When it provides data about its staff or other persons (names, phone numbers), it guarantees that they have been informed. The Merchant acts independently and at its own expense, has no employment or agency relationship with us and cannot assume obligations on our behalf.",
     "merch.consentNotice": "Before you send the request: under section 16 of the Terms (Merchants), the prices and services you publish in the app are for guidance only and you set the price on site; the app does not accept payments from customers to you; your logo, trade name and contacts (website, e-mail, phone) will be shown and used for advertising in the platform.",
     "merch.consentCheck": "I have read section 16 of the Terms and declare that I agree to it, including the publication of my logo, trade name and contacts.",
-    "merch.consentRequired": "Tick the agreement with the merchant terms to send the request."
+    "merch.consentRequired": "Tick the agreement with the merchant terms to send the request.",
+    "terms.validFrom": "Effective from {date}."
   },
   "cs": {
     "terms.lastUpdated": "Poslední aktualizace: 8. prosince 2026",
@@ -92,7 +95,8 @@ export const terms77Translations = {
     "terms.s16.p6": "Obchodník je samostatným správcem osobních údajů zákazníků, které získá prostřednictvím Aplikace (např. jméno a telefon při rezervaci nebo registraci do závodu): používá je jen k vyřízení dané žádosti a služby, dodržuje GDPR a nepoužívá je k marketingu bez souhlasu osoby. Poskytuje-li údaje o svých zaměstnancích či jiných osobách (jména, telefony), zaručuje, že byly informovány. Obchodník jedná samostatně a na vlastní náklady, není s námi v pracovním ani zastupitelském vztahu a nemůže přebírat závazky naším jménem.",
     "merch.consentNotice": "Před odesláním žádosti: podle části 16 Podmínek (Obchodníci) jsou ceny a služby, které v aplikaci zveřejníte, jen orientační a cenu určujete na místě vy; aplikace nepřijímá platby zákazníků vám; vaše logo, obchodní název a kontakty (web, e-mail, telefon) budou zobrazeny a použity k reklamě v platformě.",
     "merch.consentCheck": "Seznámil/a jsem se s částí 16 Podmínek a prohlašuji, že s ní souhlasím, včetně zveřejnění svého loga, názvu a kontaktů.",
-    "merch.consentRequired": "Pro odeslání žádosti zaškrtněte souhlas s podmínkami pro obchodníky."
+    "merch.consentRequired": "Pro odeslání žádosti zaškrtněte souhlas s podmínkami pro obchodníky.",
+    "terms.validFrom": "Platné od {date}."
   },
   "de": {
     "terms.lastUpdated": "Letzte Aktualisierung: 8. Dezember 2026",
@@ -122,7 +126,8 @@ export const terms77Translations = {
     "terms.s16.p6": "Der Händler ist eigenständiger Verantwortlicher für die personenbezogenen Daten der Kunden, die er über die App erhält (z. B. Name und Telefonnummer bei Reservierung oder Wettbewerbsanmeldung): Er verwendet sie nur zur Bearbeitung der jeweiligen Anfrage und Leistung, hält die DSGVO ein und nutzt sie ohne Einwilligung der Person nicht für Marketing. Stellt er Daten seiner Mitarbeiter oder anderer Personen (Namen, Telefonnummern) bereit, sichert er zu, dass diese informiert wurden. Der Händler handelt selbstständig und auf eigene Kosten, steht in keinem Arbeits- oder Vertretungsverhältnis zu uns und kann keine Verpflichtungen in unserem Namen eingehen.",
     "merch.consentNotice": "Bevor Sie die Anfrage senden: Nach Abschnitt 16 der Bedingungen (Händler) sind die Preise und Leistungen, die Sie in der App veröffentlichen, nur Richtwerte, und Sie legen den Preis vor Ort fest; die App nimmt keine Zahlungen von Kunden an Sie entgegen; Ihr Logo, Ihr Handelsname und Ihre Kontaktdaten (Website, E-Mail, Telefon) werden in der Plattform angezeigt und für Werbung verwendet.",
     "merch.consentCheck": "Ich habe Abschnitt 16 der Bedingungen gelesen und erkläre mein Einverständnis, einschließlich der Veröffentlichung meines Logos, Handelsnamens und meiner Kontaktdaten.",
-    "merch.consentRequired": "Bestätigen Sie das Einverständnis mit den Händlerbedingungen, um die Anfrage zu senden."
+    "merch.consentRequired": "Bestätigen Sie das Einverständnis mit den Händlerbedingungen, um die Anfrage zu senden.",
+    "terms.validFrom": "Gültig ab {date}."
   },
   "es": {
     "terms.lastUpdated": "Última actualización: 8 de diciembre de 2026",
@@ -152,7 +157,8 @@ export const terms77Translations = {
     "terms.s16.p6": "El Comerciante es responsable del tratamiento, de forma independiente, de los datos personales de los clientes que recibe a través de la App (p. ej., nombre y teléfono en una reserva o inscripción a un concurso): los usa solo para tramitar esa solicitud y servicio, cumple el RGPD y no los utiliza con fines de marketing sin el consentimiento de la persona. Cuando facilite datos de su personal u otras personas (nombres, teléfonos), garantiza que han sido informadas. El Comerciante actúa de forma independiente y por cuenta propia, no tiene relación laboral ni de representación con nosotros y no puede asumir obligaciones en nuestro nombre.",
     "merch.consentNotice": "Antes de enviar la solicitud: según la sección 16 de las Condiciones (Comerciantes), los precios y servicios que publique en la app son solo orientativos y usted fija el precio en el lugar; la app no acepta pagos de clientes hacia usted; su logotipo, nombre comercial y datos de contacto (sitio web, correo, teléfono) se mostrarán y se usarán para publicidad en la plataforma.",
     "merch.consentCheck": "He leído la sección 16 de las Condiciones y declaro que estoy de acuerdo, incluida la publicación de mi logotipo, nombre comercial y datos de contacto.",
-    "merch.consentRequired": "Marque la conformidad con las condiciones para comerciantes para enviar la solicitud."
+    "merch.consentRequired": "Marque la conformidad con las condiciones para comerciantes para enviar la solicitud.",
+    "terms.validFrom": "En vigor desde el {date}."
   },
   "fr": {
     "terms.lastUpdated": "Dernière mise à jour : 8 décembre 2026",
@@ -182,7 +188,8 @@ export const terms77Translations = {
     "terms.s16.p6": "Le Commerçant est responsable de traitement, de manière autonome, des données personnelles des clients qu’il reçoit via l’Application (par exemple nom et téléphone lors d’une réservation ou d’une inscription à une compétition) : il les utilise uniquement pour traiter la demande et le service concernés, respecte le RGPD et ne les utilise pas à des fins de marketing sans le consentement de la personne. Lorsqu’il fournit des données sur son personnel ou d’autres personnes (noms, téléphones), il garantit que celles-ci en ont été informées. Le Commerçant agit de manière indépendante et à ses frais, n’a aucun lien de subordination ni de représentation avec nous et ne peut pas souscrire d’engagements en notre nom.",
     "merch.consentNotice": "Avant d’envoyer la demande : selon la section 16 des Conditions (Commerçants), les prix et services que vous publiez dans l’application sont donnés à titre indicatif et vous fixez le prix sur place ; l’application n’accepte pas de paiements de clients à votre intention ; votre logo, votre dénomination commerciale et vos coordonnées (site web, e-mail, téléphone) seront affichés et utilisés pour la publicité dans la plateforme.",
     "merch.consentCheck": "J’ai lu la section 16 des Conditions et je déclare l’accepter, y compris la publication de mon logo, de ma dénomination commerciale et de mes coordonnées.",
-    "merch.consentRequired": "Cochez l’acceptation des conditions pour commerçants afin d’envoyer la demande."
+    "merch.consentRequired": "Cochez l’acceptation des conditions pour commerçants afin d’envoyer la demande.",
+    "terms.validFrom": "En vigueur à compter du {date}."
   },
   "hu": {
     "terms.lastUpdated": "Utolsó frissítés: 2026. december 8.",
@@ -212,7 +219,8 @@ export const terms77Translations = {
     "terms.s16.p6": "A Kereskedő önálló adatkezelő az Alkalmazáson keresztül kapott ügyfelek személyes adatai tekintetében (pl. név és telefonszám foglaláskor vagy versenyre jelentkezéskor): azokat csak az adott kérés és szolgáltatás kezelésére használja, betartja a GDPR-t, és az érintett hozzájárulása nélkül nem használja marketingre. Ha alkalmazottairól vagy más személyekről ad meg adatokat (nevek, telefonszámok), szavatolja, hogy őket tájékoztatta. A Kereskedő önállóan és saját költségére jár el, velünk nem áll munkaviszonyban vagy képviseleti viszonyban, és nem vállalhat kötelezettséget a nevünkben.",
     "merch.consentNotice": "A kérelem elküldése előtt: a Feltételek 16. szakasza (Kereskedők) szerint az Alkalmazásban közzétett árak és szolgáltatások csak tájékoztató jellegűek, az árat Ön határozza meg a helyszínen; az Alkalmazás nem fogad el fizetéseket az ügyfelektől Önnek; az Ön logója, kereskedelmi neve és elérhetőségei (weboldal, e-mail, telefon) megjelennek és reklámra használhatók a platformon.",
     "merch.consentCheck": "Elolvastam a Feltételek 16. szakaszát, és kijelentem, hogy egyetértek vele, beleértve a logóm, kereskedelmi nevem és elérhetőségeim közzétételét.",
-    "merch.consentRequired": "A kérelem elküldéséhez jelölje be a kereskedői feltételek elfogadását."
+    "merch.consentRequired": "A kérelem elküldéséhez jelölje be a kereskedői feltételek elfogadását.",
+    "terms.validFrom": "Hatályos ettől: {date}."
   },
   "it": {
     "terms.lastUpdated": "Ultimo aggiornamento: 8 dicembre 2026",
@@ -242,7 +250,8 @@ export const terms77Translations = {
     "terms.s16.p6": "L’Esercente è titolare autonomo del trattamento dei dati personali dei clienti che riceve tramite l’App (ad es. nome e telefono in una prenotazione o iscrizione a una gara): li usa solo per gestire la relativa richiesta e il servizio, rispetta il GDPR e non li usa per marketing senza il consenso dell’interessato. Quando fornisce dati del proprio personale o di altre persone (nomi, telefoni), garantisce che siano state informate. L’Esercente agisce in modo autonomo e a proprie spese, non ha con noi rapporto di lavoro o di rappresentanza e non può assumere obblighi in nostro nome.",
     "merch.consentNotice": "Prima di inviare la richiesta: secondo la sezione 16 delle Condizioni (Esercenti), i prezzi e i servizi che pubblichi nell’app sono solo indicativi e il prezzo lo stabilisci tu in loco; l’app non accetta pagamenti dei clienti a tuo favore; il tuo logo, la denominazione commerciale e i recapiti (sito web, e-mail, telefono) saranno mostrati e usati per la pubblicità nella piattaforma.",
     "merch.consentCheck": "Ho letto la sezione 16 delle Condizioni e dichiaro di accettarla, inclusa la pubblicazione di logo, denominazione commerciale e recapiti.",
-    "merch.consentRequired": "Spunta l’accettazione delle condizioni per gli esercenti per inviare la richiesta."
+    "merch.consentRequired": "Spunta l’accettazione delle condizioni per gli esercenti per inviare la richiesta.",
+    "terms.validFrom": "In vigore dal {date}."
   },
   "mk": {
     "terms.lastUpdated": "Последно ажурирање: 08.12.2026 г.",
@@ -272,7 +281,8 @@ export const terms77Translations = {
     "terms.s16.p6": "Трговецот е самостоен контролор на личните податоци на клиентите што ги добива преку Апликацијата (на пр. име и телефон при резервација или пријавување на натпревар): ги користи само за обработка на соодветното барање и услуга, го почитува GDPR и не ги користи за маркетинг без согласност на лицето. Кога дава податоци за свои вработени или други лица (имиња, телефони), гарантира дека тие се известени. Трговецот дејствува самостојно и на своја сметка, нема работен однос или застапување кон нас и не може да презема обврски во наше име.",
     "merch.consentNotice": "Пред да го испратите барањето: според делот 16 од Општите услови (Трговци) цените и услугите што ги објавувате во апликацијата се само ориентациони, а цената ја определувате Вие на самото место; апликацијата не прима плаќања од клиенти кон Вас; Вашето лого, трговско име и контакти (веб-страница, е-пошта, телефон) ќе се прикажуваат и користат за реклама во платформата.",
     "merch.consentCheck": "Се запознав со делот 16 од Општите услови и изјавувам дека сум согласен со него, вклучувајќи го објавувањето на моето лого, име и контакти.",
-    "merch.consentRequired": "Означете ја согласноста со условите за трговци за да го испратите барањето."
+    "merch.consentRequired": "Означете ја согласноста со условите за трговци за да го испратите барањето.",
+    "terms.validFrom": "Во сила од {date}."
   },
   "nl": {
     "terms.lastUpdated": "Laatst bijgewerkt: 8 december 2026",
@@ -302,7 +312,8 @@ export const terms77Translations = {
     "terms.s16.p6": "De Handelaar is zelfstandig verwerkingsverantwoordelijke voor de persoonsgegevens van klanten die hij via de App ontvangt (bijv. naam en telefoonnummer bij een reservering of wedstrijdinschrijving): hij gebruikt ze alleen om dat verzoek en die dienst af te handelen, houdt zich aan de AVG en gebruikt ze niet voor marketing zonder toestemming van de persoon. Als hij gegevens van zijn personeel of andere personen (namen, telefoonnummers) verstrekt, garandeert hij dat zij zijn geïnformeerd. De Handelaar handelt zelfstandig en voor eigen rekening, heeft geen arbeids- of vertegenwoordigingsrelatie met ons en kan geen verplichtingen namens ons aangaan.",
     "merch.consentNotice": "Voordat u de aanvraag verstuurt: volgens onderdeel 16 van de Voorwaarden (Handelaren) zijn de prijzen en diensten die u in de app publiceert slechts indicatief en bepaalt u de prijs ter plaatse; de app accepteert geen betalingen van klanten aan u; uw logo, handelsnaam en contactgegevens (website, e-mail, telefoon) worden getoond en gebruikt voor reclame in het platform.",
     "merch.consentCheck": "Ik heb onderdeel 16 van de Voorwaarden gelezen en verklaar ermee akkoord te gaan, inclusief de publicatie van mijn logo, handelsnaam en contactgegevens.",
-    "merch.consentRequired": "Vink de instemming met de handelaarsvoorwaarden aan om de aanvraag te versturen."
+    "merch.consentRequired": "Vink de instemming met de handelaarsvoorwaarden aan om de aanvraag te versturen.",
+    "terms.validFrom": "Geldig vanaf {date}."
   },
   "pl": {
     "terms.lastUpdated": "Ostatnia aktualizacja: 8 grudnia 2026 r.",
@@ -332,7 +343,8 @@ export const terms77Translations = {
     "terms.s16.p6": "Przedsiębiorca jest samodzielnym administratorem danych osobowych klientów, które otrzymuje przez Aplikację (np. imię i telefon przy rezerwacji lub zapisie na zawody): wykorzystuje je wyłącznie do obsługi danego zgłoszenia i usługi, przestrzega RODO i nie używa ich do marketingu bez zgody osoby. Przekazując dane swoich pracowników lub innych osób (imiona i nazwiska, telefony), gwarantuje, że zostały one poinformowane. Przedsiębiorca działa samodzielnie i na własny koszt, nie jest z nami związany stosunkiem pracy ani przedstawicielstwa i nie może zaciągać zobowiązań w naszym imieniu.",
     "merch.consentNotice": "Przed wysłaniem zgłoszenia: zgodnie z sekcją 16 Regulaminu (Przedsiębiorcy) ceny i usługi publikowane w aplikacji mają charakter orientacyjny, a cenę ustalasz na miejscu; aplikacja nie przyjmuje płatności od klientów na Twoją rzecz; Twoje logo, nazwa handlowa i dane kontaktowe (strona internetowa, e-mail, telefon) będą wyświetlane i używane do reklamy w platformie.",
     "merch.consentCheck": "Zapoznałem/am się z sekcją 16 Regulaminu i oświadczam, że ją akceptuję, w tym publikację mojego logo, nazwy handlowej i danych kontaktowych.",
-    "merch.consentRequired": "Zaznacz akceptację warunków dla przedsiębiorców, aby wysłać zgłoszenie."
+    "merch.consentRequired": "Zaznacz akceptację warunków dla przedsiębiorców, aby wysłać zgłoszenie.",
+    "terms.validFrom": "Obowiązuje od {date}."
   },
   "ro": {
     "terms.lastUpdated": "Ultima actualizare: 8 decembrie 2026",
@@ -362,7 +374,8 @@ export const terms77Translations = {
     "terms.s16.p6": "Comerciantul este operator independent al datelor cu caracter personal ale clienților pe care le primește prin Aplicație (de ex. nume și telefon la o rezervare sau înscriere la concurs): le folosește doar pentru a gestiona solicitarea și serviciul respectiv, respectă GDPR și nu le folosește în scop de marketing fără consimțământul persoanei. Când furnizează date despre angajații săi sau alte persoane (nume, telefoane), garantează că acestea au fost informate. Comerciantul acționează independent și pe cheltuiala proprie, nu are cu noi raport de muncă sau de reprezentare și nu poate asuma obligații în numele nostru.",
     "merch.consentNotice": "Înainte de a trimite cererea: conform secțiunii 16 din Condiții (Comercianți), prețurile și serviciile pe care le publicați în aplicație sunt doar orientative, iar prețul îl stabiliți dumneavoastră la fața locului; aplicația nu acceptă plăți de la clienți către dumneavoastră; sigla, denumirea comercială și datele de contact (site web, e-mail, telefon) vor fi afișate și folosite pentru publicitate în platformă.",
     "merch.consentCheck": "Am citit secțiunea 16 din Condiții și declar că sunt de acord cu ea, inclusiv cu publicarea siglei, denumirii comerciale și datelor mele de contact.",
-    "merch.consentRequired": "Bifați acordul cu condițiile pentru comercianți pentru a trimite cererea."
+    "merch.consentRequired": "Bifați acordul cu condițiile pentru comercianți pentru a trimite cererea.",
+    "terms.validFrom": "În vigoare de la {date}."
   },
   "ru": {
     "terms.lastUpdated": "Последнее обновление: 8 декабря 2026 г.",
@@ -392,7 +405,8 @@ export const terms77Translations = {
     "terms.s16.p6": "Торговец является самостоятельным оператором персональных данных клиентов, которые получает через Приложение (например, имя и телефон при бронировании или записи на соревнование): использует их только для обработки соответствующего запроса и услуги, соблюдает GDPR и не использует их в маркетинговых целях без согласия лица. Предоставляя данные о своих сотрудниках или других лицах (имена, телефоны), он гарантирует, что они уведомлены. Торговец действует самостоятельно и за свой счёт, не состоит с нами в трудовых или представительских отношениях и не может принимать обязательства от нашего имени.",
     "merch.consentNotice": "Перед отправкой заявки: согласно разделу 16 Условий (Торговцы) цены и услуги, которые вы публикуете в приложении, носят лишь ориентировочный характер, а цену вы определяете на месте; приложение не принимает платежи клиентов в вашу пользу; ваш логотип, коммерческое наименование и контакты (сайт, e-mail, телефон) будут показываться и использоваться для рекламы в платформе.",
     "merch.consentCheck": "Я ознакомился с разделом 16 Условий и заявляю, что согласен с ним, включая публикацию моего логотипа, наименования и контактов.",
-    "merch.consentRequired": "Отметьте согласие с условиями для торговцев, чтобы отправить заявку."
+    "merch.consentRequired": "Отметьте согласие с условиями для торговцев, чтобы отправить заявку.",
+    "terms.validFrom": "Действуют с {date}."
   },
   "sk": {
     "terms.lastUpdated": "Posledná aktualizácia: 8. decembra 2026",
@@ -422,7 +436,8 @@ export const terms77Translations = {
     "terms.s16.p6": "Obchodník je samostatným prevádzkovateľom osobných údajov zákazníkov, ktoré získa prostredníctvom Aplikácie (napr. meno a telefón pri rezervácii alebo registrácii do pretekov): používa ich len na vybavenie danej žiadosti a služby, dodržiava GDPR a nepoužíva ich na marketing bez súhlasu osoby. Ak poskytuje údaje o svojich zamestnancoch alebo iných osobách (mená, telefóny), zaručuje, že boli informované. Obchodník koná samostatne a na vlastné náklady, nie je s nami v pracovnom ani zastupiteľskom vzťahu a nemôže preberať záväzky v našom mene.",
     "merch.consentNotice": "Pred odoslaním žiadosti: podľa časti 16 Podmienok (Obchodníci) sú ceny a služby, ktoré v aplikácii zverejníte, len orientačné a cenu určujete na mieste vy; aplikácia neprijíma platby zákazníkov vám; vaše logo, obchodný názov a kontakty (web, e-mail, telefón) budú zobrazené a použité na reklamu v platforme.",
     "merch.consentCheck": "Oboznámil/a som sa s časťou 16 Podmienok a vyhlasujem, že s ňou súhlasím, vrátane zverejnenia svojho loga, názvu a kontaktov.",
-    "merch.consentRequired": "Na odoslanie žiadosti zaškrtnite súhlas s podmienkami pre obchodníkov."
+    "merch.consentRequired": "Na odoslanie žiadosti zaškrtnite súhlas s podmienkami pre obchodníkov.",
+    "terms.validFrom": "Platné od {date}."
   },
   "sr": {
     "terms.lastUpdated": "Poslednje ažuriranje: 8. decembar 2026.",
@@ -452,7 +467,8 @@ export const terms77Translations = {
     "terms.s16.p6": "Trgovac je samostalni rukovalac ličnim podacima klijenata koje dobija preko Aplikacije (npr. ime i telefon pri rezervaciji ili prijavi za takmičenje): koristi ih samo za obradu odgovarajućeg zahteva i usluge, poštuje GDPR i ne koristi ih za marketing bez saglasnosti lica. Kada daje podatke o svojim zaposlenima ili drugim licima (imena, telefoni), garantuje da su ona obaveštena. Trgovac deluje samostalno i o svom trošku, nije u radnom odnosu niti odnosu zastupanja prema nama i ne može preuzimati obaveze u naše ime.",
     "merch.consentNotice": "Pre slanja zahteva: prema odeljku 16 Uslova (Trgovci) cene i usluge koje objavljujete u aplikaciji samo su orijentacione, a cenu određujete Vi na licu mesta; aplikacija ne prima plaćanja klijenata prema Vama; Vaš logo, trgovačko ime i kontakti (veb-sajt, e-pošta, telefon) biće prikazivani i korišćeni za reklamu u platformi.",
     "merch.consentCheck": "Upoznat/a sam sa odeljkom 16 Uslova i izjavljujem da sam saglasan/na s njim, uključujući objavljivanje mog logoa, imena i kontakata.",
-    "merch.consentRequired": "Označite saglasnost sa uslovima za trgovce da biste poslali zahtev."
+    "merch.consentRequired": "Označite saglasnost sa uslovima za trgovce da biste poslali zahtev.",
+    "terms.validFrom": "Na snazi od {date}."
   },
   "tr": {
     "terms.lastUpdated": "Son güncelleme: 8 Aralık 2026",
@@ -482,7 +498,8 @@ export const terms77Translations = {
     "terms.s16.p6": "Tüccar, Uygulama üzerinden aldığı müşterilerin kişisel verilerinin (ör. rezervasyon veya yarışma kaydındaki ad ve telefon) bağımsız veri sorumlusudur: bunları yalnızca ilgili talebi ve hizmeti yürütmek için kullanır, GDPR’a uyar ve kişinin onayı olmadan pazarlama amacıyla kullanmaz. Çalışanları veya diğer kişiler hakkında veri (ad, telefon) sağlarken bu kişilerin bilgilendirildiğini taahhüt eder. Tüccar bağımsız ve kendi hesabına hareket eder, bizimle iş veya temsil ilişkisi yoktur ve adımıza yükümlülük altına giremez.",
     "merch.consentNotice": "Talebi göndermeden önce: Koşulların 16. bölümüne (Ticari kullanıcılar) göre uygulamada yayımladığınız fiyat ve hizmetler yalnızca yol göstericidir ve fiyatı yerinde siz belirlersiniz; uygulama müşterilerin size yaptığı ödemeleri kabul etmez; logonuz, ticari unvanınız ve iletişim bilgileriniz (web sitesi, e-posta, telefon) platformda gösterilecek ve reklam amacıyla kullanılacaktır.",
     "merch.consentCheck": "Koşulların 16. bölümünü okudum ve logomun, ticari unvanımın ve iletişim bilgilerimin yayımlanması dahil olmak üzere kabul ettiğimi beyan ederim.",
-    "merch.consentRequired": "Talebi göndermek için ticari kullanıcı koşullarını kabul ettiğinizi işaretleyin."
+    "merch.consentRequired": "Talebi göndermek için ticari kullanıcı koşullarını kabul ettiğinizi işaretleyin.",
+    "terms.validFrom": "{date} tarihinden itibaren geçerlidir."
   },
   "uk": {
     "terms.lastUpdated": "Останнє оновлення: 8 грудня 2026 р.",
@@ -512,6 +529,7 @@ export const terms77Translations = {
     "terms.s16.p6": "Торговець є самостійним володільцем персональних даних клієнтів, які отримує через Застосунок (наприклад, ім’я та телефон під час бронювання чи запису на змагання): використовує їх лише для опрацювання відповідного запиту й послуги, дотримується GDPR і не використовує їх для маркетингу без згоди особи. Надаючи дані про своїх працівників чи інших осіб (імена, телефони), він гарантує, що їх повідомлено. Торговець діє самостійно й за власний рахунок, не перебуває з нами в трудових чи представницьких відносинах і не може брати зобов’язань від нашого імені.",
     "merch.consentNotice": "Перед надсиланням заявки: згідно з розділом 16 Умов (Торговці) ціни та послуги, які ви публікуєте в застосунку, мають лише орієнтовний характер, а ціну ви визначаєте на місці; застосунок не приймає платежі клієнтів на вашу користь; ваш логотип, комерційна назва та контакти (сайт, e-mail, телефон) показуватимуться й використовуватимуться для реклами в платформі.",
     "merch.consentCheck": "Я ознайомився з розділом 16 Умов і заявляю, що згоден з ним, включно з публікацією мого логотипа, назви та контактів.",
-    "merch.consentRequired": "Позначте згоду з умовами для торговців, щоб надіслати заявку."
+    "merch.consentRequired": "Позначте згоду з умовами для торговців, щоб надіслати заявку.",
+    "terms.validFrom": "Діють з {date}."
   }
 };

@@ -11,3 +11,16 @@ export function termsAcceptanceNeeded(user) {
   if (Number.isNaN(ms)) return false;
   return ms < new Date(TERMS_EFFECTIVE_AT).getTime();
 }
+
+// v6.080 — the date "in force from" shown at the top of the terms (TermsContent.jsx): always the SAME date as
+// TERMS_EFFECTIVE_AT above, so changing that one constant (to ask everybody to accept the text again) also changes
+// the date the user reads. Formatted in the language of the app; UTC so the day never shifts with the time zone.
+const DATE_LOCALES = { sr: "sr-Latn" };
+export function termsEffectiveDateLabel(lang) {
+  const d = new Date(TERMS_EFFECTIVE_AT);
+  try {
+    return new Intl.DateTimeFormat(DATE_LOCALES[lang] || lang || "en", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+}

@@ -1,5 +1,6 @@
 import React from "react";
 import { useLanguage } from "@/lib/i18n";
+import { termsEffectiveDateLabel } from "@/lib/termsVersion";
 
 // v2.97/2.98 — the actual legal text, factored out of src/pages/Terms.jsx so
 // it can be reused verbatim inside the mandatory acceptance gate
@@ -8,14 +9,14 @@ import { useLanguage } from "@/lib/i18n";
 // translated into all 17 languages the app supports instead of being
 // hardcoded Bulgarian text.
 export default function TermsContent() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
 
   const sections = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
   return (
     <>
       <p className="text-xs text-slate-400 dark:text-muted-foreground">
-        {t("terms.lastUpdated")}
+        {t("terms.validFrom").replace("{date}", termsEffectiveDateLabel(lang))}
       </p>
 
       {sections.map((n) => (
