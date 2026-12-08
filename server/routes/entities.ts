@@ -10,6 +10,8 @@ import { gcPhotoUrl } from "../lib/photoGc.js";
 import { competitionOverServer } from "../lib/competitionOver.js";
 import { rebalanceCompetition } from "../lib/competitionRebalance.js";
 import { tablesSecured, enableRls } from "../lib/rls.js";
+import { addColumns } from "../lib/columns.js";
+import { isLimited, recordEvent } from "../lib/rateLimit.js";
 import { checkRequestFields, checkOfferFields, cleanNote, validParticipants, notifyLeagueRound, leagueMayCreateCompetition } from "../lib/leagueRound.js"; // v6.081
 
 // Best-effort cleanup of a catch's OLD photo, called only after the row
@@ -67,15 +69,15 @@ let catchWeatherColumnsEnsured: Promise<void> | null = null;
 function ensureCatchWeatherColumns(): Promise<void> {
   if (!catchWeatherColumnsEnsured) {
     catchWeatherColumnsEnsured = (async () => {
-      // names come from the constant above, never from a request
-      for (const col of CATCH_WEATHER_COLUMNS) {
-        await sql.unsafe(`ALTER TABLE catches ADD COLUMN IF NOT EXISTS ${col} DOUBLE PRECISION`);
-      }
-      // v5.009 — "кантарна риба" (weighed at once, not put in the keepnet)
-      await sql.unsafe(`ALTER TABLE catches ADD COLUMN IF NOT EXISTS scale_fish BOOLEAN`);
+      // v6.082 — only the columns that are really missing are added, and without waiting for the lock of the table (lib/columns.ts);
+      // before, five ALTERs ran on every cold instance and blocked the reads and writes of the catches
+      // v5.009 — scale_fish: "кантарна риба" (weighed at once, not put in the keepnet)
+      const ok = await addColumns("catches", [...CATCH_WEATHER_COLUMNS.map((name) => ({ name, type: "DOUBLE PRECISION" })), { name: "scale_fish", type: "BOOLEAN" }], "entities");
       dbColumnsCache.delete("catches");
+      if (!ok) catchWeatherColumnsEnsured = null; // tried again with a later request
     })().catch((e) => {
       console.warn("[entities] could not add the catches weather columns:", e);
+      catchWeatherColumnsEnsured = null;
     });
   }
   return catchWeatherColumnsEnsured;
@@ -128,11 +130,10 @@ function ensureMerchantBannerColumns(table: string): Promise<void> {
   let p = merchantBannerEnsured.get(table);
   if (!p) {
     p = (async () => {
-      // names come from the constant above, never from a request
-      for (const col of MERCHANT_BANNER_COLUMNS[table]) {
-        await sql.unsafe(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${BOOLEAN_COLUMNS.has(col) ? "BOOLEAN" : "TEXT"}`);
-      }
+      // v6.082 — only the missing columns, without waiting for the lock of the table (lib/columns.ts)
+      const ok = await addColumns(table, MERCHANT_BANNER_COLUMNS[table].map((name) => ({ name, type: BOOLEAN_COLUMNS.has(name) ? "BOOLEAN" : "TEXT" })), "entities");
       dbColumnsCache.delete(table);
+      if (!ok) merchantBannerEnsured.delete(table); // tried again with a later request
     })().catch((e) => {
       merchantBannerEnsured.delete(table);
       console.warn(`[entities] could not add the ${table} banner columns:`, e);
@@ -550,10 +551,12 @@ async function guardLeagueRound(payload: Record<string, unknown>, existing: Reco
   if (final.status == null || final.status === "") final.status = "invited";
   if (!["invited", "offered", "accepted", "declined"].includes(final.status)) return "Bad status";
   let leagueOwner: string | null = null;
+  let leagueRounds = 0;
   try {
-    const rows = await sql<{ created_by_id: string | null; config: string | null }[]>`SELECT created_by_id, config FROM leagues WHERE id = ${String(final.league_id)}`;
+    const rows = await sql<{ created_by_id: string | null; config: string | null; rounds_count: number | null }[]>`SELECT created_by_id, config, rounds_count FROM leagues WHERE id = ${String(final.league_id)}`;
     leagueOwner = rows[0]?.created_by_id ?? null;
     if (rows[0] && leagueArchived(rows[0].config)) return "League is archived";
+    leagueRounds = Number(rows[0]?.rounds_count) || 0;
   } catch { return "League not found"; }
   if (!leagueOwner) return "League not found";
   let wbOwner: string | null = null;
@@ -570,8 +573,23 @@ async function guardLeagueRound(payload: Record<string, unknown>, existing: Reco
   const ANSWER_FIELDS = ["status", "competition_id", "offer_sectors", "offer_date_from", "offer_date_to", "owner_note"];
   if (!existing) {
     if (!isLeagueOwner) return "Forbidden";
+    // v6.082 — the number of rounds is kept by the server too (the screen only hides the buttons): the rounds that are not declined
+    // cannot be more than the league has planned
+    if (leagueRounds > 0) {
+      try {
+        const cnt = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM league_rounds WHERE league_id = ${String(final.league_id)} AND status <> 'declined'`;
+        if ((cnt[0]?.n ?? 0) >= leagueRounds) return "The league has all its rounds";
+      } catch { /* the table is created with the first round */ }
+    }
     const bad = checkRequestFields(payload);
     if (bad) return bad;
+    // v6.082 — a request to somebody else's water sends a message and an e-mail to its owner: at most 10 per hour for one organizer and
+    // 20 per day (the rounds of one league are few, this only stops somebody who writes to many owners)
+    if (!isWbOwner) {
+      if ((await isLimited("round_request", uid, 10, 60)) || (await isLimited("round_request_day", uid, 20, 1440))) return "Too many requests - try again later";
+      await recordEvent("round_request", uid);
+      await recordEvent("round_request_day", uid);
+    }
     if ("request_note" in payload) payload.request_note = cleanNote(payload.request_note);
     if (payload.expected_participants != null && payload.expected_participants !== "") payload.expected_participants = String(validParticipants(payload.expected_participants));
     if (!isWbOwner) {
@@ -747,6 +765,7 @@ async function guardSectorReservation(op: "create" | "update", payload: Record<s
     const day = dayOf(payload.date);
     if (!day || (av.d && day < av.d) || day > (av.e || av.d || "9999-12-31")) return "The day is outside the period";
     if (!boxKey(payload.sector_number)) return "Box is required";
+    payload.sector_number = boxKey(payload.sector_number); // v6.082 - the same spelling the unique index of the database compares
     if (await boxTaken(av.water_body_id, day, payload.sector_number, null)) return "Box already reserved";
     return null;
   }
@@ -786,8 +805,12 @@ function guardRequest(entityName: string, op: "create" | "update", payload: Reco
 // row (or whose e-mail it is) and to the organizer / owner it is meant for. Everybody else (and every visitor who is not signed in) gets null.
 const MASKED_COLUMNS: Record<string, string[]> = {
   CompetitionRegistration: ["participant_phone", "registered_by_email", "assigned_user_email"],
-  SectorReservation: ["reserved_by_phone"],
+  // v6.082 — the name of the one who reserved and the payment state of a reservation are not public either (only the one who reserved,
+  // the owner of the water body and the administrator see them; the other users only see that the box is taken)
+  SectorReservation: ["reserved_by_phone", "reserved_by_name", "payment_status"],
   CustomAd: ["advertiser_email"],
+  // v6.082 — phone, e-mail and IBAN of a water body: only for signed-in users (a visitor who is not signed in, a bot, the public pages get null)
+  WaterBody: ["contact_phone", "contact_email", "iban"],
 };
 async function maskRows<T extends Record<string, any>>(entityName: string, rows: T[], user: AuthUser | null | undefined): Promise<T[]> {
   const cols = MASKED_COLUMNS[entityName];
@@ -816,6 +839,7 @@ async function maskRows<T extends Record<string, any>>(entityName: string, rows:
     if (!visible && entityName === "CompetitionRegistration") visible = (!!email && lowerOf(r.registered_by_email) === email) || organizerKeys.has(String(r.competition_id ?? ""));
     if (!visible && entityName === "SectorReservation") visible = organizerKeys.has(String(r.water_body_id ?? ""));
     if (!visible && entityName === "CustomAd") visible = !!uid && String(r.advertiser_id ?? "") === uid;
+    if (entityName === "WaterBody") visible = !!uid;
     if (visible) return r;
     const out: Record<string, any> = { ...r };
     for (const c of cols) if (c in out) out[c] = null;
@@ -961,10 +985,17 @@ export async function handleEntitiesRoute(
     if (entityName === "SessionSync" && isDeadSessionData(payload.session_data)) payload.is_active = false;
 
     const keys = Object.keys(payload);
-    const rows = await sql`
-      INSERT INTO ${sql(table)} ${sql(payload, ...keys)}
-      RETURNING *
-    `;
+    let rows;
+    try {
+      rows = await sql`
+        INSERT INTO ${sql(table)} ${sql(payload, ...keys)}
+        RETURNING *
+      `;
+    } catch (e) {
+      // v6.082 — two requests for the same box at the same moment: the unique index (migration v6.082-unique-active-box) lets one through
+      if (entityName === "SectorReservation" && (e as { code?: string })?.code === "23505") return json({ error: "Box already reserved" }, 409);
+      throw e;
+    }
     if (entityName === "LeagueRound") { // v6.050
       const r = rows[0] as Record<string, any>;
       await logLeagueAudit(r.league_id, r.competition_id, "round", user, { round_no: r.round_no, water_body: r.water_body_name, status: r.status, was: null });
@@ -1065,9 +1096,15 @@ export async function handleEntitiesRoute(
     payload.updated_at = new Date();
     const keys = Object.keys(payload);
     if (keys.length === 0) return json(existing);
-    const rows = await sql`
-      UPDATE ${sql(table)} SET ${sql(payload, ...keys)} WHERE id = ${sub} RETURNING *
-    `;
+    let rows;
+    try {
+      rows = await sql`
+        UPDATE ${sql(table)} SET ${sql(payload, ...keys)} WHERE id = ${sub} RETURNING *
+      `;
+    } catch (e) {
+      if (entityName === "SectorReservation" && (e as { code?: string })?.code === "23505") return json({ error: "Box already reserved" }, 409); // v6.082
+      throw e;
+    }
     // Only when the photo actually changed to a DIFFERENT one — editing any
     // other field of a catch leaves photo_url untouched (still equal to
     // itself) and never triggers this, so a catch never loses its photo

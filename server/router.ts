@@ -24,6 +24,7 @@ import { handleWeatherRoute } from "./routes/weather.js";
 import { handlePushRoute } from "./routes/push.js";
 import { handleMessagesRoute } from "./routes/messages.js";
 import { handleShareRoute } from "./routes/share.js";
+import { handleCspReportRoute } from "./routes/cspReport.js";
 
 // The actual API logic, as a plain Web-standard (Request) -> Response
 // handler. Deliberately has no opinion about HOW it's served — main.ts wraps
@@ -134,6 +135,10 @@ async function route(req: Request): Promise<Response> {
     }
     if (segments[1] === "analytics") {
       return await handleAnalyticsRoute(req, segments.slice(2), user);
+    }
+    // v6.082 — reports of the Content-Security-Policy-Report-Only header, see server/routes/cspReport.ts
+    if (segments[1] === "csp-report") {
+      return await handleCspReportRoute(req);
     }
     // v6.012 — push notifications (the pause of a race reaches a locked phone), see server/routes/push.ts
     if (segments[1] === "push") {

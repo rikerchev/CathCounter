@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { sql } from "../db.js";
 import { env } from "../env.js";
 import { COUNTRY_LANGUAGE } from "./competitionMailText.js";
+import { addColumns } from "./columns.js";
 
 // v3.165 — "Известия за състезания": every user may switch the announcement
 // e-mails / in-app notices for new competitions off, either in Профил or with
@@ -44,13 +45,15 @@ let columnEnsured = false;
 export async function ensureNotifyColumn(): Promise<boolean> {
   if (columnEnsured) return true;
   try {
-    await sql.unsafe(
-      `ALTER TABLE users
-         ADD COLUMN IF NOT EXISTS notify_competitions BOOLEAN NOT NULL DEFAULT TRUE,
-         ADD COLUMN IF NOT EXISTS last_country TEXT,
-         ADD COLUMN IF NOT EXISTS language TEXT,
-         ADD COLUMN IF NOT EXISTS notify_organizer BOOLEAN NOT NULL DEFAULT TRUE`,
-    );
+    // v6.082 — this ran an ALTER TABLE users on every cold instance (it locks the table of the accounts even when the columns exist);
+    // now only a really missing column is added and the lock is not waited for (lib/columns.ts)
+    const ok = await addColumns("users", [
+      { name: "notify_competitions", type: "BOOLEAN NOT NULL DEFAULT TRUE" },
+      { name: "last_country", type: "TEXT" },
+      { name: "language", type: "TEXT" },
+      { name: "notify_organizer", type: "BOOLEAN NOT NULL DEFAULT TRUE" },
+    ], "competitionNotify");
+    if (!ok) return false;
     columnEnsured = true;
     return true;
   } catch (e) {

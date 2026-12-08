@@ -1,4 +1,5 @@
 import { sql } from "../db.js";
+import { addColumns } from "./columns.js";
 
 // v3.163 — when a user last signed in (last_login_at) and when the app was last
 // opened with a valid session (last_seen_at). Shown in Admin → Управление на
@@ -15,9 +16,8 @@ import { sql } from "../db.js";
 const COLUMN_RE = /last_login_at|last_seen_at|last_country/;
 
 async function ensureColumns(): Promise<void> {
-  await sql.unsafe(
-    `ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS last_country TEXT`,
-  );
+  // v6.082 — without waiting for the lock of the table of the accounts (lib/columns.ts)
+  await addColumns("users", [{ name: "last_login_at", type: "TIMESTAMPTZ" }, { name: "last_seen_at", type: "TIMESTAMPTZ" }, { name: "last_country", type: "TEXT" }], "userActivity");
 }
 
 async function runWithColumnRetry(run: () => Promise<unknown>): Promise<void> {

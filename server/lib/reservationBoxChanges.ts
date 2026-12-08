@@ -2,6 +2,7 @@ import { waitUntil } from "@vercel/functions";
 import { sql } from "../db.js";
 import { sendEmail } from "./email.js";
 import { escapeHtml } from "./competitionMailText.js";
+import { addColumns } from "./columns.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { isAdmin } from "../middleware/auth.js";
 import { createMessage } from "../routes/messages.js";
@@ -246,21 +247,14 @@ function formatDate(iso: string): string {
   return m ? `${m[3]}.${m[2]}.${m[1]}` : String(iso || "");
 }
 
+// v6.082 — five ALTER TABLE statements ran on EVERY call (each one locks the table even when the column exists); now once per instance and
+// only for columns that are really missing (lib/columns.ts)
+let periodColumnsReady = false;
 async function ensureColumns(): Promise<void> {
-  const stmts = [
-    `ALTER TABLE water_bodies ADD COLUMN IF NOT EXISTS box_map TEXT`,
-    `ALTER TABLE water_bodies ADD COLUMN IF NOT EXISTS default_sectors_config TEXT`,
-    `ALTER TABLE sector_availabilities ADD COLUMN IF NOT EXISTS sectors_config TEXT`,
-    `ALTER TABLE sector_availabilities ADD COLUMN IF NOT EXISTS box_labels TEXT`,
-    `ALTER TABLE sector_availabilities ADD COLUMN IF NOT EXISTS working_hours TEXT`,
-  ];
-  for (const s of stmts) {
-    try {
-      await sql.unsafe(s);
-    } catch (e) {
-      console.warn("[save-reservation-period] column check failed:", (e as Error).message);
-    }
-  }
+  if (periodColumnsReady) return;
+  const a = await addColumns("water_bodies", [{ name: "box_map", type: "TEXT" }, { name: "default_sectors_config", type: "TEXT" }], "save-reservation-period");
+  const b = await addColumns("sector_availabilities", [{ name: "sectors_config", type: "TEXT" }, { name: "box_labels", type: "TEXT" }, { name: "working_hours", type: "TEXT" }], "save-reservation-period");
+  periodColumnsReady = a && b;
 }
 
 interface Body {
@@ -416,8 +410,9 @@ let changeColumnsReady: Promise<void> | null = null;
 export function ensureChangeColumns(): Promise<void> {
   if (!changeColumnsReady) {
     changeColumnsReady = (async () => {
-      await sql.unsafe(`ALTER TABLE sector_reservations ADD COLUMN IF NOT EXISTS change_status TEXT`);
-      await sql.unsafe(`ALTER TABLE sector_reservations ADD COLUMN IF NOT EXISTS change_at TIMESTAMPTZ`);
+      // v6.082 — only the missing columns, without waiting for the lock of the table (lib/columns.ts)
+      const ok = await addColumns("sector_reservations", [{ name: "change_status", type: "TEXT" }, { name: "change_at", type: "TIMESTAMPTZ" }], "reservationBoxChanges");
+      if (!ok) throw new Error("the columns of sector_reservations could not be added");
     })().catch((e) => {
       changeColumnsReady = null;
       throw e;

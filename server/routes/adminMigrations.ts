@@ -641,6 +641,23 @@ const MIGRATIONS: Record<string, { label: string; run: () => Promise<void> }> = 
       `);
     },
   },
+  // v6.082 — a box can be reserved only once for a day (an active reservation): the database itself refuses a second one, so two requests
+  // that arrive at the same moment cannot both pass the check of the code. Nothing is cancelled by this step: when there are already
+  // double reservations it stops and says so (cancel the extra ones, then click again).
+  "v6.082-unique-active-box": {
+    label: "v6.082 — Един бокс не може да бъде резервиран два пъти за един ден (защита в базата)",
+    run: async () => {
+      const dup = await sql<{ water_body_id: string | null; d: string | null; b: string | null; n: number }[]>`
+        SELECT water_body_id, left(date::text, 10) AS d, btrim(sector_number::text) AS b, count(*)::int AS n
+        FROM sector_reservations WHERE status = 'active'
+        GROUP BY 1, 2, 3 HAVING count(*) > 1 LIMIT 5
+      `;
+      if (dup.length > 0) {
+        throw new Error(`Има двойно резервирани кутии (например ${dup.map((x) => `${x.d} бокс ${x.b}`).join(", ")}). Отменете излишните резервации и опитайте пак.`);
+      }
+      await sql.unsafe(`CREATE UNIQUE INDEX IF NOT EXISTS ux_sector_reservations_active_box ON sector_reservations (water_body_id, left(date::text, 10), btrim(sector_number::text)) WHERE status = 'active'`);
+    },
+  },
 };
 
 // Every public-schema table, kept as one list so the v3.28 migration's
@@ -1005,6 +1022,10 @@ export async function handleAdminMigrationsRoute(
         } catch {
           applied = false; // role_key column doesn't exist yet
         }
+      }
+      if (id === "v6.082-unique-active-box") {
+        const rows = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'ux_sector_reservations_active_box'`;
+        applied = (rows[0]?.n ?? 0) > 0;
       }
       out[id] = { label: m.label, applied };
     }
