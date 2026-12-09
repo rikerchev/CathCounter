@@ -20,7 +20,9 @@ export default function DialogSaveBar({ title, formId, onSave, onCancel, saving 
   return (
     <div className="sticky -top-6 z-10 -mx-6 -mt-6 px-6 pr-12 pt-5 pb-3 bg-background border-b flex items-center gap-2">
       <DialogHeader className="flex-1 min-w-0">
-        <DialogTitle className="truncate">{title}</DialogTitle>
+        {/* v6.086 — a long title (the competition name) wraps onto up to three lines instead of being cut off at the
+            first one; anything beyond three lines is clipped. min-w-0 on the header keeps it from widening the bar. */}
+        <DialogTitle className="leading-snug break-words overflow-hidden [display:-webkit-box] [-webkit-line-clamp:3] [-webkit-box-orient:vertical]">{title}</DialogTitle>
       </DialogHeader>
       <Button
         type={formId ? "submit" : "button"}
