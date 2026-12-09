@@ -114,7 +114,7 @@ export function roundEventOf(before: Record<string, any> | null, after: Record<s
   const was = before ? before.status : null;
   const now = after.status;
   if (now === was) return null;
-  if (now === "invited" && !before) return after.expected_participants ? "request" : null; // the old invitation (no details) is only on the page
+  if (now === "invited" && !before) return after.expected_participants || after.request_sectors ? "request" : null; // the old invitation (no details) is only on the page; v6.085 - a request with boxes always tells the owner
   if (now === "offered") {
     const sameDay = (after.offer_date_from || after.date_from) === after.date_from && ((after.offer_date_to || after.offer_date_from || after.date_to || after.date_from) === (after.date_to || after.date_from));
     return sameDay ? "offered" : "counter";

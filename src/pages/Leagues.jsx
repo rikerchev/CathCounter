@@ -79,7 +79,7 @@ function Invitations({ user, onChanged }) {
                 <Button size="sm" variant="outline" onClick={() => answer(it, false)} className="min-h-[36px]" data-testid="invite-decline">{t("lg.inv.decline")}</Button>
               </div>
             </>
-          ) : it.rec.expected_participants ? (
+          ) : it.rec.expected_participants || it.rec.request_sectors ? (
             <LeagueRoundAnswer rec={it.rec} league={it.league} comps={it.allComps} onDone={async () => { await load(); if (onChanged) await onChanged(); }} />
           ) : it.comps.length === 0 ? (
             <p className="text-xs text-slate-500">{t("lg.inv.noComp")}</p>
@@ -89,7 +89,7 @@ function Invitations({ user, onChanged }) {
               {it.comps.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
             </select>
           )}
-          {it.rec.status !== "offered" && !it.rec.expected_participants && (
+          {it.rec.status !== "offered" && !it.rec.expected_participants && !it.rec.request_sectors && (
             <div className="flex gap-2">
               <Button size="sm" onClick={() => answer(it, true)} disabled={!pick[it.rec.id]} className="bg-emerald-600 hover:bg-emerald-700 min-h-[36px]" data-testid="invite-accept">{t("lg.inv.accept")}</Button>
               <Button size="sm" variant="outline" onClick={() => answer(it, false)} className="min-h-[36px]" data-testid="invite-decline">{t("lg.inv.decline")}</Button>

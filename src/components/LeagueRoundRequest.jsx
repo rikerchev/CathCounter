@@ -159,7 +159,7 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent }) {
 // the summary of a round in the list of the organizer: what was asked, what the owner offered
 export function RoundSummary({ r }) {
   const { t } = useLanguage();
-  if (!r.expected_participants && !r.offer_sectors) return null;
+  if (!r.expected_participants && !r.offer_sectors && !r.request_sectors) return null;
   const asked = periodText(r.date_from, r.date_to);
   const counts = countsOf(offerSectors(r.offer_sectors));
   const offerFrom = r.offer_date_from || r.date_from;

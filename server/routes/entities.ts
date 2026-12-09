@@ -546,7 +546,18 @@ const leagueArchived = (config: unknown): boolean => {
   try { const o = typeof config === "string" ? JSON.parse(config) : config; return !!o && typeof o === "object" && (o as any).archived === true; } catch { return false; }
 };
 async function guardLeagueRound(payload: Record<string, unknown>, existing: Record<string, any> | null, user: AuthUser | null | undefined): Promise<string | null> {
-  if (isAdmin(user ?? null)) return null;
+  if (isAdmin(user ?? null)) {
+    // v6.085 - the request with boxes of an administrator is checked and completed like anybody's (the boxes, the number of them, free on the days);
+    // before, the administrator skipped it and the owner of the water got no message and saw the wrong form
+    if (!existing && payload.request_sectors != null && payload.request_sectors !== "") {
+      const badBoxes = await checkRequestBoxes(payload);
+      if (badBoxes) return badBoxes;
+      const taken = await roundConflict({ ...payload, status: "invited", id: "" });
+      if (taken) return taken;
+      payload.status = "invited";
+    }
+    return null;
+  }
   const uid = user?.id;
   if (!uid) return "Forbidden";
   const final: Record<string, any> = { ...(existing || {}), ...payload };
