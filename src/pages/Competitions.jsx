@@ -29,7 +29,7 @@ import TeamPlaces from "@/components/TeamPlaces";
 import TeamStandings from "@/components/TeamStandings";
 import LeagueView from "@/components/LeagueView";
 import { hasRole } from "@/lib/roles";
-import { checkPhoneText, serverPhoneText } from "@/lib/phoneText";
+import { checkPhoneText, serverPhoneText, prefillPhone, prefillName, looksLikePhoneOnly } from "@/lib/phoneText";
 
 // v2.83 — fishing_type used to be a fixed enum; competition creation now
 // takes free text instead (see WaterBodyManagement.jsx). Old competitions
@@ -59,13 +59,13 @@ export default function Competitions() {
   const [registerFor, setRegisterFor] = useState(null);
   // v6.077 — the participant confirms that he has read how his data will be shown (see the notice in the registration dialog)
   const [regAck, setRegAck] = useState(false);
-  const [regName, setRegName] = useState(user?.full_name || "");
+  const [regName, setRegName] = useState(prefillName(user?.full_name));
   // v3.03 — phone is now mandatory (see handleRegister below); pre-filled
   // from the account's own phone (Register.jsx/Profile.jsx) the same way
   // regName is already pre-filled from full_name, for the account's FIRST
   // registration only — every later "register another participant" starts
   // blank so it isn't accidentally left as the account holder's own number.
-  const [regPhone, setRegPhone] = useState(user?.phone || "");
+  const [regPhone, setRegPhone] = useState(prefillPhone(user?.phone));
   const [submitting, setSubmitting] = useState(false);
   const [notifying, setNotifying] = useState(null);
   const [waterBodies, setWaterBodies] = useState([]);
@@ -173,7 +173,8 @@ export default function Competitions() {
 
   async function handleRegister() {
     if (!registerFor) return;
-    if (!regName.trim()) {
+    // v6.087 — a phone number typed (or auto-filled by the browser) into the NAME field is not a name
+    if (!regName.trim() || looksLikePhoneOnly(regName)) {
       toast({ title: t("comp.enterName"), variant: "destructive" });
       return;
     }
@@ -188,7 +189,8 @@ export default function Competitions() {
     // v6.083 — the phone must look like a real one (the server checks it again)
     const phoneCheck = checkPhoneText(regPhone, t);
     if (!phoneCheck.ok) {
-      toast({ title: phoneCheck.message, variant: "destructive" });
+      // v6.087 — the value that was rejected is shown, so it is clear WHICH field the message is about
+      toast({ title: phoneCheck.message, description: `${t("comp.phone")}: „${regPhone.trim()}“`, variant: "destructive" });
       return;
     }
     // v6.077 — the notice about who will see the name, the place and the result must be confirmed before the entry is made
@@ -661,11 +663,11 @@ export default function Competitions() {
                           onClick={() => {
                             setRegisterFor(c);
                             setRegAck(false);
-                            setRegName(myRegs.length > 0 ? "" : (user?.full_name || ""));
+                            setRegName(myRegs.length > 0 ? "" : prefillName(user?.full_name));
                             // v3.03 — phone auto-fills from the account's own
                             // number only for the FIRST registration, same
                             // reasoning as regName above.
-                            setRegPhone(myRegs.length > 0 ? "" : (user?.phone || ""));
+                            setRegPhone(myRegs.length > 0 ? "" : prefillPhone(user?.phone));
                           }}
                           className="bg-cyan-600 hover:bg-cyan-700 min-h-[44px] w-full"
                         >
@@ -706,11 +708,11 @@ export default function Competitions() {
             )}
             <div className="space-y-1.5">
               <Label>{t("comp.fullName")} *</Label>
-              <Input value={regName} onChange={(e) => setRegName(e.target.value)} className="min-h-[44px]" />
+              <Input value={regName} onChange={(e) => setRegName(e.target.value)} name="participant_name" autoComplete="name" className="min-h-[44px]" />
             </div>
             <div className="space-y-1.5">
               <Label>{t("comp.phone")} *</Label>
-              <Input value={regPhone} onChange={(e) => setRegPhone(e.target.value)} placeholder="+49 171 4826059" className="min-h-[44px]" />
+              <Input value={regPhone} onChange={(e) => setRegPhone(e.target.value)} type="tel" inputMode="tel" name="participant_phone" autoComplete="tel" placeholder="+49 171 4826059" className="min-h-[44px]" />
             </div>
             {/* v6.077 — who will see the data of the participant (terms and conditions, section 14) */}
             <div className="rounded-xl bg-sky-50 border border-sky-200 dark:bg-sky-900/20 dark:border-sky-800 p-3 space-y-2 text-xs text-sky-900 dark:text-sky-200" data-testid="reg-privacy-notice">

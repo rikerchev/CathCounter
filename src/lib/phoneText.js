@@ -19,3 +19,15 @@ export function serverPhoneText(err, t) {
   const d = err && err.data;
   return d && d.code === "invalid_phone" ? phoneReasonText(d.reason, t) : null;
 }
+
+// v6.087 — pre-filling a form from the account: a stored phone that is not a real number (old accounts, test data, "1")
+// must not be put into the phone field, and a stored "name" that is only a phone number must not be put into the name field.
+export function prefillPhone(raw) {
+  return typeof raw === "string" && checkPhone(raw).ok ? raw.trim() : "";
+}
+export function looksLikePhoneOnly(raw) {
+  return typeof raw === "string" && /^[+\d\s().\-\/]+$/.test(raw.trim()) && raw.trim() !== "";
+}
+export function prefillName(raw) {
+  return typeof raw === "string" && !looksLikePhoneOnly(raw) ? raw : "";
+}

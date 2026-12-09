@@ -17,7 +17,7 @@ import { matchRegistrations } from "@/lib/competitionLink";
 import { canSee, canFollow, isVisibleAll } from "@/lib/competitionLive";
 import { competitionFinished } from "@/lib/competitionOver";
 import { CalendarLegend, markProps, MARK_CSS } from "@/components/CompDayMarker";
-import { checkPhoneText, serverPhoneText } from "@/lib/phoneText";
+import { checkPhoneText, serverPhoneText, prefillPhone, prefillName, looksLikePhoneOnly } from "@/lib/phoneText";
 
 // v6.038 — "Състезание в реално време": the competitions are opened by the date in the calendar and the filters by
 // country and region. After a date is picked and the filters are applied, the available competitions appear with their
@@ -43,7 +43,8 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
   const [date, setDate] = useState(today);
   const [country, setCountry] = useState("");
   const [region, setRegion] = useState("");
-  // what the "Приложи" button applied (the first view is today without filters)
+  // what is shown now: the date applies itself when it is picked, the country / region only with the "Приложи" button
+  // (the first view is today without filters)
   const [applied, setApplied] = useState({ date: today, country: "", region: "" });
   const [registerFor, setRegisterFor] = useState(null);
   const [regName, setRegName] = useState("");
@@ -98,17 +99,17 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
   const openRegister = (c) => {
     const mine = matchRegistrations(registrations, c.id, user);
     setRegisterFor(c);
-    setRegName(mine.length > 0 ? "" : (user?.full_name || ""));
-    setRegPhone(mine.length > 0 ? "" : (user?.phone || ""));
+    setRegName(mine.length > 0 ? "" : prefillName(user?.full_name));
+    setRegPhone(mine.length > 0 ? "" : prefillPhone(user?.phone));
   };
 
   async function handleRegister() {
     if (!registerFor) return;
-    if (!regName.trim()) { toast({ title: t("comp.enterName"), variant: "destructive" }); return; }
+    if (!regName.trim() || looksLikePhoneOnly(regName)) { toast({ title: t("comp.enterName"), variant: "destructive" }); return; }
     if (!regPhone.trim()) { toast({ title: t("comp.enterPhone"), variant: "destructive" }); return; }
     // v6.083 — the phone must look like a real one (the server checks it again)
     const phoneCheck = checkPhoneText(regPhone, t);
-    if (!phoneCheck.ok) { toast({ title: phoneCheck.message, variant: "destructive" }); return; }
+    if (!phoneCheck.ok) { toast({ title: phoneCheck.message, description: `${t("comp.phone")}: „${regPhone.trim()}“`, variant: "destructive" }); return; }
     setSubmitting(true);
     try {
       // the places are counted on the freshest list (somebody may have registered a moment ago)
@@ -174,7 +175,12 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
           <DayPicker
             mode="single"
             selected={date}
-            onSelect={(d) => setDate(d || null)}
+            onSelect={(d) => {
+              // v6.088 — picking a day loads its competitions at once, under the filter that is APPLIED now (at first: no
+              // filter). A country / region chosen in the lists below is used only after "Приложи" is pressed.
+              setDate(d || null);
+              setApplied((cur) => ({ ...cur, date: d || null }));
+            }}
             {...markProps(eventDays)}
             locale={getDateFnsLocale(lang)}
             weekStartsOn={1}
@@ -298,11 +304,11 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
           <div className="space-y-3">
             <div className="space-y-1.5">
               <Label>{t("comp.fullName")} *</Label>
-              <Input value={regName} onChange={(e) => setRegName(e.target.value)} className="min-h-[44px]" />
+              <Input value={regName} onChange={(e) => setRegName(e.target.value)} name="participant_name" autoComplete="name" className="min-h-[44px]" />
             </div>
             <div className="space-y-1.5">
               <Label>{t("comp.phone")} *</Label>
-              <Input value={regPhone} onChange={(e) => setRegPhone(e.target.value)} placeholder="+49 171 4826059" className="min-h-[44px]" />
+              <Input value={regPhone} onChange={(e) => setRegPhone(e.target.value)} type="tel" inputMode="tel" name="participant_phone" autoComplete="tel" placeholder="+49 171 4826059" className="min-h-[44px]" />
             </div>
           </div>
         </DialogContent>
