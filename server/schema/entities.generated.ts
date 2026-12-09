@@ -244,6 +244,9 @@ export const ENTITIES: Record<string, EntityDef> = {
       { name: "offer_date_from", type: "string", required: false },
       { name: "offer_date_to", type: "string", required: false },
       { name: "owner_note", type: "string", required: false },
+      // v6.084 — the boxes the organizer holds for the round (JSON like Competition.sectors_config, chosen from the scheme of the water body); the
+      // reservations that hold them are written by the server only (lib/leagueRoundBoxes.ts)
+      { name: "request_sectors", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

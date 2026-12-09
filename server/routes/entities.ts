@@ -13,6 +13,7 @@ import { tablesSecured, enableRls } from "../lib/rls.js";
 import { addColumns } from "../lib/columns.js";
 import { isLimited, recordEvent } from "../lib/rateLimit.js";
 import { checkPhone } from "../lib/phone.js"; // v6.083
+import { checkRequestBoxes, roundConflict, syncRoundBoxes, releaseRoundBoxes, heldCells, heldPeriod } from "../lib/leagueRoundBoxes.js"; // v6.084
 import { checkRequestFields, checkOfferFields, cleanNote, validParticipants, notifyLeagueRound, leagueMayCreateCompetition } from "../lib/leagueRound.js"; // v6.081
 
 // Best-effort cleanup of a catch's OLD photo, called only after the row
@@ -123,7 +124,7 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   // v6.048 — league_id (TEXT, the id of a League) + league_round (TEXT, the number of the round): the competition is a round of the league
   competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system", "team_config", "league_id", "league_round"],
   // v6.081 — the request of a league to a water body and the answer of its owner (see guardLeagueRound, lib/leagueRound.ts)
-  league_rounds: ["expected_participants", "date_from", "date_to", "request_note", "offer_sectors", "offer_date_from", "offer_date_to", "owner_note"],
+  league_rounds: ["expected_participants", "date_from", "date_to", "request_note", "offer_sectors", "offer_date_from", "offer_date_to", "owner_note", "request_sectors"], // v6.084 - request_sectors: the boxes the organizer holds
 };
 const BOOLEAN_COLUMNS = new Set(["visible_all", "live_all"]);
 const merchantBannerEnsured = new Map<string, Promise<void>>();
@@ -584,6 +585,14 @@ async function guardLeagueRound(payload: Record<string, unknown>, existing: Reco
     }
     const bad = checkRequestFields(payload);
     if (bad) return bad;
+    // v6.084 — a request with boxes: the organizer chose them from the scheme of the water and they are held at once (see lib/leagueRoundBoxes.ts)
+    if (isWbOwner) delete payload.request_sectors; // his own water: nothing to hold from himself
+    else if (payload.request_sectors != null && payload.request_sectors !== "") {
+      const badBoxes = await checkRequestBoxes(payload);
+      if (badBoxes) return badBoxes;
+      const taken = await roundConflict({ ...payload, status: "invited", id: "" });
+      if (taken) return taken;
+    } else delete payload.request_sectors;
     // v6.082 — a request to somebody else's water sends a message and an e-mail to its owner: at most 10 per hour for one organizer and
     // 20 per day (the rounds of one league are few, this only stops somebody who writes to many owners)
     if (!isWbOwner) {
@@ -620,6 +629,8 @@ async function guardLeagueRound(payload: Record<string, unknown>, existing: Reco
       const byWater = isWbOwner && ((from === "invited" && ((to === "offered" && !isLeagueOwner) || to === "declined" || to === "accepted")) || (from === "offered" && to === "declined"));
       if (!byLeague && !byWater) return "Bad status change";
       if (to === "offered") {
+        // v6.084 — the owner confirms the places the organizer holds: the offer IS the request (he cannot change the boxes), only the date can differ
+        if (existing.request_sectors) payload.offer_sectors = existing.request_sectors;
         const bad = checkOfferFields({ ...existing, ...payload }, existing);
         if (bad) return bad;
       }
@@ -634,6 +645,20 @@ async function guardLeagueRound(payload: Record<string, unknown>, existing: Reco
     }
     const badReq = checkRequestFields({ ...existing, ...payload });
     if (badReq) return badReq;
+    // v6.084 — a round that holds boxes: the period it holds them for must be 1..7 real days and free (a new date moves the boxes)
+    if (existing.request_sectors) {
+      if ("offer_sectors" in payload || to === "offered") payload.offer_sectors = existing.request_sectors; // the boxes are the ones of the request
+      const after = { ...existing, ...payload };
+      if (after.status !== "declined") {
+        if (heldCells(after).length === 0) return "The period is from 1 to 7 days";
+        const was = heldPeriod(existing);
+        const now = heldPeriod(after);
+        if (!was || !now || was.from !== now.from || was.to !== now.to || existing.status === "declined") {
+          const taken = await roundConflict(after);
+          if (taken) return taken;
+        }
+      }
+    }
   }
   const changedCompetition = !existing || existing.competition_id !== final.competition_id;
   if (final.status === "accepted" && (!existing || existing.status !== "accepted" || changedCompetition)) {
@@ -720,7 +745,7 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
   // v6.083 — the phone of a participant must look like a real one (the organizer, who may write the phone of somebody who told it to him, is not checked)
   if (comp.created_by_id !== uid && comp.wb_owner !== uid) {
     const pc = checkPhone(payload.participant_phone);
-    if (!pc.ok) return PHONE_BAD + pc.reason;
+    if (!pc.ok) return PHONE_BAD + (pc as { reason: string }).reason;
     payload.participant_phone = pc.e164;
   }
   for (const k of REGISTRATION_ORGANIZER_FIELDS) delete payload[k];
@@ -781,7 +806,7 @@ async function guardSectorReservation(op: "create" | "update", payload: Record<s
     // v6.083 — the phone is optional here, but when it is given it must look like a real one
     if (typeof payload.reserved_by_phone === "string" && payload.reserved_by_phone.trim()) {
       const pc = checkPhone(payload.reserved_by_phone);
-      if (!pc.ok) return PHONE_BAD + pc.reason;
+      if (!pc.ok) return PHONE_BAD + (pc as { reason: string }).reason;
       payload.reserved_by_phone = pc.e164;
     }
     if (!boxKey(payload.sector_number)) return "Box is required";
@@ -789,6 +814,8 @@ async function guardSectorReservation(op: "create" | "update", payload: Record<s
     if (await boxTaken(av.water_body_id, day, payload.sector_number, null)) return "Box already reserved";
     return null;
   }
+  // v6.084 - a box held by a round of a league is changed only through the round (the owner answers it, the organizer removes it), not as a reservation
+  if (existing?.league_round_id) return "This box is held by a league round - answer or remove the round in Leagues";
   const wbRows = await sql<{ created_by_id: string | null }[]>`SELECT created_by_id::text AS created_by_id FROM water_bodies WHERE id::text = ${String(existing?.water_body_id ?? "")}`;
   const owner = wbRows[0]?.created_by_id === uid;
   delete payload.water_body_id;
@@ -1016,6 +1043,17 @@ export async function handleEntitiesRoute(
       if (entityName === "SectorReservation" && (e as { code?: string })?.code === "23505") return json({ error: "Box already reserved" }, 409);
       throw e;
     }
+    if (entityName === "LeagueRound" && (rows[0] as Record<string, any>).request_sectors) { // v6.084 - the boxes of the request are held at once
+      const r = rows[0] as Record<string, any>;
+      try {
+        await syncRoundBoxes(r);
+      } catch (e) {
+        await sql`DELETE FROM league_rounds WHERE id::text = ${String(r.id)}`; // somebody took a box a moment ago: no half-made request
+        await releaseRoundBoxes(r.id);
+        if ((e as { code?: string })?.code === "23505") return json({ error: "Box already reserved" }, 409);
+        throw e;
+      }
+    }
     if (entityName === "LeagueRound") { // v6.050
       const r = rows[0] as Record<string, any>;
       await logLeagueAudit(r.league_id, r.competition_id, "round", user, { round_no: r.round_no, water_body: r.water_body_name, status: r.status, was: null });
@@ -1146,6 +1184,16 @@ export async function handleEntitiesRoute(
     }
     // v6.050 — the history of the league
     if (leagueRulesAudit) await logLeagueAudit(sub, null, "rules", user, leagueRulesAudit);
+    if (entityName === "LeagueRound" && existing.request_sectors) { // v6.084 - a new date moves the held boxes, a refusal frees them
+      const r = rows[0] as Record<string, any>;
+      try {
+        await syncRoundBoxes(r);
+      } catch (e) {
+        await sql`UPDATE league_rounds SET status = ${existing.status ?? "invited"}, offer_sectors = ${existing.offer_sectors ?? null}, offer_date_from = ${existing.offer_date_from ?? null}, offer_date_to = ${existing.offer_date_to ?? null} WHERE id::text = ${String(r.id)}`;
+        if ((e as { code?: string })?.code === "23505") return json({ error: "Box already reserved" }, 409);
+        throw e;
+      }
+    }
     if (entityName === "LeagueRound") {
       const r = rows[0] as Record<string, any>;
       if (existing.status !== r.status || existing.round_no !== r.round_no || existing.competition_id !== r.competition_id) {
@@ -1227,6 +1275,7 @@ export async function handleEntitiesRoute(
     if (existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) {
       return json({ error: "The competition has finished - unregistering is not possible", code: "competition_finished" }, 403);
     }
+    if (entityName === "SectorReservation" && existing.league_round_id && !isAdmin(user)) return json({ error: "This box is held by a league round - answer or remove the round in Leagues" }, 409); // v6.084
     if (entityName === "LeagueMember") {
       const bad = await guardLeagueMember("delete", {}, existing, user); // v6.051
       if (bad) return json({ error: bad }, 403);
@@ -1246,6 +1295,7 @@ export async function handleEntitiesRoute(
     }
     // v6.050 — the history of the league: a round removed, a registration of a finished round removed
     if (entityName === "LeagueRound") {
+      if (existing.request_sectors) await releaseRoundBoxes(existing.id); // v6.084 - the held boxes are free again
       await logLeagueAudit(existing.league_id, existing.competition_id, "round", user, { round_no: existing.round_no, water_body: existing.water_body_name, status: "removed", was: existing.status });
     }
     if (entityName === "LeagueMember") {

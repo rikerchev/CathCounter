@@ -89,3 +89,45 @@ export function roundStart(r) {
 export function localStart(day) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(day || "")) ? `${day}T09:00` : "";
 }
+
+// ---- v6.084 — the organizer reserves the boxes (like an ordinary reservation); the owner only confirms the places and the date ----
+export const MAX_ROUND_DAYS = 7;
+
+/** The label a box has in the ordinary reservations: "<sector>-<box>" (the same as src/lib/sectorLabels.js). */
+export const boxLabel = (sector, box) => `${String(sector || "").trim()}-${String(box || "").trim()}`;
+
+/** The scheme of a water body (the sectors and boxes its owner defined): [{ name, boxes }], [] when there is none. */
+export function schemeOf(waterBody) {
+  return parseSectorsConfig(waterBody && waterBody.default_sectors_config);
+}
+
+/** Every day from `from` to `to` (inclusive, "YYYY-MM-DD"); [] when a date is missing / not a day, backwards or more than MAX_ROUND_DAYS days. */
+export function daysBetween(from, to) {
+  const ok = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) && !Number.isNaN(new Date(`${v}T00:00:00Z`).getTime());
+  if (!ok(from)) return [];
+  const end = to || from;
+  if (!ok(end) || end < from) return [];
+  const out = [];
+  for (let t = new Date(`${from}T00:00:00Z`).getTime(); ; t += 86400000) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    out.push(d);
+    if (d === end) break;
+    if (out.length > MAX_ROUND_DAYS) return [];
+  }
+  return out;
+}
+
+/** The "day|label" cells that active reservations hold on a water body (the reservations the visitor may read: only that a box is taken). */
+export function takenCells(reservations, waterBodyId) {
+  const set = new Set();
+  (reservations || []).forEach((r) => {
+    if (r.status !== "active" || String(r.water_body_id) !== String(waterBodyId)) return;
+    set.add(`${String(r.date || "").slice(0, 10)}|${String(r.sector_number ?? "").trim()}`);
+  });
+  return set;
+}
+
+/** The sectors that are chosen: `picked` is a Set of "<sector>|<box>" keys over the scheme; sectors with no chosen box are left out. */
+export function pickedSectors(scheme, picked) {
+  return (scheme || []).map((s) => ({ name: s.name, boxes: s.boxes.filter((b) => picked.has(`${s.name}|${b}`)) })).filter((s) => s.boxes.length > 0);
+}

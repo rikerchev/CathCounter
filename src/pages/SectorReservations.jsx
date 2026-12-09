@@ -148,6 +148,9 @@ export default function SectorReservations() {
     resForAvail(availId).forEach((r) => {
       if (r.date === date) set[r.sector_number] = true;
     });
+    // v6.084 - the boxes held by a round of a league belong to no period: they are taken on that day for the whole water body
+    const wbId = (availabilities.find((x) => x.id === availId) || {}).water_body_id;
+    if (wbId) reservations.forEach((r) => { if (r.league_round_id && r.water_body_id === wbId && String(r.date).slice(0, 10) === date) set[r.sector_number] = true; });
     return set;
   }
 

@@ -14,6 +14,7 @@ const KEYS = {
   cancelRes: ["cancelResTitle", "cancelResBody"],
   // v6.081 — the request of a league to a water body (translations/lr81.js)
   lrReq: ["lrReqTitle", "lrReqBody"],
+  lrReqB: ["lrReqTitle", "lrReqBBody"], // v6.084 - the organizer reserved boxes
   lrOffer: ["lrAnsTitle", "lrOfferBody"],
   lrCounter: ["lrAnsTitle", "lrCounterBody"],
   lrDecl: ["lrAnsTitle", "lrDeclBody"],

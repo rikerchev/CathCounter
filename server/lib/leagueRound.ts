@@ -149,7 +149,7 @@ export async function notifyLeagueRound(before: Record<string, any> | null, afte
     }
     const u = users[0];
     if (!u) return;
-    const counts = offerCount(after.offer_sectors);
+    const counts = offerCount(after.offer_sectors || after.request_sectors); // v6.084
     const asked = periodText(after.date_from, after.date_to);
     const offerFrom = after.offer_date_from || after.date_from;
     const offerTo = after.offer_date_to || (after.offer_date_from ? after.offer_date_from : after.date_to || after.date_from);
@@ -167,9 +167,9 @@ export async function notifyLeagueRound(before: Record<string, any> | null, afte
     };
     const txt = leagueRoundText(u.language);
     const title = event === "request" ? txt.reqTitle : event === "accepted" ? txt.accTitle : txt.ansTitle;
-    const bodyT = event === "request" ? txt.reqBody : event === "offered" ? txt.offerBody : event === "counter" ? txt.counterBody : event === "declined" ? txt.declBody : txt.accBody;
+    const bodyT = event === "request" ? (after.request_sectors ? txt.reqBodyBoxes : txt.reqBody) : event === "offered" ? txt.offerBody : event === "counter" ? txt.counterBody : event === "declined" ? txt.declBody : txt.accBody;
     const body = fillRoundText(bodyT, vars);
-    const k = event === "request" ? "lrReq" : event === "offered" ? "lrOffer" : event === "counter" ? "lrCounter" : event === "declined" ? "lrDecl" : "lrAcc";
+    const k = event === "request" ? (after.request_sectors ? "lrReqB" : "lrReq") : event === "offered" ? "lrOffer" : event === "counter" ? "lrCounter" : event === "declined" ? "lrDecl" : "lrAcc";
     const stamp = String(after.updated_at ? new Date(after.updated_at as any).getTime() : Date.now());
     let duplicate = false;
     try {

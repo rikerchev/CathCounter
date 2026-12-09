@@ -1,12 +1,12 @@
-import React, { useState } from "react";
-import { Loader2, Send } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Loader2, Plus, Send, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { parseSectorsConfig } from "@/lib/competitionSectors";
-import { MAX_ROUND_PARTICIPANTS, countsOf, localStart, offerSectors, offerText, periodText, roundStart } from "@/lib/leagueRound";
+import { MAX_ROUND_SECTORS, boxLabel, countsOf, daysBetween, localStart, offerError, offerSectors, offerText, periodText, pickedSectors, resizeBoxes, roundStart, schemeOf, takenCells } from "@/lib/leagueRound";
 
 // v6.081 — the organizer of a league asks the owner of a registered water body for a round (how many competitors, which days). The owner
 // answers with the sectors and boxes he has (see LeagueRoundAnswer.jsx); the organizer accepts the offer here and the competition is created
@@ -16,25 +16,64 @@ const SELECT_CLS = "h-10 w-full rounded-md border border-input bg-transparent px
 export function RoundRequestForm({ league, waterBodies, nextNo, onSent }) {
   const { t } = useLanguage();
   const { toast } = useToast();
-  const [f, setF] = useState({ wb: "", n: "", from: "", to: "", note: "" });
+  const [f, setF] = useState({ wb: "", from: "", to: "", note: "" });
+  const [picked, setPicked] = useState(() => new Set());
+  const [own, setOwn] = useState(() => [{ name: "A", boxes: resizeBoxes([], 10) }]); // the sectors the organizer writes when the water has no scheme
+  const [reservations, setReservations] = useState([]);
   const [busy, setBusy] = useState(false);
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
-  const ready = !!f.wb && Number(f.n) >= 1 && !!f.from && (!f.to || f.to >= f.from);
+  const w = waterBodies.find((x) => x.id === f.wb);
+  const scheme = useMemo(() => schemeOf(w), [w]);
+  const days = daysBetween(f.from, f.to || f.from);
+  const taken = useMemo(() => takenCells(reservations, f.wb), [reservations, f.wb]);
+  const isTaken = (sector, box) => days.some((d) => taken.has(`${d}|${boxLabel(sector, box)}`));
+
+  // the reservations of the chosen water (only that a box is taken on a day is visible to others)
+  useEffect(() => {
+    let alive = true;
+    setPicked(new Set());
+    setReservations([]);
+    if (!f.wb) return undefined;
+    base44.entities.SectorReservation.list().then((rows) => { if (alive) setReservations(rows || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, [f.wb]);
+
+  // a box that became taken (other dates) is not kept
+  useEffect(() => {
+    setPicked((cur) => {
+      const next = new Set([...cur].filter((k) => { const [sec, ...rest] = k.split("|"); return !isTaken(sec, rest.join("|")); }));
+      return next.size === cur.size ? cur : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [f.from, f.to, taken]);
+
+  const chosen = scheme.length > 0 ? pickedSectors(scheme, picked) : own.filter((s) => String(s.name || "").trim() && s.boxes.length > 0);
+  const counts = countsOf(chosen);
+  const toggle = (sector, box) => setPicked((cur) => { const next = new Set(cur); const k = `${sector}|${box}`; if (next.has(k)) next.delete(k); else next.add(k); return next; });
+  const toggleSector = (s) => setPicked((cur) => {
+    const free = s.boxes.filter((b) => !isTaken(s.name, b));
+    const all = free.length > 0 && free.every((b) => cur.has(`${s.name}|${b}`));
+    const next = new Set(cur);
+    free.forEach((b) => (all ? next.delete(`${s.name}|${b}`) : next.add(`${s.name}|${b}`)));
+    return next;
+  });
+  const patchOwn = (i, patch) => setOwn((list) => list.map((s, k) => (k === i ? { ...s, ...patch } : s)));
+  const ownError = scheme.length === 0 && f.wb ? offerError(own) : null;
+  const ready = !!w && days.length > 0 && counts.boxes > 0 && !ownError;
 
   async function send() {
-    const w = waterBodies.find((x) => x.id === f.wb);
-    if (!w || !ready) { toast({ title: t("lg.req.needed"), variant: "destructive" }); return; }
+    if (!w || !ready) { toast({ title: days.length === 0 && f.from ? t("lg.req.maxDays") : t("lg.req.boxesNeeded"), variant: "destructive" }); return; }
     setBusy(true);
     try {
       await base44.entities.LeagueRound.create({
         league_id: league.id, round_no: nextNo, water_body_id: w.id, water_body_name: w.name || "", status: "invited",
-        expected_participants: String(Math.min(MAX_ROUND_PARTICIPANTS, Math.round(Number(f.n)))), date_from: f.from, date_to: f.to || f.from, request_note: f.note.trim(),
+        request_sectors: offerText(chosen), date_from: f.from, date_to: f.to || f.from, request_note: f.note.trim(),
       });
       toast({ title: t("lg.req.sent") });
-      setF({ wb: "", n: "", from: "", to: "", note: "" });
+      setF({ wb: "", from: "", to: "", note: "" });
       if (onSent) await onSent();
     } catch (e) {
-      toast({ title: t("lg.error"), description: e.message, variant: "destructive" });
+      toast({ title: t("lg.error"), description: /already reserved/i.test(e.message || "") ? t("lg.req.boxTaken") : e.message, variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -45,13 +84,9 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent }) {
       <p className="text-xs font-bold text-slate-700 dark:text-foreground">{t("lg.req.title")}</p>
       <select className={SELECT_CLS} value={f.wb} onChange={(e) => set({ wb: e.target.value })} data-testid="league-pick-wb">
         <option value="">{t("lg.pickWb")}</option>
-        {waterBodies.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+        {waterBodies.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
       </select>
-      <div className="grid grid-cols-3 gap-2">
-        <div>
-          <label className="text-[11px] text-slate-500">{t("lg.req.participants")}</label>
-          <Input type="number" min="1" max={MAX_ROUND_PARTICIPANTS} value={f.n} onChange={(e) => set({ n: e.target.value })} className="min-h-[40px]" data-testid="request-n" />
-        </div>
+      <div className="grid grid-cols-2 gap-2">
         <div>
           <label className="text-[11px] text-slate-500">{t("lg.req.dateFrom")}</label>
           <Input type="date" value={f.from} onChange={(e) => set({ from: e.target.value, to: f.to && f.to < e.target.value ? e.target.value : f.to })} className="min-h-[40px] px-1.5" data-testid="request-from" />
@@ -61,11 +96,62 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent }) {
           <Input type="date" min={f.from || undefined} value={f.to} onChange={(e) => set({ to: e.target.value })} className="min-h-[40px] px-1.5" data-testid="request-to" />
         </div>
       </div>
+      {f.from && days.length === 0 && <p className="text-[11px] text-amber-700 dark:text-amber-400" data-testid="request-days-bad">{t("lg.req.maxDays")}</p>}
+      {w && (
+        <div className="space-y-1.5" data-testid="request-boxes">
+          <p className="text-[11px] font-bold text-slate-500">{t("lg.req.pickBoxes")}</p>
+          {scheme.length > 0 ? scheme.map((s) => (
+            <div key={s.name} className="space-y-1" data-testid="request-sector">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-foreground">{s.name}</span>
+                <button type="button" onClick={() => toggleSector(s)} className="text-[11px] text-cyan-700 underline" data-testid="request-sector-all">{t("lg.req.all")}</button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {s.boxes.map((b) => {
+                  const busyBox = isTaken(s.name, b);
+                  const on = picked.has(`${s.name}|${b}`);
+                  return (
+                    <button
+                      key={b}
+                      type="button"
+                      disabled={busyBox}
+                      onClick={() => toggle(s.name, b)}
+                      title={busyBox ? t("lg.req.taken") : undefined}
+                      className={`min-w-[2.5rem] h-9 px-2 rounded-md border text-xs ${busyBox ? "bg-slate-100 text-slate-400 line-through cursor-not-allowed dark:bg-accent" : on ? "bg-cyan-600 text-white border-cyan-600" : "bg-white dark:bg-card border-slate-200 dark:border-border text-slate-700 dark:text-foreground"}`}
+                      data-testid="request-box"
+                      data-box={`${s.name}|${b}`}
+                    >
+                      {b}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )) : (
+            <div className="space-y-1.5">
+              <p className="text-[11px] text-amber-700 dark:text-amber-400" data-testid="request-no-scheme">{t("lg.req.noScheme")}</p>
+              {own.map((s, i) => (
+                <div key={i} className="flex items-center gap-2" data-testid="request-own-sector">
+                  <Input value={s.name} maxLength={40} onChange={(e) => patchOwn(i, { name: e.target.value })} placeholder={t("lg.ans.sectorName")} className="min-h-[38px] flex-1 min-w-0" data-testid="request-own-name" />
+                  <label className="flex items-center gap-1 text-[11px] text-slate-500 shrink-0">
+                    {t("lg.ans.boxes")}
+                    <Input type="number" min="0" max="600" value={s.boxes.length} onChange={(e) => patchOwn(i, { boxes: resizeBoxes(s.boxes, e.target.value) })} className="min-h-[38px] w-20" data-testid="request-own-boxes" />
+                  </label>
+                  <Button size="sm" variant="ghost" onClick={() => setOwn((list) => list.filter((_s, k) => k !== i))} className="shrink-0" aria-label={t("lg.req.cancel")}><X className="w-4 h-4" /></Button>
+                </div>
+              ))}
+              <Button size="sm" variant="outline" onClick={() => setOwn((list) => (list.length >= MAX_ROUND_SECTORS ? list : [...list, { name: String.fromCharCode(65 + (list.length % 26)) + (list.length >= 26 ? String(Math.floor(list.length / 26)) : ""), boxes: resizeBoxes([], 10) }]))} className="min-h-[34px] text-xs" data-testid="request-own-add"><Plus className="w-3.5 h-3.5 mr-1" /> {t("lg.ans.addSector")}</Button>
+              {ownError && <p className="text-[11px] text-red-500">{t(ownError)}</p>}
+            </div>
+          )}
+          <p className="text-[11px] text-slate-500" data-testid="request-selected">{t("lg.req.selected").replace("{boxes}", String(counts.boxes)).replace("{sectors}", String(counts.sectors))}</p>
+        </div>
+      )}
       <Input value={f.note} maxLength={500} onChange={(e) => set({ note: e.target.value })} placeholder={t("lg.req.note")} className="min-h-[40px]" data-testid="request-note" />
       <Button onClick={send} disabled={busy || !ready} variant="outline" className="min-h-[40px]" data-testid="league-invite">
         {busy ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Send className="w-4 h-4 mr-1" />} {t("lg.req.send")}
       </Button>
-      <p className="text-[11px] text-slate-400">{t("lg.req.hint")}</p>
+      <p className="text-[11px] text-slate-400">{t("lg.req.hintBoxes")}</p>
     </div>
   );
 }
@@ -80,7 +166,9 @@ export function RoundSummary({ r }) {
   const offerTo = r.offer_date_to || (r.offer_date_from ? r.offer_date_from : r.date_to);
   return (
     <div className="text-[11px] text-slate-500 space-y-0.5" data-testid="round-summary">
-      {r.expected_participants && <p>{t("lg.req.asked").replace("{n}", String(r.expected_participants)).replace("{period}", asked)}</p>}
+      {r.request_sectors
+        ? <p>{t("lg.req.boxesAsked").replace("{boxes}", String(countsOf(offerSectors(r.request_sectors)).boxes)).replace("{sectors}", String(countsOf(offerSectors(r.request_sectors)).sectors)).replace("{period}", asked)}</p>
+        : r.expected_participants && <p>{t("lg.req.asked").replace("{n}", String(r.expected_participants)).replace("{period}", asked)}</p>}
       {counts.boxes > 0 && <p className="text-emerald-700 dark:text-emerald-400">{t("lg.req.offer").replace("{boxes}", String(counts.boxes)).replace("{sectors}", String(counts.sectors)).replace("{period}", periodText(offerFrom, offerTo))}</p>}
       {r.owner_note && <p>{t("lg.req.ownerNote").replace("{note}", r.owner_note)}</p>}
     </div>

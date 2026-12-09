@@ -341,7 +341,7 @@ export async function handleAuthRoute(
     }
     // v6.083 — the number must look like a real one (country code, length of the country, no repeated / sequential digits); stored as +359888123456
     const regPhoneCheck = checkPhone(phone);
-    if (!regPhoneCheck.ok) return json({ error: "Invalid phone number", code: "invalid_phone", reason: regPhoneCheck.reason }, 400);
+    if (!regPhoneCheck.ok) return json({ error: "Invalid phone number", code: "invalid_phone", reason: (regPhoneCheck as { reason: string }).reason }, 400);
 
     const existing = await sql<{ id: string; email_verified: boolean }[]>`
       SELECT id, email_verified FROM users WHERE email = ${email}
@@ -718,7 +718,7 @@ export async function handleAuthRoute(
       if (same) delete set.phone;
       else {
         const pc = checkPhone(set.phone);
-        if (!pc.ok) return json({ error: "Invalid phone number", code: "invalid_phone", reason: pc.reason }, 400);
+        if (!pc.ok) return json({ error: "Invalid phone number", code: "invalid_phone", reason: (pc as { reason: string }).reason }, 400);
         if (!(await phoneAllowedOnline(pc.e164))) return json({ error: "Invalid phone number", code: "invalid_phone", reason: "lookup" }, 400);
         set.phone = pc.e164;
       }
