@@ -26,6 +26,7 @@ import {
 import { useLanguage } from "@/lib/i18n";
 import { usePremium } from "@/hooks/usePremium";
 import { base44 } from "@/api/base44Client";
+import * as sessionStore from "@/lib/sessionStore";
 import { detectCountry, getCachedCountry } from "@/lib/geo";
 import { useAdSenseInfo } from "@/hooks/useAdSenseInfo";
 
@@ -156,6 +157,25 @@ function getInitialZones(placement, lang) {
  * right now is still narrowed to the visitor's current language, same as
  * before — only the caching/preloading scope was broadened.
  */
+// v6.089 - the polls for the ads (version / eligibility of the merchants) are not time critical, so:
+//  - nothing is asked while the app is not on the screen (a minimised / locked phone); coming back to the app checks at once;
+//  - in Competition mode (linked to a competition) they are not made at all: the pause of the race, the messages and the
+//    scale fish go through the same single database connection of the server and must never wait behind an ad check;
+//    the ads already on the device stay as they are, the next check is made after the race;
+//  - the check of the version is not repeated within 20 s when the page is changed (the effect below runs on every navigation).
+function adPollsAllowed() {
+  try {
+    if (typeof document !== "undefined" && document.hidden) return false;
+    const c = sessionStore.getCompetition();
+    if (c && c.enabled && c.link && !c.link.invalid) return false;
+  } catch {
+    // ignore: allowed
+  }
+  return true;
+}
+let lastAdVersionCheckAt = 0;
+const AD_VERSION_MIN_GAP_MS = 20 * 1000;
+
 export function useEligibleAds() {
   const { lang } = useLanguage();
   const { isPremium } = usePremium();
@@ -343,6 +363,7 @@ export function useEligibleAds() {
     // (and no network call at all) whenever nothing cached currently has
     // any attached merchant.
     const checkEligibility = () => {
+      if (!adPollsAllowed()) return;
       const merchantAds = getCachedAds().filter((ad) => {
         if (!ad.merchants) return false;
         try {
@@ -404,6 +425,7 @@ export function useEligibleAds() {
     // same as always.
     const AD_RESYNC_CHECK_INTERVAL_MS = 60 * 1000;
     const adResyncIntervalId = setInterval(() => {
+      if (!adPollsAllowed()) return; // v6.089 - not while the app is hidden / in a race
       if (Date.now() - getLastAdSyncAt() >= AD_SYNC_INTERVAL_MS) syncFromNetwork();
     }, AD_RESYNC_CHECK_INTERVAL_MS);
 
@@ -423,6 +445,9 @@ export function useEligibleAds() {
     // effect's own mount/navigation sync already covers "what does the app
     // look like right now".
     const checkAdVersion = () => {
+      if (!adPollsAllowed()) return;
+      if (Date.now() - lastAdVersionCheckAt < AD_VERSION_MIN_GAP_MS) return;
+      lastAdVersionCheckAt = Date.now();
       base44.settings
         .getAdsVersion()
         .then((res) => {
@@ -460,6 +485,15 @@ export function useEligibleAds() {
       });
     }
 
+    // v6.089 - back on the screen: what was not asked meanwhile is asked now (the checks themselves keep their own throttle)
+    const handleVisible = () => {
+      if (document.hidden) return;
+      checkAdVersion();
+      if (Date.now() - getLastEligibilitySyncAt() >= ELIGIBILITY_SYNC_INTERVAL_MS) checkEligibility();
+      if (adPollsAllowed() && Date.now() - getLastAdSyncAt() >= AD_SYNC_INTERVAL_MS) syncFromNetwork();
+    };
+    document.addEventListener("visibilitychange", handleVisible);
+
     const handleOnline = () => {
       const pending = getPendingImpressions();
       if (pending.length > 0) {
@@ -487,6 +521,7 @@ export function useEligibleAds() {
       // untracked network call from a stale closure.
       if (retryTimeoutId) clearTimeout(retryTimeoutId);
       window.removeEventListener("online", handleOnline);
+      document.removeEventListener("visibilitychange", handleVisible);
     };
   }, [isPremium, location.pathname, userCountry, lang]);
 

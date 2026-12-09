@@ -77,7 +77,13 @@ export async function handlePublicSettingsRoute(req: Request, path: string[]): P
         COALESCE((SELECT MAX(updated_at) FROM ad_slots), 'epoch'::timestamptz)
       ) AS version
     `;
-    return json({ version: rows[0]?.version ?? null });
+    // v6.089 - the edge of Vercel keeps the answer 30 s (and serves an older one for up to 60 s while it asks again), so
+    // thousands of open apps cost one call of the function every half minute, not one each. Only this number is cached
+    // (no user data in it); a change of an ad reaches the devices within about a minute, as before.
+    return new Response(JSON.stringify({ version: rows[0]?.version ?? null }), {
+      status: 200,
+      headers: { "content-type": "application/json", "cache-control": "public, s-maxage=30, stale-while-revalidate=60" },
+    });
   }
   return json({ error: "Not found" }, 404);
 }

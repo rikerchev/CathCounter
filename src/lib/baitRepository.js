@@ -14,7 +14,7 @@ export async function listBait() {
 
 export async function saveBait(baitItem) {
   const saved = await saveBaitLocal(baitItem);
-  syncAll();
+  syncAll({ light: true });
   return saved;
 }
 
@@ -23,5 +23,5 @@ export async function deleteBait(id) {
     await addPendingSync({ type: "delete_bait", entityId: id });
   }
   await deleteBaitLocal(id);
-  syncAll();
+  syncAll({ light: true });
 }

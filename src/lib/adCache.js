@@ -199,7 +199,8 @@ export function setLastAdSyncAt(timestamp) {
 // on this cadence for as long as any page with a merchant banner is open,
 // without touching the existing 10-minute ad/slot creative throttle at
 // all.
-export const ELIGIBILITY_SYNC_INTERVAL_MS = 90 * 1000; // 90 секунди
+// v6.089 - 120 s (was 90 s), only while the app is on the screen
+export const ELIGIBILITY_SYNC_INTERVAL_MS = 120 * 1000; // 120 секунди
 
 export function getLastEligibilitySyncAt() {
   try {
@@ -228,7 +229,9 @@ export function setLastEligibilitySyncAt(timestamp) {
 // never meant to delay. Reported directly: a brand-new merchant banner,
 // saved by the admin, still hadn't reached an already-open phone 5 minutes
 // later — this closes that gap down to (at most) this poll interval.
-export const AD_VERSION_POLL_INTERVAL_MS = 30 * 1000; // 30 секунди
+// v6.089 - 60 s (was 30 s) and only while the app is on the screen (see useEligibleAds.js); coming back to the app checks at once.
+// The answer of the server is also kept 30 s by the edge of Vercel (publicSettings.ts), so the many devices share one answer.
+export const AD_VERSION_POLL_INTERVAL_MS = 60 * 1000; // 60 секунди
 
 const AD_VERSION_KEY = "catchcount_ad_version";
 

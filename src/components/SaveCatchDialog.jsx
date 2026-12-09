@@ -253,7 +253,7 @@ export default function SaveCatchDialog({ open, onOpenChange, catchData, onSave,
         // background sync wakes up right after and picks up the upload
         // whenever there's a connection.
         savePendingPhoto(photoFile, null, created.id)
-          .then(() => syncAll())
+          .then(() => syncAll({ light: true }))
           .catch(() => {});
       }
 

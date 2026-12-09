@@ -150,7 +150,7 @@ export default function LogCatch() {
         // connection — this call is just what wakes that up sooner instead
         // of waiting for the next app launch or reconnect event.
         savePendingPhoto(photoFileRef.current, null, created.id)
-          .then(() => syncAll())
+          .then(() => syncAll({ light: true }))
           .catch(() => {});
       }
       toast({ title: t("logCatch.saved") });

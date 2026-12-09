@@ -22,6 +22,14 @@ import {
 
 let syncing = false;
 let pendingReRun = false;
+// v6.089 - a re-run that was dropped by a FULL sync (startup, "online", the button in the settings) must stay a full
+// one; a dropped light one (after a save, after returning to the app) is light again
+let pendingReRunFull = false;
+// v6.089 - the last time the three lists (catches, bait, casts) were pulled from the server completely and without an error
+let lastFullPullAt = 0;
+let pullFailed = false;
+// a light sync (after a save, on returning to the app) does not pull the lists again within this time
+export const LIGHT_PULL_MIN_INTERVAL_MS = 3 * 60 * 1000;
 let listeners = [];
 let isOnline = navigator.onLine;
 
@@ -67,6 +75,7 @@ export async function pullRemoteCatches() {
     }
     return remoteCatches || [];
   } catch (e) {
+    pullFailed = true;
     console.error("pullRemoteCatches error:", e);
     return [];
   }
@@ -80,6 +89,7 @@ export async function pullRemoteBait() {
     }
     return remoteBait || [];
   } catch (e) {
+    pullFailed = true;
     console.error("pullRemoteBait error:", e);
     return [];
   }
@@ -214,6 +224,7 @@ export async function pullRemoteRodCasts() {
     }
     return remoteCasts || [];
   } catch (e) {
+    pullFailed = true;
     console.error("pullRemoteRodCasts error:", e);
     return [];
   }
@@ -354,6 +365,8 @@ export async function pushOnly() {
     notifyListeners();
     if (pendingReRun) {
       pendingReRun = false;
+      const full = pendingReRunFull;
+      pendingReRunFull = false;
       // v3.79 — escalate the retry to a full syncAll() (was pushOnly()).
       // pushOnly() only pushes catches/bait/deletions; it never uploads
       // pending photos. A pushOnly() call that got deferred here because
@@ -364,8 +377,8 @@ export async function pushOnly() {
       // (another catch save, a genuine "online" transition) happened to
       // trigger a real syncAll() later. Retrying with the full syncAll()
       // closes that gap: whatever was missed, including photos, gets a real
-      // second chance.
-      syncAll();
+      // second chance. (v6.089 - the retry pushes and uploads the photos, but pulls the lists only when a full sync was dropped.)
+      syncAll({ light: !full });
     }
   }
 }
@@ -404,7 +417,12 @@ async function restoreMissingCatches(remote) {
   }
 }
 
-export async function syncAll() {
+// v6.089 - syncAll({ light: true }): the same push of what is waiting and the same photos, but the three lists are not
+// pulled again when they were pulled completely less than LIGHT_PULL_MIN_INTERVAL_MS ago. Used after a save and when the
+// app is brought back to the front (every switch between apps used to pull up to 500 + 500 + 1000 rows). A full sync
+// (startup, the connection is back, the button in the settings) always pulls.
+export async function syncAll(opts) {
+  const light = !!(opts && opts.light);
   if (syncing || !isOnline) {
     // v3.79 — previously this just silently returned with no retry at all,
     // unlike pushOnly() just above. A syncAll() call that lost this race
@@ -417,6 +435,7 @@ export async function syncAll() {
     // running (or the next one that actually goes through) picks it back up
     // instead of dropping it.
     pendingReRun = true;
+    if (!light) pendingReRunFull = true;
     return;
   }
   syncing = true;
@@ -447,12 +466,20 @@ export async function syncAll() {
     await pushPendingCatches();
 
     // 3. Pull remote updates — also independent, also parallel
-    const [remoteCatchList] = await Promise.all([
-      pullRemoteCatches(),
-      pullRemoteBait(),
-      pullRemoteRodCasts(),
-    ]);
-    // v3.140 — put back what only this device still has
+    let remoteCatchList = null;
+    if (light && lastFullPullAt && Date.now() - lastFullPullAt < LIGHT_PULL_MIN_INTERVAL_MS) {
+      // v6.089 - pulled a moment ago: nothing to read again (a catch of another device is seen at the next full sync / after 3 minutes)
+    } else {
+      pullFailed = false;
+      [remoteCatchList] = await Promise.all([
+        pullRemoteCatches(),
+        pullRemoteBait(),
+        pullRemoteRodCasts(),
+      ]);
+      // a failed pull is not counted, so the next sync tries again
+      lastFullPullAt = pullFailed ? 0 : Date.now();
+    }
+    // v3.140 — put back what only this device still has (needs the complete list of the server: skipped when it was not pulled)
     await restoreMissingCatches(remoteCatchList);
     // v3.169 — the pull may have flagged catches whose photo link the server
     // lacks (see mergeRemoteCatches): send them now, not at the next sync.
@@ -471,10 +498,12 @@ export async function syncAll() {
     notifyListeners();
     if (pendingReRun) {
       pendingReRun = false;
+      const full = pendingReRunFull;
+      pendingReRunFull = false;
       // v3.79 — was pushOnly(); see the note on pushOnly()'s own retry above.
       // A syncAll() that gets superseded here also needs the retry to be a
       // real syncAll(), not a lighter pushOnly() that skips photos.
-      syncAll();
+      syncAll({ light: !full });
     } else {
       resolveLocationNamesInBackground();
       // v3.181 — a session closed here (or offline) can tell the other devices
@@ -520,7 +549,8 @@ if (typeof window !== "undefined") {
     const now = Date.now();
     if (now - lastVisibilitySyncAt < MIN_VISIBILITY_SYNC_INTERVAL_MS) return;
     lastVisibilitySyncAt = now;
-    syncAll();
+    // v6.089 - light: pushes what is waiting, the lists are pulled again only after 3 minutes
+    syncAll({ light: true });
   };
   document.addEventListener("visibilitychange", onVisibilityOrFocus);
   window.addEventListener("focus", onVisibilityOrFocus);

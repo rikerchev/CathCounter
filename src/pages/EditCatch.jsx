@@ -158,7 +158,7 @@ export default function EditCatch() {
     setUploading(true);
     try {
       pendingPhotoIdRef.current = await savePendingPhoto(file, null, id);
-      syncAll().catch(() => {}); // wake the background sync up sooner
+      syncAll({ light: true }).catch(() => {}); // wake the background sync up sooner (v6.089 - without pulling the lists again)
     } finally {
       setUploading(false);
     }
