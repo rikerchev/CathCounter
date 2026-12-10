@@ -29,6 +29,7 @@ import TeamPlaces from "@/components/TeamPlaces";
 import TeamStandings from "@/components/TeamStandings";
 import LeagueView from "@/components/LeagueView";
 import { hasRole } from "@/lib/roles";
+import { canDrawLots } from "@/lib/leagueOrganizer";
 import { checkPhoneText, serverPhoneText, prefillPhone, prefillName, looksLikePhoneOnly } from "@/lib/phoneText";
 
 // v2.83 — fishing_type used to be a fixed enum; competition creation now
@@ -54,6 +55,13 @@ export default function Competitions() {
   const [searchParams] = useSearchParams();
   const waterBodyFilter = searchParams.get("water_body");
   const [competitions, setCompetitions] = useState([]);
+  // v6.096 - the leagues (read once): a round of a league that is gone is not shown; the organizer of a league runs its rounds
+  const [leagues, setLeagues] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    base44.entities.League.list("-created_date", 200).then((l) => { if (alive) setLeagues(l || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [registerFor, setRegisterFor] = useState(null);
@@ -369,6 +377,7 @@ export default function Competitions() {
   const availableCountries = ALL_COUNTRIES.filter((c) => countriesWithComps[c.code]);
 
   const filteredByLocation = competitions.filter((c) => {
+    if (c.league_id && leagues && !leagues.some((l) => l.id === c.league_id)) return false; // v6.096 - the league was deleted
     if (!filterCountry && !filterRegion) return true;
     const wb = waterBodies.find((w) => w.id === c.water_body_id);
     if (!wb) return false;
@@ -515,7 +524,7 @@ export default function Competitions() {
                     )}
 
                     <div className="mt-4 space-y-2">
-                      {(user?.roles || [user?.role])?.some((r) => ["admin", "water_owner"].includes(r)) && (
+                      {(user?.roles || [user?.role])?.some((r) => ["admin", "water_owner"].includes(r)) && canDrawLots(c, leagues || [], user, hasRole(user, "admin")) && (
                         <Button
                           variant="outline"
                           onClick={() => handleNotify(c)}
@@ -543,7 +552,7 @@ export default function Competitions() {
                       )}
                       {/* v6.061 — a message to the participants that waits in their inbox ("Съобщения"), also after the end of the
                           competition; the organizer of the competition (or the administrator) sees who received and read it */}
-                      {regsForComp.length > 0 && (hasRole(user, "admin") || c.created_by_id === user?.id) && (
+                      {regsForComp.length > 0 && (hasRole(user, "admin") || c.created_by_id === user?.id) && canDrawLots(c, leagues || [], user, hasRole(user, "admin")) && (
                         <Button
                           variant="outline"
                           onClick={() => setComposeFor(c)}
@@ -564,7 +573,8 @@ export default function Competitions() {
                           registration, independent of standings (this is
                           meant to be used DURING registration, before any
                           draw/results exist). */}
-                      {regsForComp.length > 0 && (
+                      {/* v6.096 — a round of a league: the list of the participants is not for download until the organizer of the league has drawn the lots (arranged and announced it); for him and the administrator always */}
+                      {regsForComp.length > 0 && (!c.league_id || canDrawLots(c, leagues || [], user, hasRole(user, "admin")) || regsForComp.some((r) => r.assigned_box != null && r.assigned_box !== "")) && (
                         <Button
                           variant="outline"
                           onClick={() => handleDownloadParticipantsImage(c)}

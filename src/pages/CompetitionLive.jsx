@@ -245,7 +245,7 @@ export default function CompetitionLive() {
   // v6.006 — only the administrator, the organizer (owner of the water body) and the registered participants follow it
   const isAdmin = hasRole(user, "admin");
   const competitions = useMemo(
-    () => allComps.filter((c) => canFollow(c, waterBodies.find((w) => w.id === c.water_body_id), registrations, user, isAdmin) || isLeagueOrganizer(c, leagues, user)),
+    () => allComps.filter((c) => !(c.league_id && leagues.length > 0 && !leagues.some((l) => l.id === c.league_id)) && canFollow(c, waterBodies.find((w) => w.id === c.water_body_id), registrations, user, isAdmin) || isLeagueOrganizer(c, leagues, user)),
     [allComps, waterBodies, registrations, user, isAdmin, leagues],
   );
   const compId = searchParams.get("comp") || "";

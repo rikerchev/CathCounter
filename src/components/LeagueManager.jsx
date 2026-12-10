@@ -142,7 +142,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
   }
 
   async function remove() {
-    if (!league || !window.confirm(t("lg.deleteConfirm"))) return;
+    if (!league || !window.confirm(t("lgd.deleteConfirm"))) return;
     try {
       for (const r of records) {
         try { await base44.entities.LeagueRound.delete(r.id); } catch { /* not allowed for this record: the league is gone anyway */ }

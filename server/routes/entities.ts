@@ -364,6 +364,45 @@ async function leagueOrganizerOf(competitionId: unknown): Promise<string | null>
 }
 const DRAW_FIELDS = ["assigned_sector", "assigned_box", "box_manual", "round_draw"];
 
+// v6.096 - a league that is deleted takes its rounds with it: the competitions that were made for it (with the registrations, the draw), the held boxes,
+// the registry of the members, the payments and the history. Nothing of a deleted league stays in "Състезания" / "Състезание в реално време".
+async function removeCompetitions(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await sql`DELETE FROM competition_registrations WHERE competition_id::text IN ${sql(ids)}`;
+  await sql`DELETE FROM competitions WHERE id::text IN ${sql(ids)}`;
+}
+async function purgeLeague(leagueId: string): Promise<void> {
+  try {
+    const rounds = await sql<{ id: string }[]>`SELECT id::text AS id FROM league_rounds WHERE league_id = ${leagueId}`;
+    for (const r of rounds) { try { await releaseRoundBoxes(r.id); } catch { /* the boxes are released by the reservation itself later */ } }
+    await sql`DELETE FROM league_rounds WHERE league_id = ${leagueId}`;
+    const comps = await sql<{ id: string }[]>`SELECT c.id::text AS id FROM competitions c WHERE to_jsonb(c)->>'league_id' = ${leagueId}`;
+    await removeCompetitions(comps.map((c) => c.id));
+    await sql`DELETE FROM league_members WHERE league_id = ${leagueId}`;
+    await sql`DELETE FROM league_payments WHERE league_id = ${leagueId}`;
+    await sql`DELETE FROM league_audit WHERE league_id = ${leagueId}`;
+  } catch (e) {
+    console.warn("[entities] could not clean up a deleted league:", (e as Error)?.message);
+  }
+}
+// the rounds of a league that was deleted before this cleanup existed (they still point to a league that is not there): removed once in a while
+let lastOrphanSweep = 0;
+async function sweepOrphanRounds(): Promise<void> {
+  if (Date.now() - lastOrphanSweep < 10 * 60 * 1000) return;
+  lastOrphanSweep = Date.now();
+  try {
+    const comps = await sql<{ id: string }[]>`
+      SELECT c.id::text AS id FROM competitions c
+      WHERE COALESCE(to_jsonb(c)->>'league_id', '') <> '' AND NOT EXISTS (SELECT 1 FROM leagues l WHERE l.id::text = to_jsonb(c)->>'league_id')`;
+    await removeCompetitions(comps.map((c) => c.id));
+    const rounds = await sql<{ id: string }[]>`SELECT r.id::text AS id FROM league_rounds r WHERE NOT EXISTS (SELECT 1 FROM leagues l WHERE l.id::text = r.league_id)`;
+    for (const r of rounds) { try { await releaseRoundBoxes(r.id); } catch { /* ok */ } }
+    if (rounds.length > 0) await sql`DELETE FROM league_rounds r WHERE NOT EXISTS (SELECT 1 FROM leagues l WHERE l.id::text = r.league_id)`;
+  } catch {
+    /* no league table (yet) - nothing to clean */
+  }
+}
+
 // v6.093 - the organizer of a league (by the id of the league)
 async function leagueOrganizerById(leagueId: unknown): Promise<string | null> {
   if (typeof leagueId !== "string" || !leagueId) return null;
@@ -1050,21 +1089,30 @@ async function maskRows<T extends Record<string, any>>(entityName: string, rows:
               WHERE c.id::text IN ${sql(ids)} AND (c.created_by_id::text = ${uid} OR w.created_by_id::text = ${uid})`
           : await sql<{ id: string }[]>`SELECT id::text AS id FROM water_bodies WHERE id::text IN ${sql(ids)} AND created_by_id::text = ${uid}`;
         organizerKeys = new Set(found.map((f) => f.id));
-        if (entityName === "CompetitionRegistration") {
-          // v6.092/6.093 - a round of a league: its organizer is the organizer of the league; the owner of the water body is not (he sees no names, phones or e-mails)
-          try {
-            const lg = await sql<{ id: string; org: string | null }[]>`
-              SELECT c.id::text AS id, l.created_by_id::text AS org FROM competitions c JOIN leagues l ON l.id::text = to_jsonb(c)->>'league_id'
-              WHERE c.id::text IN ${sql(ids)}`;
-            for (const f of lg) {
-              if (f.org === uid) organizerKeys.add(f.id);
-              else if (organizerKeys.has(f.id)) { organizerKeys.delete(f.id); hideNames.add(f.id); }
-            }
-          } catch { /* no league table yet */ }
-        }
       } catch (e) {
         console.warn("[entities] could not look up the organizers for masking:", (e as Error)?.message);
       }
+    }
+  }
+  // v6.092/6.093/6.096 - a round of a league: its organizer is the organizer of the league. The owner of the water body is not (he never sees names, phones or
+  // e-mails, only the places). For everybody else (also a visitor) the names of the participants stay hidden until the organizer has drawn the lots (arranged
+  // and announced the list); the one who registered always sees his own.
+  if (entityName === "CompetitionRegistration") {
+    const cids = [...new Set(rows.map((r) => String(r.competition_id ?? "")).filter(Boolean))];
+    if (cids.length > 0) {
+      try {
+        const lg = await sql<{ id: string; org: string | null; drawn: boolean }[]>`
+          SELECT c.id::text AS id, l.created_by_id::text AS org,
+                 EXISTS (SELECT 1 FROM competition_registrations r WHERE r.competition_id::text = c.id::text AND r.status = 'active' AND COALESCE(r.assigned_box, '') <> '') AS drawn
+          FROM competitions c JOIN leagues l ON l.id::text = to_jsonb(c)->>'league_id'
+          WHERE c.id::text IN ${sql(cids)}`;
+        for (const f of lg) {
+          if (uid && f.org === uid) { organizerKeys.add(f.id); continue; }
+          const wasOrganizer = organizerKeys.has(f.id);
+          organizerKeys.delete(f.id);
+          if (wasOrganizer || !f.drawn) hideNames.add(f.id);
+        }
+      } catch { /* no league table yet */ }
     }
   }
   // v6.091 - a registration that waits for the approval of the organizer (or was declined) is seen only by the one who made it, the organizer and the
@@ -1116,6 +1164,7 @@ export async function handleEntitiesRoute(
   // ---- LIST: GET /api/entities/:name ----
   if (req.method === "GET" && !sub) {
     if (!(await isAllowed(entity, "read", user))) return json({ error: "Forbidden" }, 403);
+    if (entityName === "Competition") await sweepOrphanRounds(); // v6.096
     const url = absoluteUrl(req);
     const sort = parseSort(url.searchParams.get("sort"));
     const limit = Math.min(Number(url.searchParams.get("limit")) || 200, 1000);
@@ -1491,6 +1540,7 @@ export async function handleEntitiesRoute(
       if (bad) return json({ error: bad }, 403);
     }
     await sql`DELETE FROM ${sql(table)} WHERE id = ${sub}`;
+    if (entityName === "League") await purgeLeague(String(sub)); // v6.096
     if (entityName === "Catch" && existing.photo_url) {
       await gcOldCatchPhoto(existing.photo_url);
     }

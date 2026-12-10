@@ -1,4 +1,4 @@
-// v6.092/6.093 — the draw of the lots of a round of a league by the organizer of the league + what the owner of the water body sees of such a round.
+// v6.092/6.093/6.096 — the draw of a round of a league by the organizer of the league, what the owner of the water body sees of it, the deletion of a league.
 export const lgd92Translations = {
   "bg": {
     "lgd.title": "Жребий на кръга",
@@ -12,6 +12,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Боксове на кръга",
     "lgd.occupied": "Заети боксове",
     "lgd.ownerNote": "Кръг на лига: участниците, жребият и настройките се управляват от организатора на лигата. Тук виждате само колко души идват, на кои боксове и кога.",
+    "lgd.deleteConfirm": "Да изтрия ли лигата? Ще се изтрият и кръговете ѝ (състезанията), записаните в тях участници, жребият, членовете, плащанията и историята. Това не може да се върне.",
   },
   "en": {
     "lgd.title": "Draw of the round",
@@ -25,6 +26,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Boxes of the round",
     "lgd.occupied": "Occupied boxes",
     "lgd.ownerNote": "A round of a league: the participants, the draw and the settings are managed by the organizer of the league. Here you see only how many people are coming, on which boxes and when.",
+    "lgd.deleteConfirm": "Delete the league? Its rounds (the competitions), the participants registered in them, the draw, the members, the payments and the history will be deleted too. This cannot be undone.",
   },
   "cs": {
     "lgd.title": "Los kola",
@@ -38,6 +40,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Stanoviště kola",
     "lgd.occupied": "Obsazená stanoviště",
     "lgd.ownerNote": "Kolo ligy: účastníky, los a nastavení spravuje pořadatel ligy. Zde vidíte jen kolik lidí přijde, na kterých stanovištích a kdy.",
+    "lgd.deleteConfirm": "Smazat ligu? Smažou se i její kola (soutěže), v nich přihlášení účastníci, los, členové, platby a historie. Nelze vrátit zpět.",
   },
   "de": {
     "lgd.title": "Auslosung der Runde",
@@ -51,6 +54,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Plätze der Runde",
     "lgd.occupied": "Belegte Plätze",
     "lgd.ownerNote": "Eine Ligarunde: Teilnehmer, Auslosung und Einstellungen verwaltet der Organisator der Liga. Hier sehen Sie nur, wie viele Personen kommen, auf welchen Plätzen und wann.",
+    "lgd.deleteConfirm": "Liga löschen? Ihre Runden (Wettkämpfe), die darin angemeldeten Teilnehmer, die Auslosung, die Mitglieder, die Zahlungen und die Historie werden ebenfalls gelöscht. Das kann nicht rückgängig gemacht werden.",
   },
   "es": {
     "lgd.title": "Sorteo de la ronda",
@@ -64,6 +68,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Puestos de la ronda",
     "lgd.occupied": "Puestos ocupados",
     "lgd.ownerNote": "Una ronda de liga: los participantes, el sorteo y los ajustes los gestiona el organizador de la liga. Aquí solo ve cuántas personas vienen, en qué puestos y cuándo.",
+    "lgd.deleteConfirm": "¿Eliminar la liga? También se eliminarán sus rondas (competiciones), los participantes inscritos en ellas, el sorteo, los miembros, los pagos y el historial. No se puede deshacer.",
   },
   "fr": {
     "lgd.title": "Tirage au sort de la manche",
@@ -77,6 +82,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Postes de la manche",
     "lgd.occupied": "Postes occupés",
     "lgd.ownerNote": "Une manche de ligue : les participants, le tirage et les réglages sont gérés par l'organisateur de la ligue. Vous voyez ici seulement combien de personnes viennent, sur quels postes et quand.",
+    "lgd.deleteConfirm": "Supprimer la ligue ? Ses manches (compétitions), les participants inscrits, le tirage, les membres, les paiements et l'historique seront aussi supprimés. Action irréversible.",
   },
   "hu": {
     "lgd.title": "A forduló sorsolása",
@@ -90,6 +96,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "A forduló helyei",
     "lgd.occupied": "Foglalt helyek",
     "lgd.ownerNote": "Ligafordulő: a résztvevőket, a sorsolást és a beállításokat a liga szervezője kezeli. Itt csak azt látja, hány ember jön, mely helyekre és mikor.",
+    "lgd.deleteConfirm": "Törli a ligát? A fordulói (versenyek), a bennük regisztrált résztvevők, a sorsolás, a tagok, a befizetések és az előzmények is törlődnek. Ez nem vonható vissza.",
   },
   "it": {
     "lgd.title": "Sorteggio del turno",
@@ -103,6 +110,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Postazioni del turno",
     "lgd.occupied": "Postazioni occupate",
     "lgd.ownerNote": "Un turno di lega: partecipanti, sorteggio e impostazioni sono gestiti dall'organizzatore della lega. Qui vedi solo quante persone vengono, su quali postazioni e quando.",
+    "lgd.deleteConfirm": "Eliminare la lega? Verranno eliminati anche i suoi turni (gare), i partecipanti iscritti, il sorteggio, i soci, i pagamenti e la cronologia. Non si può annullare.",
   },
   "mk": {
     "lgd.title": "Жреб на колото",
@@ -116,6 +124,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Места на колото",
     "lgd.occupied": "Зафатени места",
     "lgd.ownerNote": "Коло од лига: учесниците, жребот и поставките ги води организаторот на лигата. Овде гледате само колку луѓе доаѓаат, на кои места и кога.",
+    "lgd.deleteConfirm": "Да ја избришам лигата? Ќе се избришат и нејзините кола (натпревари), пријавените учесници, жребот, членовите, плаќањата и историјата. Тоа не може да се врати.",
   },
   "nl": {
     "lgd.title": "Loting van de ronde",
@@ -129,6 +138,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Plaatsen van de ronde",
     "lgd.occupied": "Bezette plaatsen",
     "lgd.ownerNote": "Een competitieronde: de deelnemers, de loting en de instellingen worden beheerd door de organisator van de competitie. Hier ziet u alleen hoeveel mensen komen, op welke plaatsen en wanneer.",
+    "lgd.deleteConfirm": "De competitie verwijderen? Ook de rondes (wedstrijden), de daarin ingeschreven deelnemers, de loting, de leden, de betalingen en de geschiedenis worden verwijderd. Dit kan niet ongedaan worden gemaakt.",
   },
   "pl": {
     "lgd.title": "Losowanie rundy",
@@ -142,6 +152,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Stanowiska rundy",
     "lgd.occupied": "Zajęte stanowiska",
     "lgd.ownerNote": "Runda ligi: uczestnikami, losowaniem i ustawieniami zarządza organizator ligi. Tutaj widzisz tylko, ile osób przyjedzie, na jakich stanowiskach i kiedy.",
+    "lgd.deleteConfirm": "Usunąć ligę? Zostaną usunięte także jej rundy (zawody), zapisani w nich uczestnicy, losowanie, członkowie, płatności i historia. Tego nie można cofnąć.",
   },
   "ro": {
     "lgd.title": "Tragerea la sorți a rundei",
@@ -155,6 +166,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Posturile rundei",
     "lgd.occupied": "Posturi ocupate",
     "lgd.ownerNote": "O rundă de ligă: participanții, tragerea la sorți și setările sunt gestionate de organizatorul ligii. Aici vedeți doar câte persoane vin, pe ce posturi și când.",
+    "lgd.deleteConfirm": "Ștergeți liga? Vor fi șterse și rundele ei (concursurile), participanții înscriși, tragerea la sorți, membrii, plățile și istoricul. Nu se poate anula.",
   },
   "ru": {
     "lgd.title": "Жеребьёвка тура",
@@ -168,6 +180,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Места тура",
     "lgd.occupied": "Занятые места",
     "lgd.ownerNote": "Тур лиги: участниками, жеребьёвкой и настройками управляет организатор лиги. Здесь вы видите только, сколько человек приедет, на каких местах и когда.",
+    "lgd.deleteConfirm": "Удалить лигу? Будут удалены также её туры (соревнования), записанные в них участники, жеребьёвка, члены, платежи и история. Это нельзя отменить.",
   },
   "sk": {
     "lgd.title": "Žrebovanie kola",
@@ -181,6 +194,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Stanovištia kola",
     "lgd.occupied": "Obsadené stanovištia",
     "lgd.ownerNote": "Kolo ligy: účastníkov, žreb a nastavenia spravuje organizátor ligy. Tu vidíte len koľko ľudí príde, na ktorých stanovištiach a kedy.",
+    "lgd.deleteConfirm": "Zmazať ligu? Zmažú sa aj jej kolá (súťaže), prihlásení účastníci, žreb, členovia, platby a história. Nedá sa vrátiť späť.",
   },
   "sr": {
     "lgd.title": "Žreb kola",
@@ -194,6 +208,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Mesta kola",
     "lgd.occupied": "Zauzeta mesta",
     "lgd.ownerNote": "Kolo lige: učesnike, žreb i podešavanja vodi organizator lige. Ovde vidite samo koliko ljudi dolazi, na kojim mestima i kada.",
+    "lgd.deleteConfirm": "Obrisati ligu? Biće obrisana i njena kola (takmičenja), prijavljeni učesnici, žreb, članovi, uplate i istorija. Ovo se ne može vratiti.",
   },
   "tr": {
     "lgd.title": "Turun kurası",
@@ -207,6 +222,7 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Turun yerleri",
     "lgd.occupied": "Dolu yerler",
     "lgd.ownerNote": "Bir lig turu: katılımcıları, kurayı ve ayarları lig organizatörü yönetir. Burada yalnızca kaç kişinin hangi yerlere ve ne zaman geleceğini görürsünüz.",
+    "lgd.deleteConfirm": "Lig silinsin mi? Turları (yarışmalar), bu turlara kayıtlı katılımcılar, kura, üyeler, ödemeler ve geçmiş de silinecek. Bu geri alınamaz.",
   },
   "uk": {
     "lgd.title": "Жеребкування туру",
@@ -220,5 +236,6 @@ export const lgd92Translations = {
     "lgd.boxesOfRound": "Місця туру",
     "lgd.occupied": "Зайняті місця",
     "lgd.ownerNote": "Тур ліги: учасниками, жеребкуванням і налаштуваннями керує організатор ліги. Тут ви бачите лише, скільки людей приїде, на яких місцях і коли.",
+    "lgd.deleteConfirm": "Видалити лігу? Будуть видалені також її тури (змагання), записані в них учасники, жеребкування, члени, платежі та історія. Це не можна скасувати.",
   },
 };
