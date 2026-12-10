@@ -32,6 +32,7 @@ import * as RB from "@/lib/reservationBoxes";
 import MerchantBanner from "@/components/MerchantBanner";
 import PendingMerchantApprovals from "@/components/PendingMerchantApprovals";
 import PendingApprovals from "@/components/PendingApprovals";
+import { canDrawLots } from "@/lib/leagueOrganizer";
 import { membersFromText, membersToText, parseMembers, isMemberOf } from "@/lib/memberList";
 import DialogSaveBar from "@/components/DialogSaveBar";
 import { CountryFilterSelect, MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
@@ -406,6 +407,13 @@ export default function WaterBodyManagement() {
   const [waterBodies, setWaterBodies] = useState([]);
   const [competitions, setCompetitions] = useState([]);
   const [registrations, setRegistrations] = useState([]);
+  // v6.092 - the leagues (read once): who draws the lots of a round of a league
+  const [leaguesList, setLeaguesList] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    base44.entities.League.list("-created_date", 200).then((l) => { if (alive) setLeaguesList(l || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const [loading, setLoading] = useState(true);
   const [showCompForm, setShowCompForm] = useState(false);
   const [compFor, setCompFor] = useState(null);
@@ -2361,9 +2369,14 @@ export default function WaterBodyManagement() {
                               <Users className="w-3.5 h-3.5 mr-1" /> {t("team.manage")} ({parseTeamConfig(c.team_config).teams.length})
                             </Button>
                           )}
-                          <Button variant="outline" size="sm" onClick={() => drawLotsFor(c)} className="min-h-[36px] text-xs">
-                            <Shuffle className="w-3.5 h-3.5 mr-1" /> {t("wb.drawLots")}
-                          </Button>
+                          {/* v6.092 — the lots of a round of a league are drawn by the organizer of the league (in "Състезание в реално време") */}
+                          {canDrawLots(c, leaguesList, user, hasRole(user, "admin")) ? (
+                            <Button variant="outline" size="sm" onClick={() => drawLotsFor(c)} className="min-h-[36px] text-xs">
+                              <Shuffle className="w-3.5 h-3.5 mr-1" /> {t("wb.drawLots")}
+                            </Button>
+                          ) : (
+                            <p className="text-[11px] text-slate-400 self-center" data-testid="draw-by-league">{t("lgd.byOrganizer")}</p>
+                          )}
                           <Button variant="outline" size="sm" onClick={() => openCloneCompForm(wb, c)} className="min-h-[36px] text-xs">
                             <Copy className="w-3.5 h-3.5 mr-1" /> {t("wb.cloneCompetition")}
                           </Button>
@@ -3379,13 +3392,15 @@ export default function WaterBodyManagement() {
             >
               <Send className="w-4 h-4 mr-1" /> {t("wb.messageParticipants")}
             </Button>
-            <Button
-              variant="outline"
-              onClick={() => drawLotsFor(participantsFor)}
-              className="min-h-[44px]"
-            >
-              <Shuffle className="w-4 h-4 mr-1" /> {t("wb.drawLots")}
-            </Button>
+            {canDrawLots(participantsFor, leaguesList, user, hasRole(user, "admin")) && (
+              <Button
+                variant="outline"
+                onClick={() => drawLotsFor(participantsFor)}
+                className="min-h-[44px]"
+              >
+                <Shuffle className="w-4 h-4 mr-1" /> {t("wb.drawLots")}
+              </Button>
+            )}
             <Button
               variant="outline"
               onClick={() => setStandingsFor(participantsFor)}

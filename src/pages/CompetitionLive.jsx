@@ -12,6 +12,8 @@ import CompetitionInboxCard, { pendingInbox } from "@/components/CompetitionInbo
 import CompetitionFinalCard from "@/components/CompetitionFinalCard";
 import CompetitionFinder from "@/components/CompetitionFinder";
 import FrenchSectorWarning from "@/components/FrenchSectorWarning";
+import LeagueDrawCard from "@/components/LeagueDrawCard";
+import { isLeagueOrganizer, canDrawLots } from "@/lib/leagueOrganizer";
 import { parseSectorsConfig } from "@/lib/competitionSectors";
 import { competitionEnded } from "@/lib/competitionFinal";
 import { markOutDone, markOutSeen } from "@/lib/compInbox";
@@ -185,6 +187,13 @@ export default function CompetitionLive() {
   const [finderComps, setFinderComps] = useState([]);
   const [registrations, setRegistrations] = useState([]);
   const [waterBodies, setWaterBodies] = useState([]);
+  // v6.092 - the leagues (read once): the organizer of a league draws the lots of its rounds here
+  const [leagues, setLeagues] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    base44.entities.League.list("-created_date", 200).then((l) => { if (alive) setLeagues(l || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(null);
@@ -236,8 +245,8 @@ export default function CompetitionLive() {
   // v6.006 — only the administrator, the organizer (owner of the water body) and the registered participants follow it
   const isAdmin = hasRole(user, "admin");
   const competitions = useMemo(
-    () => allComps.filter((c) => canFollow(c, waterBodies.find((w) => w.id === c.water_body_id), registrations, user, isAdmin)),
-    [allComps, waterBodies, registrations, user, isAdmin],
+    () => allComps.filter((c) => canFollow(c, waterBodies.find((w) => w.id === c.water_body_id), registrations, user, isAdmin) || isLeagueOrganizer(c, leagues, user)),
+    [allComps, waterBodies, registrations, user, isAdmin, leagues],
   );
   const compId = searchParams.get("comp") || "";
   // v6.038 — the live view opens only for a chosen competition; without one the search by date / country / region shows
@@ -249,6 +258,8 @@ export default function CompetitionLive() {
   const compRegs = useMemo(() => (comp ? registrations.filter((r) => r.competition_id === comp.id) : []), [comp, registrations]);
   const boxMap = useMemo(() => parseBoxMap(wb?.box_map), [wb?.box_map]);
   const canManage = !!comp && (isAdmin || (!!user?.id && (comp.created_by_id === user.id || wb?.created_by_id === user.id)));
+  // v6.092 - the draw of a round of a league: the organizer of the league (and the administrator)
+  const canDraw = !!comp && !!comp.league_id && canDrawLots(comp, leagues, user, isAdmin);
   // v6.018 — the last message of the organizer (pause / resume / message / new times) and who has confirmed it
   const ackEvent = useMemo(() => (canManage ? latestEvent(comp) : null), [canManage, comp]);
   const rows = useMemo(() => {
@@ -523,6 +534,9 @@ export default function CompetitionLive() {
 
           {/* v6.039 — French system: the organizer / the administrator see when the sectors are unequal */}
           {canManage && <FrenchSectorWarning comp={comp} sectors={parseSectorsConfig(comp.sectors_config)} regs={compRegs} />}
+
+          {/* v6.092 — the draw of the lots of a round of a league: only the organizer of the league (and the administrator) */}
+          {canDraw && !competitionEnded(comp) && <LeagueDrawCard key={comp.id} comp={comp} regs={compRegs} onDone={() => load(true)} />}
 
           {/* v6.028 — after the end of the race: the real weighing, the final ranking and its export */}
           {competitionEnded(comp) && (

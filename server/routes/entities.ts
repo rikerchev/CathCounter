@@ -347,6 +347,30 @@ async function deactivateDeadSessions(rows: Record<string, any>[]): Promise<Reco
   return rows;
 }
 
+// v6.092 - the competition is a round of a league: the league organizer (leagues.created_by_id) draws the lots and runs the registrations of the
+// round, the owner of the water body (who created the competition) does not draw. Null when the competition is not in a league (or the table is not there yet).
+async function leagueOrganizerOf(competitionId: unknown): Promise<string | null> {
+  if (typeof competitionId !== "string" || !competitionId) return null;
+  try {
+    const rows = await sql<{ org: string | null }[]>`
+      SELECT l.created_by_id::text AS org
+      FROM competitions c JOIN leagues l ON l.id::text = to_jsonb(c)->>'league_id'
+      WHERE c.id::text = ${competitionId}
+    `;
+    return rows[0]?.org ?? null;
+  } catch {
+    return null;
+  }
+}
+const DRAW_FIELDS = ["assigned_sector", "assigned_box", "box_manual", "round_draw"];
+
+// the generic update rule + the organizer of the league of the round
+async function mayUpdate(entityName: string, entity: any, user: AuthUser | null | undefined, existing: Record<string, any>): Promise<boolean> {
+  if (await isAllowed(entity, "update", user, existing)) return true;
+  if (entityName === "CompetitionRegistration" && user?.id) return (await leagueOrganizerOf(existing.competition_id)) === user.id;
+  return false;
+}
+
 // v6.045 — the team of a participant and his places in the rounds of a team competition (team_id, round_draw) are set
 // only by the administrator or the organizer of the competition; for anybody else they are dropped from the request
 // (the registrant may otherwise edit his own row, which would let him move himself to another team / place).
@@ -357,7 +381,12 @@ async function guardTeamFields(entityName: string, payload: Record<string, unkno
     const rows = await sql<{ created_by_id: string | null }[]>`SELECT created_by_id FROM competitions WHERE id = ${competitionId}`;
     owner = rows[0]?.created_by_id ?? null;
   }
-  if (!owner || owner !== user?.id) {
+  const leagueOrg = await leagueOrganizerOf(competitionId); // v6.092
+  if (leagueOrg && leagueOrg !== user?.id) {
+    // a round of a league: the lots (round_draw) are the business of the league organizer; the teams stay with the owner of the competition
+    delete payload.round_draw;
+  }
+  if ((!owner || owner !== user?.id) && !(leagueOrg && leagueOrg === user?.id)) {
     delete payload.team_id;
     delete payload.round_draw;
   }
@@ -751,7 +780,13 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
   const comp = await competitionInfo(competitionId);
   if (!comp) return "Competition not found";
   if (op === "update") {
-    if (comp.created_by_id === uid || comp.wb_owner === uid) return null; // the organizer
+    const leagueOrg = await leagueOrganizerOf(competitionId); // v6.092
+    if (leagueOrg === uid) return null; // the organizer of the league of the round
+    if (comp.created_by_id === uid || comp.wb_owner === uid) {
+      // the owner of the water body does not draw the lots of a round of a league (and does not move the boxes): that is the league organizer
+      if (leagueOrg) for (const k of DRAW_FIELDS) delete payload[k];
+      return null; // the organizer
+    }
     for (const k of Object.keys(payload)) if (!REGISTRATION_PARTICIPANT_FIELDS.has(k)) delete payload[k];
     if ("status" in payload && payload.status !== "cancelled") delete payload.status;
     delete payload.competition_id;
@@ -979,6 +1014,15 @@ async function maskRows<T extends Record<string, any>>(entityName: string, rows:
               WHERE c.id::text IN ${sql(ids)} AND (c.created_by_id::text = ${uid} OR w.created_by_id::text = ${uid})`
           : await sql<{ id: string }[]>`SELECT id::text AS id FROM water_bodies WHERE id::text IN ${sql(ids)} AND created_by_id::text = ${uid}`;
         organizerKeys = new Set(found.map((f) => f.id));
+        if (entityName === "CompetitionRegistration") {
+          // v6.092 - the organizer of a league is the organizer of its rounds too
+          try {
+            const lg = await sql<{ id: string }[]>`
+              SELECT c.id::text AS id FROM competitions c JOIN leagues l ON l.id::text = to_jsonb(c)->>'league_id'
+              WHERE c.id::text IN ${sql(ids)} AND l.created_by_id::text = ${uid}`;
+            for (const f of lg) organizerKeys.add(f.id);
+          } catch { /* no league table yet */ }
+        }
       } catch (e) {
         console.warn("[entities] could not look up the organizers for masking:", (e as Error)?.message);
       }
@@ -1206,7 +1250,7 @@ export async function handleEntitiesRoute(
   if ((req.method === "PUT" || req.method === "PATCH") && sub && sub !== "bulk-update") {
     const existing = await fetchRow(table, sub);
     if (!existing) return json({ error: "Not found" }, 404);
-    if (!(await isAllowed(entity, "update", user, existing))) return json({ error: "Forbidden" }, 403);
+    if (!(await mayUpdate(entityName, entity, user, existing))) return json({ error: "Forbidden" }, 403);
     const body = await req.json().catch(() => ({}));
     const payload = await stripMissingColumns(table, sanitizePayload(entity, body));
     if (payload.status === "cancelled" && existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) {
@@ -1256,7 +1300,7 @@ export async function handleEntitiesRoute(
       const compRows = await sql<{ created_by_id: string | null }[]>`
         SELECT created_by_id FROM competitions WHERE id = ${existing.competition_id}
       `;
-      if (compRows[0]?.created_by_id !== user?.id) {
+      if (compRows[0]?.created_by_id !== user?.id && (await leagueOrganizerOf(existing.competition_id)) !== user?.id) {
         delete payload.catch_results;
       }
     }
@@ -1348,7 +1392,7 @@ export async function handleEntitiesRoute(
       const { id, ...rest } = rec;
       const existing = await fetchRow(table, id);
       if (!existing) continue;
-      if (!(await isAllowed(entity, "update", user, existing))) continue;
+      if (!(await mayUpdate(entityName, entity, user, existing))) continue;
       const payload = await stripMissingColumns(table, sanitizePayload(entity, rest));
       if (payload.status === "cancelled" && existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) continue;
       await guardTeamFields(entityName, payload, existing.competition_id, user);
@@ -1363,7 +1407,7 @@ export async function handleEntitiesRoute(
         const compRows = await sql<{ created_by_id: string | null }[]>`
           SELECT created_by_id FROM competitions WHERE id = ${existing.competition_id}
         `;
-        if (compRows[0]?.created_by_id !== user?.id) {
+        if (compRows[0]?.created_by_id !== user?.id && (await leagueOrganizerOf(existing.competition_id)) !== user?.id) {
           delete payload.catch_results;
         }
       }

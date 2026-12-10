@@ -276,7 +276,14 @@ export async function handleFunctionsRoute(
       if (!comps.length) return json({ error: "Competition not found" }, 404);
       const competition = comps[0];
 
-      const isAuthorized = isAdmin(user) || competition.created_by_id === user.id;
+      let isAuthorized = isAdmin(user) || competition.created_by_id === user.id;
+      if (!isAuthorized && competition.league_id) {
+        // v6.092 - the organizer of the league draws the lots of its rounds, so he sends their results
+        try {
+          const lg = await sql`SELECT created_by_id FROM leagues WHERE id::text = ${String(competition.league_id)}`;
+          isAuthorized = lg.length > 0 && lg[0].created_by_id === user.id;
+        } catch { /* no league table yet */ }
+      }
       if (!isAuthorized) return json({ error: "Forbidden" }, 403);
 
       // v3.16 / v3.18 — same reasoning as message-competition-participants
