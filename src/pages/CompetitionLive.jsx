@@ -13,6 +13,7 @@ import CompetitionFinalCard from "@/components/CompetitionFinalCard";
 import CompetitionFinder from "@/components/CompetitionFinder";
 import FrenchSectorWarning from "@/components/FrenchSectorWarning";
 import LeagueDrawCard from "@/components/LeagueDrawCard";
+import LeagueApprovalCard from "@/components/ApprovalSettings";
 import { isLeagueOrganizer, canDrawLots } from "@/lib/leagueOrganizer";
 import { parseSectorsConfig } from "@/lib/competitionSectors";
 import { competitionEnded } from "@/lib/competitionFinal";
@@ -538,6 +539,9 @@ export default function CompetitionLive() {
 
           {/* v6.092 — the draw of the lots of a round of a league: only the organizer of the league (and the administrator) */}
           {canDraw && !competitionEnded(comp) && <LeagueDrawCard key={comp.id} comp={comp} regs={compRegs} onDone={() => load(true)} />}
+
+          {/* v6.101 — the approval of the registrations for a round of a league: the organizer of the league (and the administrator) decide, not the owner of the water body */}
+          {canDraw && !!comp.league_id && !competitionEnded(comp) && <LeagueApprovalCard key={`ap-${comp.id}`} comp={comp} regs={compRegs} onChanged={() => load(true)} />}
 
           {/* v6.028 — after the end of the race: the real weighing, the final ranking and its export */}
           {competitionEnded(comp) && (
