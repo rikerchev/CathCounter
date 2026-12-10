@@ -13,7 +13,7 @@ import { parseLeagueConfig, leagueCompsFor, leagueStandings, leagueFinance } fro
 // organizer who wrote them (see the server: LeaguePayment).
 const fmt = (n) => (Number.isInteger(n) ? String(n) : (Math.round(n * 100) / 100).toFixed(2));
 const fill = (s, vars) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), s);
-const SELECT_CLS = "h-10 flex-1 min-w-[9rem] rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-border";
+const SELECT_CLS = "h-10 flex-1 min-w-[9rem] rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-input";
 const TONE = { paid: "text-emerald-700 dark:text-emerald-400", over: "text-emerald-700 dark:text-emerald-400", partial: "text-amber-700 dark:text-amber-400", unpaid: "text-red-600 dark:text-red-400", none: "text-slate-400" };
 
 export default function LeagueFinance({ league, reloadKey = 0 }) {

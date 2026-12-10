@@ -6,7 +6,7 @@ import { detectedIdentities, renameIdentity, mergeIdentity, isRegistered } from 
 // v6.049 — the permanent identifiers of the participants and of the teams of a league. Every name written in the rounds
 // belongs to one identifier; the organizer gives it a display name and joins the names of one participant / team that
 // were written differently (the results then add up, whatever the spelling or the later change of the name).
-const SELECT_CLS = "h-9 rounded-md border border-input bg-transparent px-2 text-xs shadow-sm dark:bg-card dark:border-border max-w-[10rem]";
+const SELECT_CLS = "h-9 rounded-md border border-input bg-transparent px-2 text-xs shadow-sm dark:bg-card dark:border-input max-w-[10rem]";
 
 function Group({ kind, cfg, comps, regs, onSave }) {
   const { t } = useLanguage();

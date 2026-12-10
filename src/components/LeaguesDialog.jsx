@@ -14,7 +14,7 @@ import {
 
 // v6.048 — CatchCount League for the organizer: create / change a league (name, number of rounds, kind of the general
 // standing, the system of points, counting of the results), link his competitions to it as rounds and see the standing.
-const SELECT_CLS = "h-10 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-border";
+const SELECT_CLS = "h-10 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-input";
 
 const blank = () => ({ id: null, name: "", rounds_count: "6", ...formOf(parseLeagueConfig(null)) });
 function formOf(cfg) {

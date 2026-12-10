@@ -17,7 +17,7 @@ import { parseLeagueConfig } from "@/lib/league";
 // v6.049 — CatchCount League: the leagues of the app (a championship of several competitions on one or on different water
 // bodies, with a general standing). Everybody sees the leagues and their standings. A water body owner, a venue owner, an
 // advertiser and the administrator organize leagues; an invitation to a water body is confirmed by its owner here.
-const SELECT_CLS = "h-10 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-border";
+const SELECT_CLS = "h-10 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-input";
 
 function Invitations({ user, onChanged }) {
   const { t } = useLanguage();

@@ -9,7 +9,7 @@ import { parseLeagueConfig, leagueCompsFor, divisionMoves, seriesLeagues } from 
 
 // v6.053 — divisions: the leagues of one series (seasons and divisions of one tournament) and the move of the best / the worst
 // participants (teams) between the divisions: the organizer registers them in the league of the next season he chooses.
-const SELECT_CLS = "h-9 flex-1 min-w-[10rem] rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-border";
+const SELECT_CLS = "h-9 flex-1 min-w-[10rem] rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-input";
 const fill = (s, vars) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), s);
 
 function Moves({ title, icon, rows, kind, targets, onWrite, tag }) {

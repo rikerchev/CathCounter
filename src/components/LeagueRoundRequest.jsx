@@ -11,7 +11,7 @@ import { MAX_ROUND_SECTORS, boxLabel, countsOf, daysBetween, localStart, offerEr
 // v6.081 — the organizer of a league asks the owner of a registered water body for a round (how many competitors, which days). The owner
 // answers with the sectors and boxes he has (see LeagueRoundAnswer.jsx); the organizer accepts the offer here and the competition is created
 // in HIS name on that water (the water is rented outside the platform, by agreement between the two).
-const SELECT_CLS = "h-10 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-border";
+const SELECT_CLS = "h-10 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-input";
 
 // v6.090 — the water body of the organizer himself goes the SAME way as somebody else's (the water, the days, the boxes of its scheme) but there
 // is nobody to ask: the round is approved at once, the competition is created in the same step and no message / e-mail / push is sent to

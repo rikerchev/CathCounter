@@ -26,7 +26,7 @@ import { checkPhoneText, serverPhoneText, prefillPhone, prefillName, looksLikePh
 // A participant can unregister himself; the place is taken by the first reserve (the server does it, see
 // server/lib/competitionRebalance.ts), then by the next one, and when there is no reserve left the place stays free.
 
-const SELECT_CLS = "flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 dark:bg-card dark:border-border";
+const SELECT_CLS = "flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 dark:bg-card dark:border-input";
 
 const slotOf = (r) => (r.slot_type === "reserve" ? "reserve" : "main");
 

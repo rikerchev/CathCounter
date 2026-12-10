@@ -177,7 +177,7 @@ export default function CompetitionFinalCard({ comp, waterBody, regs, canManage,
                   </div>
                   <label className="text-[11px] leading-tight text-slate-500 dark:text-muted-foreground">
                     {t("fin.keepS")}
-                    <input inputMode="decimal" maxLength={7} value={val(r, "catch_results", "keep")} onChange={(e) => setVal(r, "keep", e.target.value)} className={`${inp} border-slate-200 dark:border-border`} data-testid="fin-keep" />
+                    <input inputMode="decimal" maxLength={7} value={val(r, "catch_results", "keep")} onChange={(e) => setVal(r, "keep", e.target.value)} className={`${inp} border-slate-300 dark:border-input`} data-testid="fin-keep" />
                   </label>
                   {withScale ? (
                     <div className="text-[11px] leading-tight text-red-700 dark:text-red-400" data-testid="fin-scale-group">
@@ -196,7 +196,7 @@ export default function CompetitionFinalCard({ comp, waterBody, regs, canManage,
                   )}
                   <label className="text-[11px] leading-tight text-slate-500 dark:text-muted-foreground">
                     {t("fin.bigS")}
-                    <input inputMode="decimal" maxLength={7} value={val(r, "catch_big", "big")} onChange={(e) => setVal(r, "big", e.target.value)} className={`${inp} border-slate-200 dark:border-border`} data-testid="fin-big" />
+                    <input inputMode="decimal" maxLength={7} value={val(r, "catch_big", "big")} onChange={(e) => setVal(r, "big", e.target.value)} className={`${inp} border-slate-300 dark:border-input`} data-testid="fin-big" />
                   </label>
                   {live && live.fish > 0 && (
                     <p className="basis-full lg:basis-auto text-[11px] leading-tight text-rose-600 dark:text-rose-400 self-center" data-testid="fin-live-hint">

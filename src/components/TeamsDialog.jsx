@@ -11,7 +11,7 @@ import { parseTeamConfig, stringifyTeamConfig, newTeamId, TEAM_COLORS } from "@/
 // v6.045 — the organizer composes the teams of a team competition: names of the teams and which participant (main list)
 // is in which team. Before the draw only; after the draw the composition is fixed (the draw was made by it), the names
 // can still be changed.
-const SELECT_CLS = "h-10 rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-border max-w-[48%]";
+const SELECT_CLS = "h-10 rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-input max-w-[48%]";
 
 export default function TeamsDialog({ open, onClose, comp, regs, onSaved }) {
   const { t } = useLanguage();
