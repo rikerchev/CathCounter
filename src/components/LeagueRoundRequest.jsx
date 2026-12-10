@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { parseSectorsConfig } from "@/lib/competitionSectors";
 import RoundSetup from "@/components/RoundSetup";
 import RoundBoxMapDialog from "@/components/RoundBoxMapDialog";
+import RaceTimesFields, { EMPTY_TIMES } from "@/components/RaceTimesFields";
+import { stringifyRaceTimes } from "@/lib/competitionLink";
 import { parseBoxMap } from "@/lib/boxMap";
 import { cleanScoring, groupsFromChosen, regroupError, sectorsOfGroups } from "@/lib/roundSetup";
 import { MAX_ROUND_SECTORS, boxLabel, countsOf, daysBetween, localStart, offerError, offerSectors, offerText, periodText, pickedSectors, resizeBoxes, roundStart, schemeOf, takenCells } from "@/lib/leagueRound";
@@ -31,6 +33,7 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
   const [busy, setBusy] = useState(false);
   const [scoring, setScoring] = useState("classic"); // v6.097 - the system of scoring of the competition
   const [groups, setGroups] = useState(null); // v6.097 - the grouping of the chosen boxes in sectors of the competition (null = as in the water)
+  const [times, setTimes] = useState(EMPTY_TIMES); // v6.099 - the times of the race (settle / heavy / start / end) of the own competition
   const [mapOpen, setMapOpen] = useState(false); // v6.097 - the map of the boxes (look and choose, nothing can be moved)
   const [oc, setOc] = useState({}); // v6.090 — what the organizer typed for the competition of his own water (title, fishing type, start, places); the rest is a default
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
@@ -105,6 +108,7 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
         max_reserves: 5,
         date: new Date(own_.start).toISOString(),
         sectors_config: offerText(finalSectors),
+        race_times: stringifyRaceTimes(times),
         rounds_count: 1,
         visible_all: true,
         live_all: false,
@@ -120,6 +124,7 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
       toast({ title: t("lg.req.createdOk") });
       setF({ wb: "", from: "", to: "", note: "" });
       setScoring("classic");
+      setTimes(EMPTY_TIMES);
       setOc({});
       if (onSent) await onSent();
     } catch (e) {
@@ -244,6 +249,7 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
               <Input type="number" min="1" max={counts.boxes || undefined} value={own_.max} onChange={(e) => setOc((x) => ({ ...x, max: e.target.value }))} className="min-h-[40px]" data-testid="own-max" />
             </div>
           </div>
+          <RaceTimesFields value={times} onChange={setTimes} />
         </div>
       )}
       <Input value={f.note} maxLength={500} onChange={(e) => set({ note: e.target.value })} placeholder={t("lg.req.note")} className="min-h-[40px]" data-testid="request-note" />
@@ -296,6 +302,7 @@ export function AcceptOffer({ league, round, comps, onDone, onCancel }) {
   });
   const [busy, setBusy] = useState(false);
   // v6.097 - the scoring and the grouping the organizer chose with the request (he may still change them here)
+  const [times, setTimes] = useState(EMPTY_TIMES); // v6.099
   const [scoring, setScoring] = useState(cleanScoring(round.comp_scoring));
   const [groups, setGroups] = useState(() => { const g = parseSectorsConfig(round.comp_sectors); return g.length > 0 ? groupsFromChosen(g) : null; });
   const finalSectors = groups ? sectorsOfGroups(groups) : sectors;
@@ -317,6 +324,7 @@ export function AcceptOffer({ league, round, comps, onDone, onCancel }) {
         max_reserves: 5,
         date: new Date(f.date).toISOString(),
         sectors_config: offerText(finalSectors),
+        race_times: stringifyRaceTimes(times),
         rounds_count: 1,
         visible_all: true,
         live_all: false,
@@ -351,6 +359,7 @@ export function AcceptOffer({ league, round, comps, onDone, onCancel }) {
           <Input type="number" min="1" max={counts.boxes || undefined} value={f.max} onChange={(e) => set({ max: e.target.value })} className="min-h-[40px]" data-testid="accept-max" />
         </div>
       </div>
+      <RaceTimesFields value={times} onChange={setTimes} />
       <RoundSetup chosen={sectors} scoring={scoring} onScoring={setScoring} groups={groups} onGroups={setGroups} />
       <div className="flex gap-2">
         <Button size="sm" onClick={accept} disabled={busy || !ready} className="bg-emerald-600 hover:bg-emerald-700 min-h-[36px]" data-testid="accept-create">
