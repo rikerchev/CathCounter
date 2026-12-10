@@ -16,10 +16,13 @@ export default function PendingApprovals({ comp, pending, mainCount, reserveCoun
   const { t } = useLanguage();
   const { toast } = useToast();
   const [busy, setBusy] = useState("");
-  if (!comp || comp.approval_mode !== "manual") return null;
+  if (!comp || (comp.approval_mode !== "manual" && (pending || []).length === 0)) return null; // v6.105 - whoever waits stays visible, also when the approval was switched off
 
   const members = parseMembers(comp.member_list);
-  const rows = (pending || []).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const byTime = (a, b) => new Date(a.created_at) - new Date(b.created_at);
+  const rows = (pending || []).slice().sort(byTime);
+  // v6.105 - "Запиши всички": the members of the club first, then everybody else in the order of registration (main list, then the reserves)
+  const queue = [...rows.filter((r) => isMemberOf(members, r.participant_name, r.participant_phone)), ...rows.filter((r) => !isMemberOf(members, r.participant_name, r.participant_phone))];
   const counts = t("ap.counts")
     .replace("{a}", String(mainCount)).replace("{b}", String(comp.max_participants))
     .replace("{c}", String(reserveCount)).replace("{d}", String(comp.max_reserves));
@@ -41,7 +44,7 @@ export default function PendingApprovals({ comp, pending, mainCount, reserveCoun
     setBusy("all");
     let stopped = false;
     try {
-      for (const r of rows) {
+      for (const r of queue) {
         try {
           await base44.entities.CompetitionRegistration.update(r.id, { approval: "approved" });
         } catch (e) {
@@ -108,9 +111,10 @@ export default function PendingApprovals({ comp, pending, mainCount, reserveCoun
               );
             })}
           </div>
+          <p className="text-[11px] text-slate-500 dark:text-muted-foreground" data-testid="register-all-hint">{t("ap.registerAllHint")}</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={!!busy} onClick={approveInOrder} className="min-h-[36px] text-xs bg-emerald-600 hover:bg-emerald-700 text-white" data-testid="approve-all-btn">
-              {busy === "all" ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Check className="w-3.5 h-3.5 mr-1" />}{t("ap.approveAll")}
+              {busy === "all" ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Check className="w-3.5 h-3.5 mr-1" />}{t("ap.registerAll")}
             </Button>
             <Button size="sm" variant="outline" disabled={!!busy} onClick={rejectRest} className="min-h-[36px] text-xs text-red-600" data-testid="reject-rest-btn">
               <X className="w-3.5 h-3.5 mr-1" />{t("ap.rejectRest")}

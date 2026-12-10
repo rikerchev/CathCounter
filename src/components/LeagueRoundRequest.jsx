@@ -36,7 +36,7 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
   const [scoring, setScoring] = useState("classic"); // v6.097 - the system of scoring of the competition
   const [groups, setGroups] = useState(null); // v6.097 - the grouping of the chosen boxes in sectors of the competition (null = as in the water)
   const [times, setTimes] = useState(EMPTY_TIMES); // v6.099 - the times of the race (settle / heavy / start / end) of the own competition
-  const [appr, setAppr] = useState({ mode: "", text: "" }); // v6.101 - the approval of every registration (own water: set at once)
+  const [appr, setAppr] = useState({ mode: "manual", text: "" }); // v6.101 - the approval of every registration (own water: set at once); v6.105 - on by default: the requests wait in the queue
   const [mapOpen, setMapOpen] = useState(false); // v6.097 - the map of the boxes (look and choose, nothing can be moved)
   const [oc, setOc] = useState({}); // v6.090 — what the organizer typed for the competition of his own water (title, fishing type, start, places); the rest is a default
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
@@ -310,7 +310,7 @@ export function AcceptOffer({ league, round, comps, onDone, onCancel }) {
   });
   const [busy, setBusy] = useState(false);
   // v6.097 - the scoring and the grouping the organizer chose with the request (he may still change them here)
-  const [appr, setAppr] = useState({ mode: "", text: "" }); // v6.101 - the approval of every registration
+  const [appr, setAppr] = useState({ mode: "manual", text: "" }); // v6.101 - the approval of every registration; v6.105 - on by default
   const [times, setTimes] = useState(() => ({ ...EMPTY_TIMES, ...(parseRaceTimes(round.comp_times) || {}) })); // v6.099 - prefilled with the times the organizer asked for with the request
   const [scoring, setScoring] = useState(cleanScoring(round.comp_scoring));
   const [groups, setGroups] = useState(() => { const g = parseSectorsConfig(round.comp_sectors); return g.length > 0 ? groupsFromChosen(g) : null; });

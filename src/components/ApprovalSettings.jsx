@@ -74,16 +74,14 @@ export default function LeagueApprovalCard({ comp, regs, onChanged }) {
           </Button>
         )}
       </div>
-      {comp.approval_mode === "manual" && (
-        <PendingApprovals
-          comp={comp}
-          pending={pending}
-          mainCount={placed.filter((r) => r.slot_type !== "reserve").length}
-          reserveCount={placed.filter((r) => r.slot_type === "reserve").length}
-          held={held}
-          onChanged={onChanged}
-        />
-      )}
+      <PendingApprovals
+        comp={comp}
+        pending={pending}
+        mainCount={placed.filter((r) => r.slot_type !== "reserve").length}
+        reserveCount={placed.filter((r) => r.slot_type === "reserve").length}
+        held={held}
+        onChanged={onChanged}
+      />
     </div>
   );
 }
