@@ -4,7 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/i18n";
-import { Trophy, Calendar, Users, Medal, CheckCircle2, Clock, Send, Download, Loader2, Mail } from "lucide-react";
+import { Trophy, Calendar, Users, Medal, CheckCircle2, Clock, Send, Download, Loader2, Mail, Radio } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,7 +22,7 @@ import {
 import { downloadStandingsImage, downloadParticipantsImage } from "@/lib/standingsImage";
 import DialogSaveBar from "@/components/DialogSaveBar";
 import ComposeMessageDialog from "@/components/ComposeMessageDialog";
-import { canSee } from "@/lib/competitionLive";
+import { canSee, canFollow } from "@/lib/competitionLive";
 import { competitionFinished } from "@/lib/competitionOver";
 import { isTeamComp } from "@/lib/competitionRounds";
 import TeamPlaces from "@/components/TeamPlaces";
@@ -560,6 +560,13 @@ export default function Competitions() {
                           data-testid="comp-compose"
                         >
                           <Mail className="w-3.5 h-3.5 mr-1" /> {t("inb.compose")}
+                        </Button>
+                      )}
+                      {/* v6.108 - "Състезание в реално време" straight from the card: for everybody who may follow it (a registered participant - also the owner of the
+                          water body when somebody else organizes the competition -, the organizer, the administrator, or everybody when the organizer opened it for all) */}
+                      {canFollow(c, waterBodies.find((w) => w.id === c.water_body_id), registrations.filter((r) => r.approval !== "pending"), user, hasRole(user, "admin")) && (
+                        <Button variant="outline" onClick={() => navigate(`/competition-live?comp=${c.id}`)} className="min-h-[40px] w-full text-xs border-red-300 text-red-700 dark:border-red-900/60 dark:text-red-400" data-testid="comp-live-btn">
+                          <Radio className="w-3.5 h-3.5 mr-1" /> {t("cf.live")}
                         </Button>
                       )}
                       {/* v6.048 — a round of a league: its general standing */}

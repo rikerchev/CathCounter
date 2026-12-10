@@ -258,7 +258,10 @@ export default function CompetitionLive() {
   const wb = comp ? waterBodies.find((w) => w.id === comp.water_body_id) : null;
   const compRegs = useMemo(() => (comp ? registrations.filter((r) => r.competition_id === comp.id) : []), [comp, registrations]);
   const boxMap = useMemo(() => parseBoxMap(wb?.box_map), [wb?.box_map]);
-  const canManage = !!comp && (isAdmin || (!!user?.id && (comp.created_by_id === user.id || wb?.created_by_id === user.id)));
+  // v6.108 - a round of a league is run by the organizer of the LEAGUE: the owner of the water body who is not that organizer follows it like a participant (the
+  // standings, the boxes, his own registrations), without the panels of the organizer. Any other competition: its creator / the owner of the water body as before.
+  const leagueOfComp = comp && comp.league_id ? leagues.find((l) => l.id === comp.league_id) : null;
+  const canManage = !!comp && (isAdmin || (!!user?.id && (leagueOfComp ? leagueOfComp.created_by_id === user.id : (comp.created_by_id === user.id || wb?.created_by_id === user.id))));
   // v6.092 - the draw of a round of a league: the organizer of the league (and the administrator)
   const canDraw = !!comp && !!comp.league_id && canDrawLots(comp, leagues, user, isAdmin);
   // v6.107 - the same card with the button "Тегли жребий" in EVERY competition: a round of a league - its organizer; any other - its organizer / the owner of the water body
