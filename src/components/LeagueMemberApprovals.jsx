@@ -25,8 +25,8 @@ export default function LeagueMemberApprovals({ cfg, members, onSaveConfig, onCh
   async function save() {
     setBusy("save");
     try {
-      await onSaveConfig({ ...cfg, approval: mode === "manual" ? "manual" : "", memberList: mode === "manual" ? parseMembers(membersFromText(text)) : [] });
-      toast({ title: t("ap.done") });
+      const saved = await onSaveConfig({ ...cfg, approval: mode === "manual" ? "manual" : "", memberList: mode === "manual" ? parseMembers(membersFromText(text)) : [] });
+      if (saved !== false) toast({ title: t("ap.done") });
     } finally {
       setBusy("");
     }

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Trash2, Loader2, ArrowUp, ArrowDown, Copy, Lock, UserPlus, X, Archive, ArchiveRestore, Mail } from "lucide-react";
+import { Plus, Trash2, Loader2, ArrowUp, ArrowDown, Copy, Lock, X, Archive, ArchiveRestore, Mail } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
@@ -9,14 +9,15 @@ import { Input } from "@/components/ui/input";
 import LeagueBoard from "@/components/LeagueBoard";
 import ComposeMessageDialog from "@/components/ComposeMessageDialog";
 import LeagueHistory from "@/components/LeagueHistory";
-import LeagueMemberApprovals from "@/components/LeagueMemberApprovals";
+import LeagueParticipants from "@/components/LeagueParticipants";
+import LeagueRoundSettings from "@/components/LeagueRoundSettings";
 import LeagueDivisions from "@/components/LeagueDivisions";
 import LeagueFinance, { FinanceForm } from "@/components/LeagueFinance";
 import { RoundRequestForm, RoundSummary, AcceptOffer } from "@/components/LeagueRoundRequest";
 import { hasRole } from "@/lib/roles";
 import {
   LEAGUE_SYSTEMS, LEAGUE_STANDINGS, MAX_LEAGUE_ROUNDS, TIEBREAK_KEYS, leagueLocked, sameRules, parseLeagueConfig, stringifyLeagueConfig, parsePointsText, pointsText,
-  leagueCompsFor, leagueWarnings, activeMembers,
+  leagueCompsFor, leagueWarnings,
 } from "@/lib/league";
 
 // v6.049 — the organizer of a league (a water body owner, a venue owner, an advertiser, the administrator): the settings of the
@@ -48,7 +49,6 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
   const [accepting, setAccepting] = useState(null); // v6.081 — the round whose offer is being accepted
   const [tick, setTick] = useState(0);
   const [members, setMembers] = useState([]);
-  const [newMember, setNewMember] = useState({ kind: "player", name: "" });
   const [composing, setComposing] = useState(false); // v6.061 — a message to the participants of the league
 
   useEffect(() => { setForm(formOf(league)); }, [league && league.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -137,8 +137,10 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
       const saved = await base44.entities.League.update(league.id, { config: stringifyLeagueConfig(cfg) });
       if (onSaved) await onSaved(saved || { ...league, config: stringifyLeagueConfig(cfg) });
       setTick((x) => x + 1);
+      return true;
     } catch (e) {
-      toast({ title: t("lg.error"), description: e.message, variant: "destructive" });
+      toast({ title: t("lg.error"), description: /locked/i.test(e.message || "") ? t("lg.lockedError") : e.message, variant: "destructive" });
+      return false;
     }
   }
 
@@ -158,13 +160,6 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
   async function guard(fn) {
     try { await fn(); await reload(); setTick((x) => x + 1); } catch (e) { toast({ title: t("lg.error"), description: /archived/i.test(e.message || "") ? t("lg.arch.closedError") : e.message, variant: "destructive" }); }
   }
-
-  const addMember = () => guard(async () => {
-    if (!newMember.name.trim()) return;
-    await base44.entities.LeagueMember.create({ league_id: league.id, kind: newMember.kind, name: newMember.name });
-    setNewMember((m) => ({ ...m, name: "" }));
-  });
-  const removeMember = (m) => guard(async () => { await base44.entities.LeagueMember.delete(m.id); });
 
   const addOwn = () => guard(async () => {
     const c = comps.find((x) => x.id === pickOwn);
@@ -340,6 +335,8 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
 
       {!league && <p className="text-xs text-slate-400">{t("lg.saveFirst")}</p>}
 
+      {league && <LeagueParticipants leagueId={league.id} cfg={cfgNow} members={members} locked={rulesDisabled} onSaveConfig={saveConfig} onChanged={async () => { await reload(); setTick((x) => x + 1); }} />}
+
       {league && (
         <div className="space-y-2" data-testid="league-rounds-box">
           <p className="text-sm font-bold text-slate-800 dark:text-foreground">{t("lg.rounds")} ({live.length}/{planned})</p>
@@ -359,6 +356,9 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
               <Button size="sm" variant="ghost" onClick={() => removeRound(r)} className="shrink-0" aria-label={t("lg.unlink")} title={t("lg.unlink")} data-testid="league-unlink"><Trash2 className="w-4 h-4" /></Button>
               {r.status === "offered" && accepting === r.id && (
                 <AcceptOffer league={league} round={r} comps={comps} onCancel={() => setAccepting(null)} onDone={async () => { setAccepting(null); await reload(); setTick((x) => x + 1); }} />
+              )}
+              {r.status === "accepted" && r.competition_id && comps.some((c) => c.id === r.competition_id) && (
+                <LeagueRoundSettings key={r.competition_id} comp={comps.find((c) => c.id === r.competition_id)} onChanged={async () => { await reload(); setTick((x) => x + 1); }} />
               )}
             </div>
           ))}
@@ -382,31 +382,6 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
       {league && <LeagueFinance league={league} reloadKey={tick} />}
 
       {league && cfgNow.series && <LeagueDivisions league={league} allLeagues={allLeagues} user={user} reloadKey={tick} />}
-
-      {league && form.registration === "season" && (
-        <div className="rounded-xl border border-slate-100 dark:border-border p-3 space-y-2" data-testid="league-members">
-          <LeagueMemberApprovals key={`${league.id}-${cfgNow.approval}-${cfgNow.memberList.length}`} cfg={cfgNow} members={members} onSaveConfig={saveConfig} onChanged={reload} />
-          <p className="text-sm font-bold text-slate-800 dark:text-foreground">{t("lg.members")} ({activeMembers(members).length})</p>
-          {activeMembers(members).length === 0 && <p className="text-xs text-slate-400">{t("lg.noMembers")}</p>}
-          {activeMembers(members).map((m) => (
-            <div key={m.id} className="flex items-center gap-2 text-sm" data-testid="member-row">
-              <span className="text-[10px] uppercase rounded bg-slate-100 dark:bg-accent px-1.5 py-0.5 text-slate-500">{m.kind === "team" ? t("team.teamWord") : t("lg.player")}</span>
-              <span className="flex-1 min-w-0 truncate text-slate-700 dark:text-foreground">{m.name}</span>
-              <Button size="sm" variant="ghost" onClick={() => removeMember(m)} aria-label={t("lg.memberRemove")} data-testid="member-remove"><X className="w-4 h-4" /></Button>
-            </div>
-          ))}
-          <div className="flex flex-wrap gap-2">
-            {form.standing !== "individual" && (
-              <select className={`${SELECT_CLS} w-28`} value={newMember.kind} onChange={(e) => setNewMember((m) => ({ ...m, kind: e.target.value }))} data-testid="member-kind">
-                <option value="player">{t("lg.player")}</option>
-                <option value="team">{t("team.teamWord")}</option>
-              </select>
-            )}
-            <Input value={newMember.name} onChange={(e) => setNewMember((m) => ({ ...m, name: e.target.value }))} placeholder={t("lg.memberName")} className="min-h-[40px] flex-1 min-w-[10rem]" data-testid="member-name" />
-            <Button size="sm" onClick={addMember} disabled={!newMember.name.trim()} className="bg-cyan-600 hover:bg-cyan-700 min-h-[40px]" data-testid="member-add"><UserPlus className="w-4 h-4 mr-1" /> {t("lg.memberAdd")}</Button>
-          </div>
-        </div>
-      )}
 
       {league && (
         <div className="rounded-xl border border-slate-100 dark:border-border p-3">

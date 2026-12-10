@@ -109,6 +109,8 @@ export function parseLeagueConfig(json) {
     finance: parseFinance(o.finance),
     // v6.102 — approval of every registration in the league by the organizer (not rules): "manual" = a registration waits; memberList = the names that are approved at once
     approval: o.approval === "manual" ? "manual" : "",
+    // v6.103 — the organizer has closed the registration: no new registrations of ordinary users, neither in the league nor in its rounds (not rules)
+    registrationClosed: o.registrationClosed === true,
     memberList: parseMemberList(o.memberList),
     // v6.050 — the version of the regulation (raised by the server on every change of the rules)
     version: Number(o.version) >= 1 ? Math.round(Number(o.version)) : 1,

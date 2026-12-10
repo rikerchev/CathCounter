@@ -15,13 +15,13 @@ import { membersFromText, membersToText, parseMembers, isMemberOf } from "@/lib/
 // management page of the water body.
 
 /** The switch "approval of every registration" + the list of members (the same fields as in the normal form of a competition). */
-export function ApprovalFields({ mode, text, onMode, onText, prefix = "ap", switchTestId = "round-approval-switch", listTestId = "member-list-input" }) {
+export function ApprovalFields({ mode, text, onMode, onText, prefix = "ap", switchTestId = "round-approval-switch", listTestId = "member-list-input", uid = "" }) {
   const { t } = useLanguage();
   return (
     <div className="space-y-2" data-testid="comp-approval">
       <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-accent/50">
-        <Label className="text-sm text-slate-700 dark:text-foreground cursor-pointer" htmlFor={`${prefix}-approval-mode`}>{t(`${prefix}.toggle`)}</Label>
-        <Switch id={`${prefix}-approval-mode`} checked={mode === "manual"} onCheckedChange={(on) => onMode(on ? "manual" : "")} data-testid={switchTestId} />
+        <Label className="text-sm text-slate-700 dark:text-foreground cursor-pointer" htmlFor={`${prefix}-approval-mode${uid}`}>{t(`${prefix}.toggle`)}</Label>
+        <Switch id={`${prefix}-approval-mode${uid}`} checked={mode === "manual"} onCheckedChange={(on) => onMode(on ? "manual" : "")} data-testid={switchTestId} />
       </div>
       <p className="text-xs text-slate-400 dark:text-muted-foreground">{t(`${prefix}.hint`)}</p>
       {mode === "manual" && (
@@ -67,7 +67,7 @@ export default function LeagueApprovalCard({ comp, regs, onChanged }) {
   return (
     <div className="space-y-3 max-w-xl" data-testid="league-approval-card">
       <div className="rounded-xl border border-slate-200 dark:border-border p-3 space-y-2">
-        <ApprovalFields mode={mode} text={text} onMode={setMode} onText={setText} />
+        <ApprovalFields mode={mode} text={text} onMode={setMode} onText={setText} uid={`-${comp.id}`} />
         {dirty && (
           <Button size="sm" onClick={save} disabled={busy} className="bg-cyan-600 hover:bg-cyan-700 min-h-[40px]" data-testid="round-approval-save">
             {busy && <Loader2 className="w-4 h-4 mr-1 animate-spin" />} {t("common.save")}

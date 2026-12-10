@@ -561,6 +561,18 @@ async function guardLeagueMember(op: "create" | "update" | "delete", payload: Re
     delete payload.league_id;
     if ("kind" in payload && !["player", "team"].includes(String(payload.kind))) return "Bad kind";
     if ("status" in payload && !["active", "pending"].includes(String(payload.status))) return "Bad status"; // v6.102 - approve = active
+    // v6.103 - the organizer corrects the name / the kind of a participant: the name is cleaned the same way and it cannot become the name of another one
+    if ("name" in payload) {
+      const nm = String(payload.name ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+      if (!nm) return "Name is required";
+      payload.name = nm;
+    }
+    if (existing && ("name" in payload || "kind" in payload)) {
+      const kind = String(payload.kind ?? existing.kind ?? "");
+      const nm = String(payload.name ?? existing.name ?? "");
+      const others = await sql<{ id: string; name: string | null; kind: string | null }[]>`SELECT id::text AS id, name, kind FROM league_members WHERE league_id = ${leagueId}`;
+      if (others.some((m) => m.id !== String(existing.id) && m.kind === kind && memberNorm(m.name) === memberNorm(nm))) return "Already registered";
+    }
     return null;
   }
   if (op === "delete") {
@@ -580,6 +592,7 @@ async function guardLeagueMember(op: "create" | "update" | "delete", payload: Re
   if (owner) return null;
   const rules = leagueRulesOf(league.config);
   if (rules.registration !== "season") return "Registration for the season is not open";
+  if (leagueApprovalOf(league.config).closed) return "Registration is closed by the organizer"; // v6.103
   if (kind === "player" && same.some((m) => m.kind === "player" && m.created_by_id === uid)) return "Already registered";
   if (kind === "team" && same.filter((m) => m.kind === "team" && m.created_by_id === uid).length >= 3) return "Too many teams";
   if (rules.lateJoin === false && (await leagueStartedServer(leagueId))) return "Registration is closed - the season has started";
@@ -887,6 +900,13 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
     if ("status" in payload && payload.status !== "cancelled") delete payload.status;
     delete payload.competition_id;
     return null;
+  }
+  // v6.103 - a round of a league whose organizer has closed the registration: ordinary users cannot register (the organizer still can)
+  if (leagueOrg && !organizerHere) {
+    try {
+      const lc = await sql<{ config: string | null }[]>`SELECT l.config FROM competitions c JOIN leagues l ON l.id::text = to_jsonb(c)->>'league_id' WHERE c.id::text = ${String(comp.id)}`;
+      if (lc[0] && leagueApprovalOf(lc[0].config).closed) return "Registration is closed by the organizer";
+    } catch { /* no league table */ }
   }
   // v6.083 — the phone of a participant must look like a real one (the organizer, who may write the phone of somebody who told it to him, is not checked)
   if (!organizerHere) {

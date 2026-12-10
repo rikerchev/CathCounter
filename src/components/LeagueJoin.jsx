@@ -52,13 +52,14 @@ export default function LeagueJoin({ league, user, onChanged }) {
     <div className="space-y-2 rounded-xl bg-slate-50 dark:bg-accent p-3" data-testid="league-join">
       <p className="text-xs font-bold text-slate-700 dark:text-foreground">{t("lg.regTitle")} ({activeMembers(members).filter((m) => m.kind === "player").length})</p>
       {cfg.lateJoin === false && <p className="text-[11px] text-slate-400">{t("lg.regNoLate")}</p>}
-      {cfg.approval === "manual" && !me && <p className="text-[11px] text-slate-500 dark:text-muted-foreground" data-testid="join-approval-hint">{t("lm.joinHint")}</p>}
+      {cfg.registrationClosed && !me && <p className="text-xs text-amber-700 dark:text-amber-300" data-testid="join-closed">{t("lm.closedNote")}</p>}
+      {cfg.approval === "manual" && !me && !cfg.registrationClosed && <p className="text-[11px] text-slate-500 dark:text-muted-foreground" data-testid="join-approval-hint">{t("lm.joinHint")}</p>}
       {me ? (
         <div className="flex items-center gap-2 text-sm">
           <span className="flex-1 min-w-0 truncate text-slate-700 dark:text-foreground" data-testid="join-me">{t("lg.regYou")}: {me.name}{me.status === "pending" && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300" data-testid="join-pending">{t("lm.pendingTag")}</span>}</span>
           <Button size="sm" variant="outline" onClick={() => remove(me)} className="min-h-[36px] text-xs" data-testid="join-leave"><UserMinus className="w-3.5 h-3.5 mr-1" /> {t("lg.regLeave")}</Button>
         </div>
-      ) : (
+      ) : cfg.registrationClosed ? null : (
         <div className="flex gap-2">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("lg.regName")} className="min-h-[40px]" data-testid="join-name" />
           <Button size="sm" onClick={() => add("player", name)} disabled={!name.trim()} className="bg-cyan-600 hover:bg-cyan-700 min-h-[40px] shrink-0" data-testid="join-btn"><UserPlus className="w-4 h-4 mr-1" /> {t("lg.regJoin")}</Button>
@@ -75,10 +76,10 @@ export default function LeagueJoin({ league, user, onChanged }) {
               <Button size="sm" variant="outline" onClick={() => remove(m)} className="min-h-[36px] text-xs"><UserMinus className="w-3.5 h-3.5" /></Button>
             </div>
           ))}
-          <div className="flex gap-2">
+          {!cfg.registrationClosed && <div className="flex gap-2">
             <Input value={team} onChange={(e) => setTeam(e.target.value)} placeholder={t("lg.regTeamName")} className="min-h-[40px]" data-testid="join-team-name" />
             <Button size="sm" variant="outline" onClick={() => add("team", team)} disabled={!team.trim()} className="min-h-[40px] shrink-0" data-testid="join-team-btn">{t("lg.regJoinTeam")}</Button>
-          </div>
+          </div>}
         </div>
       )}
     </div>

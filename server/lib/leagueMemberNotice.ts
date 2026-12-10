@@ -38,11 +38,12 @@ export function isListedName(rawList: unknown, name: unknown): boolean {
 }
 
 /** The settings of the approval as the server reads them from League.config. */
-export function leagueApprovalOf(config: unknown): { manual: boolean; list: unknown } {
+export function leagueApprovalOf(config: unknown): { manual: boolean; list: unknown; closed: boolean } {
   let o: any = config;
   if (typeof o === "string") { try { o = JSON.parse(o); } catch { o = null; } }
-  if (!o || typeof o !== "object") return { manual: false, list: [] };
-  return { manual: o.approval === "manual", list: o.memberList };
+  if (!o || typeof o !== "object") return { manual: false, list: [], closed: false };
+  // closed (v6.103): the organizer has closed the registration - new registrations of ordinary users (in the league and in its rounds) are refused
+  return { manual: o.approval === "manual", list: o.memberList, closed: o.registrationClosed === true };
 }
 
 export const MAX_PENDING_MEMBERS = 300;

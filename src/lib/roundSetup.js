@@ -3,6 +3,7 @@
 // give the sectors other names, join / split them and move a box to another sector. `chosen` is the list of sectors as taken from the scheme of the
 // water: [{ name, boxes: ["1","2"] }]; a group is { id, name, boxes }.
 import { offerError } from "@/lib/leagueRound";
+import { parseRoundDraw, stringifyRoundDraw } from "@/lib/competitionRounds";
 
 export const SCORING = ["classic", "french"];
 export const cleanScoring = (v) => (v === "french" ? "french" : "classic");
@@ -94,4 +95,41 @@ export function regroupError(chosen, sectors) {
   const e = offerError(sectors);
   if (e) return e;
   return sameBoxes(chosen, sectors) ? null : "lg.ans.sectorsBad";
+}
+
+/** The sector of a box in a list of sectors: the one that holds it (when two hold the same number, the one it was in before). null = no sector holds it. */
+export function sectorOfBox(sectors, box, prevSector) {
+  const k = keyOf(box);
+  const hits = (sectors || []).filter((s) => s.boxes.some((b) => keyOf(b) === k));
+  if (hits.length === 0) return null;
+  return (hits.find((s) => s.name === prevSector) || hits[0]).name;
+}
+
+/**
+ * v6.103 — after the sectors of a competition were regrouped the participants keep their BOXES (the places on the water do not move); only the name of the
+ * sector written next to the box changes (assigned_sector, and the sector of every round in round_draw of a team competition).
+ * Returns the updates [{ id, assigned_sector?, round_draw? }] of the registrations that really change.
+ */
+export function regroupRegistrations(regs, sectors) {
+  const out = [];
+  for (const r of regs || []) {
+    const upd = {};
+    if (r.assigned_box != null && r.assigned_box !== "") {
+      const s = sectorOfBox(sectors, r.assigned_box, r.assigned_sector);
+      if (s && s !== r.assigned_sector) upd.assigned_sector = s;
+    }
+    if (r.round_draw) {
+      const list = parseRoundDraw(r.round_draw);
+      let changed = false;
+      const next = list.map((p) => {
+        if (!p) return p;
+        const s = sectorOfBox(sectors, p.box, p.sector);
+        if (s && s !== p.sector) { changed = true; return { sector: s, box: p.box }; }
+        return p;
+      });
+      if (changed) upd.round_draw = stringifyRoundDraw(next);
+    }
+    if (Object.keys(upd).length > 0) out.push({ id: r.id, ...upd });
+  }
+  return out;
 }
