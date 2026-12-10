@@ -13,7 +13,11 @@ import { MAX_ROUND_SECTORS, boxLabel, countsOf, daysBetween, localStart, offerEr
 // in HIS name on that water (the water is rented outside the platform, by agreement between the two).
 const SELECT_CLS = "h-10 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-border";
 
-export function RoundRequestForm({ league, waterBodies, nextNo, onSent }) {
+// v6.090 — the water body of the organizer himself goes the SAME way as somebody else's (the water, the days, the boxes of its scheme) but there
+// is nobody to ask: the round is approved at once, the competition is created in the same step and no message / e-mail / push is sent to
+// himself (the server sends a notice only to the OTHER side, see notifyLeagueRound). The owners of a water body who organize their own leagues
+// are not limited: the same form, the same boxes, no waiting.
+export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, comps }) {
   const { t } = useLanguage();
   const { toast } = useToast();
   const [f, setF] = useState({ wb: "", from: "", to: "", note: "" });
@@ -21,8 +25,10 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent }) {
   const [own, setOwn] = useState(() => [{ name: "A", boxes: resizeBoxes([], 10) }]); // the sectors the organizer writes when the water has no scheme
   const [reservations, setReservations] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [oc, setOc] = useState({}); // v6.090 — what the organizer typed for the competition of his own water (title, fishing type, start, places); the rest is a default
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const w = waterBodies.find((x) => x.id === f.wb);
+  const isOwn = !!w && !!userId && w.created_by_id === userId;
   const scheme = useMemo(() => schemeOf(w), [w]);
   const days = daysBetween(f.from, f.to || f.from);
   const taken = useMemo(() => takenCells(reservations, f.wb), [reservations, f.wb]);
@@ -60,8 +66,58 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent }) {
   const patchOwn = (i, patch) => setOwn((list) => list.map((s, k) => (k === i ? { ...s, ...patch } : s)));
   const ownError = scheme.length === 0 && f.wb ? offerError(own) : null;
   const ready = !!w && days.length > 0 && counts.boxes > 0 && !ownError;
+  // v6.090 — the competition of an own water: defaults from the league, the days and the boxes; the organizer may change them
+  const lastFishing = ((comps || []).find((c) => w && c.water_body_id === w.id && c.fishing_type) || {}).fishing_type || "";
+  const own_ = {
+    title: oc.title ?? `${league.name} — ${t("lg.roundNo")} ${nextNo}`,
+    fishing: oc.fishing ?? lastFishing,
+    start: oc.start ?? localStart(f.from),
+    max: oc.max ?? String(counts.boxes || ""),
+  };
+  const ownReady = ready && own_.title.trim() && own_.fishing.trim() && own_.start && Number(own_.max) >= 1 && Number(own_.max) <= counts.boxes;
+
+  // v6.090 — own water: the competition is created and the round is approved in one step (no request, no message to himself)
+  async function sendOwn() {
+    if (!w || !ready) { toast({ title: days.length === 0 && f.from ? t("lg.req.maxDays") : t("lg.req.boxesNeeded"), variant: "destructive" }); return; }
+    if (!ownReady) { toast({ title: t("lg.req.fieldsNeeded"), variant: "destructive" }); return; }
+    setBusy(true);
+    let created = null;
+    try {
+      created = await base44.entities.Competition.create({
+        water_body_id: w.id,
+        water_body_name: w.name || "",
+        title: own_.title.trim(),
+        fishing_type: own_.fishing.trim(),
+        max_participants: Math.round(Number(own_.max)),
+        max_reserves: 5,
+        date: new Date(own_.start).toISOString(),
+        sectors_config: offerText(chosen),
+        rounds_count: 1,
+        visible_all: true,
+        live_all: false,
+        scoring_system: "classic",
+        status: "open",
+        league_id: league.id,
+        league_round: String(nextNo),
+      });
+      await base44.entities.LeagueRound.create({
+        league_id: league.id, round_no: nextNo, water_body_id: w.id, water_body_name: w.name || "", status: "accepted", competition_id: created.id,
+        expected_participants: String(Math.round(Number(own_.max))), date_from: f.from, date_to: f.to || f.from, offer_sectors: offerText(chosen), request_note: f.note.trim(),
+      });
+      toast({ title: t("lg.req.createdOk") });
+      setF({ wb: "", from: "", to: "", note: "" });
+      setOc({});
+      if (onSent) await onSent();
+    } catch (e) {
+      if (created && created.id) { try { await base44.entities.Competition.delete(created.id); } catch { /* the organizer removes it from his list */ } }
+      toast({ title: t("lg.error"), description: e.message, variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function send() {
+    if (isOwn) { await sendOwn(); return; }
     if (!w || !ready) { toast({ title: days.length === 0 && f.from ? t("lg.req.maxDays") : t("lg.req.boxesNeeded"), variant: "destructive" }); return; }
     setBusy(true);
     try {
@@ -81,10 +137,10 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent }) {
 
   return (
     <div className="space-y-2 rounded-lg border border-slate-100 dark:border-border p-2.5" data-testid="round-request-form">
-      <p className="text-xs font-bold text-slate-700 dark:text-foreground">{t("lg.req.title")}</p>
-      <select className={SELECT_CLS} value={f.wb} onChange={(e) => set({ wb: e.target.value })} data-testid="league-pick-wb">
+      <p className="text-xs font-bold text-slate-700 dark:text-foreground">{isOwn ? t("lg.own.title") : t("lg.req.title")}</p>
+      <select className={SELECT_CLS} value={f.wb} onChange={(e) => { set({ wb: e.target.value }); setOc({}); }} data-testid="league-pick-wb">
         <option value="">{t("lg.pickWb")}</option>
-        {waterBodies.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        {waterBodies.map((x) => <option key={x.id} value={x.id}>{x.name}{userId && x.created_by_id === userId ? ` · ${t("lg.own.mine")}` : ""}</option>)}
       </select>
       <div className="grid grid-cols-2 gap-2">
         <div>
@@ -147,11 +203,27 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent }) {
           <p className="text-[11px] text-slate-500" data-testid="request-selected">{t("lg.req.selected").replace("{boxes}", String(counts.boxes)).replace("{sectors}", String(counts.sectors))}</p>
         </div>
       )}
+      {isOwn && (
+        <div className="space-y-2" data-testid="own-competition">
+          <Input value={own_.title} onChange={(e) => setOc((x) => ({ ...x, title: e.target.value }))} className="min-h-[40px]" aria-label={t("lg.req.compTitle")} placeholder={t("lg.req.compTitle")} data-testid="own-title" />
+          <Input value={own_.fishing} onChange={(e) => setOc((x) => ({ ...x, fishing: e.target.value }))} className="min-h-[40px]" aria-label={t("lg.req.fishingType")} placeholder={t("lg.req.fishingType")} data-testid="own-fishing" />
+          <div className="grid grid-cols-[1fr_6rem] gap-2">
+            <div>
+              <label className="text-[11px] text-slate-500">{t("lg.req.compDate")}</label>
+              <Input type="datetime-local" value={own_.start} onChange={(e) => setOc((x) => ({ ...x, start: e.target.value }))} className="min-h-[40px] px-1.5" data-testid="own-start" />
+            </div>
+            <div>
+              <label className="text-[11px] text-slate-500">{t("lg.req.maxP")}</label>
+              <Input type="number" min="1" max={counts.boxes || undefined} value={own_.max} onChange={(e) => setOc((x) => ({ ...x, max: e.target.value }))} className="min-h-[40px]" data-testid="own-max" />
+            </div>
+          </div>
+        </div>
+      )}
       <Input value={f.note} maxLength={500} onChange={(e) => set({ note: e.target.value })} placeholder={t("lg.req.note")} className="min-h-[40px]" data-testid="request-note" />
-      <Button onClick={send} disabled={busy || !ready} variant="outline" className="min-h-[40px]" data-testid="league-invite">
-        {busy ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Send className="w-4 h-4 mr-1" />} {t("lg.req.send")}
+      <Button onClick={send} disabled={busy || !ready || (isOwn && !ownReady)} variant="outline" className="min-h-[40px]" data-testid="league-invite">
+        {busy ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : isOwn ? <Plus className="w-4 h-4 mr-1" /> : <Send className="w-4 h-4 mr-1" />} {isOwn ? t("lg.own.add") : t("lg.req.send")}
       </Button>
-      <p className="text-[11px] text-slate-400">{t("lg.req.hintBoxes")}</p>
+      <p className="text-[11px] text-slate-400" data-testid={isOwn ? "own-hint" : "request-hint"}>{isOwn ? t("lg.own.hint") : t("lg.req.hintBoxes")}</p>
     </div>
   );
 }

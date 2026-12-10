@@ -371,7 +371,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
                 <Button onClick={addOwn} disabled={!pickOwn} variant="outline" className="min-h-[40px] shrink-0" data-testid="league-link"><Plus className="w-4 h-4" /></Button>
               </div>
               <p className="text-[11px] text-slate-400">{t("lg.pickOwnHint")} <Link to="/water-body-management" className="text-cyan-600 underline">{t("nav.traderWaterBodies")}</Link></p>
-              <RoundRequestForm league={league} waterBodies={waterBodies.filter((w) => w.created_by_id !== user?.id)} nextNo={nextNo} onSent={async () => { await reload(); setTick((x) => x + 1); }} />
+              <RoundRequestForm league={league} waterBodies={waterBodies} userId={user?.id} comps={comps} nextNo={nextNo} onSent={async () => { await reload(); setTick((x) => x + 1); }} />
             </div>
           ) : <p className="text-xs text-slate-400">{t("lg.full")}</p>}
           {warnings.map((w) => <p key={w} className="text-xs text-amber-700 dark:text-amber-400" data-testid="league-warning">{t(`lg.w.${w}`)}</p>)}

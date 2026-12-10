@@ -1,0 +1,105 @@
+// v6.090 — the round on the own water body of the organizer of a league (approved by himself, no request, no message to himself).
+export const lg90Translations = {
+  "bg": {
+    "lg.own.title": "Кръг на собствен водоем",
+    "lg.own.mine": "мой",
+    "lg.own.add": "Добави кръга",
+    "lg.own.hint": "Собствен водоем: без заявка и без съобщения — кръгът се одобрява автоматично и състезанието се създава веднага.",
+  },
+  "en": {
+    "lg.own.title": "Round on your own water body",
+    "lg.own.mine": "mine",
+    "lg.own.add": "Add the round",
+    "lg.own.hint": "Your own water body: no request and no messages — the round is approved automatically and the competition is created at once.",
+  },
+  "cs": {
+    "lg.own.title": "Kolo na vlastním revíru",
+    "lg.own.mine": "můj",
+    "lg.own.add": "Přidat kolo",
+    "lg.own.hint": "Vlastní revír: bez žádosti a bez zpráv — kolo se schválí automaticky a soutěž se vytvoří hned.",
+  },
+  "de": {
+    "lg.own.title": "Runde auf dem eigenen Gewässer",
+    "lg.own.mine": "meins",
+    "lg.own.add": "Runde hinzufügen",
+    "lg.own.hint": "Eigenes Gewässer: keine Anfrage und keine Nachrichten — die Runde wird automatisch bestätigt und der Wettbewerb sofort angelegt.",
+  },
+  "es": {
+    "lg.own.title": "Ronda en tu propio coto",
+    "lg.own.mine": "mío",
+    "lg.own.add": "Añadir la ronda",
+    "lg.own.hint": "Tu propio coto: sin solicitud y sin mensajes — la ronda se aprueba automáticamente y la competición se crea al instante.",
+  },
+  "fr": {
+    "lg.own.title": "Manche sur votre propre plan d'eau",
+    "lg.own.mine": "le mien",
+    "lg.own.add": "Ajouter la manche",
+    "lg.own.hint": "Votre propre plan d'eau : sans demande ni message — la manche est approuvée automatiquement et la compétition est créée aussitôt.",
+  },
+  "hu": {
+    "lg.own.title": "Forduló a saját vízterületen",
+    "lg.own.mine": "az enyém",
+    "lg.own.add": "Forduló hozzáadása",
+    "lg.own.hint": "Saját vízterület: nincs kérelem és nincs üzenet — a forduló automatikusan jóváhagyódik, a verseny azonnal létrejön.",
+  },
+  "it": {
+    "lg.own.title": "Prova sul proprio specchio d'acqua",
+    "lg.own.mine": "mio",
+    "lg.own.add": "Aggiungi la prova",
+    "lg.own.hint": "Specchio d'acqua proprio: nessuna richiesta e nessun messaggio — la prova è approvata automaticamente e la gara viene creata subito.",
+  },
+  "mk": {
+    "lg.own.title": "Круг на сопствено водно тело",
+    "lg.own.mine": "мое",
+    "lg.own.add": "Додај го кругот",
+    "lg.own.hint": "Сопствено водно тело: без барање и без пораки — кругот се одобрува автоматски и натпреварот се создава веднаш.",
+  },
+  "nl": {
+    "lg.own.title": "Ronde op je eigen water",
+    "lg.own.mine": "van mij",
+    "lg.own.add": "Ronde toevoegen",
+    "lg.own.hint": "Eigen water: geen aanvraag en geen berichten — de ronde wordt automatisch goedgekeurd en de wedstrijd wordt meteen aangemaakt.",
+  },
+  "pl": {
+    "lg.own.title": "Runda na własnym łowisku",
+    "lg.own.mine": "moje",
+    "lg.own.add": "Dodaj rundę",
+    "lg.own.hint": "Własne łowisko: bez wniosku i bez wiadomości — runda jest zatwierdzana automatycznie, a zawody tworzone od razu.",
+  },
+  "ro": {
+    "lg.own.title": "Rundă pe propriul luciu de apă",
+    "lg.own.mine": "al meu",
+    "lg.own.add": "Adaugă runda",
+    "lg.own.hint": "Propriul luciu de apă: fără cerere și fără mesaje — runda este aprobată automat, iar competiția se creează imediat.",
+  },
+  "ru": {
+    "lg.own.title": "Тур на собственном водоёме",
+    "lg.own.mine": "мой",
+    "lg.own.add": "Добавить тур",
+    "lg.own.hint": "Собственный водоём: без заявки и без сообщений — тур одобряется автоматически, соревнование создаётся сразу.",
+  },
+  "sk": {
+    "lg.own.title": "Kolo na vlastnom revíri",
+    "lg.own.mine": "môj",
+    "lg.own.add": "Pridať kolo",
+    "lg.own.hint": "Vlastný revír: bez žiadosti a bez správ — kolo sa schváli automaticky a súťaž sa vytvorí hneď.",
+  },
+  "sr": {
+    "lg.own.title": "Круг на сопственом воденом телу",
+    "lg.own.mine": "моје",
+    "lg.own.add": "Додај круг",
+    "lg.own.hint": "Сопствено водено тело: без захтева и без порука — круг се одобрава аутоматски и такмичење се креира одмах.",
+  },
+  "tr": {
+    "lg.own.title": "Kendi su alanınızda tur",
+    "lg.own.mine": "benim",
+    "lg.own.add": "Turu ekle",
+    "lg.own.hint": "Kendi su alanınız: başvuru ve mesaj yok — tur otomatik onaylanır, yarışma hemen oluşturulur.",
+  },
+  "uk": {
+    "lg.own.title": "Тур на власному водоймищі",
+    "lg.own.mine": "моє",
+    "lg.own.add": "Додати тур",
+    "lg.own.hint": "Власне водоймище: без заявки та без повідомлень — тур схвалюється автоматично, змагання створюється одразу.",
+  },
+};
