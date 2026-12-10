@@ -5,7 +5,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { parseLeagueConfig } from "@/lib/league";
+import { parseLeagueConfig, activeMembers } from "@/lib/league";
 
 // v6.051 — registration for the season of a league (a league with registration "season"): a participant registers himself
 // (one per account) and, when the league has a team standing, up to three teams. Withdrawing is possible before the season starts.
@@ -33,7 +33,8 @@ export default function LeagueJoin({ league, user, onChanged }) {
   };
   async function add(kind, value) {
     try {
-      await base44.entities.LeagueMember.create({ league_id: league.id, kind, name: value });
+      const saved = await base44.entities.LeagueMember.create({ league_id: league.id, kind, name: value });
+      if (saved && saved.status === "pending") toast({ title: t("lm.sent") }); // v6.102 - the organizer approves the registrations of this league
       if (kind === "team") setTeam("");
       await load();
       if (onChanged) await onChanged();
@@ -49,11 +50,12 @@ export default function LeagueJoin({ league, user, onChanged }) {
 
   return (
     <div className="space-y-2 rounded-xl bg-slate-50 dark:bg-accent p-3" data-testid="league-join">
-      <p className="text-xs font-bold text-slate-700 dark:text-foreground">{t("lg.regTitle")} ({members.filter((m) => m.kind === "player").length})</p>
+      <p className="text-xs font-bold text-slate-700 dark:text-foreground">{t("lg.regTitle")} ({activeMembers(members).filter((m) => m.kind === "player").length})</p>
       {cfg.lateJoin === false && <p className="text-[11px] text-slate-400">{t("lg.regNoLate")}</p>}
+      {cfg.approval === "manual" && !me && <p className="text-[11px] text-slate-500 dark:text-muted-foreground" data-testid="join-approval-hint">{t("lm.joinHint")}</p>}
       {me ? (
         <div className="flex items-center gap-2 text-sm">
-          <span className="flex-1 min-w-0 truncate text-slate-700 dark:text-foreground" data-testid="join-me">{t("lg.regYou")}: {me.name}</span>
+          <span className="flex-1 min-w-0 truncate text-slate-700 dark:text-foreground" data-testid="join-me">{t("lg.regYou")}: {me.name}{me.status === "pending" && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300" data-testid="join-pending">{t("lm.pendingTag")}</span>}</span>
           <Button size="sm" variant="outline" onClick={() => remove(me)} className="min-h-[36px] text-xs" data-testid="join-leave"><UserMinus className="w-3.5 h-3.5 mr-1" /> {t("lg.regLeave")}</Button>
         </div>
       ) : (
@@ -62,13 +64,14 @@ export default function LeagueJoin({ league, user, onChanged }) {
           <Button size="sm" onClick={() => add("player", name)} disabled={!name.trim()} className="bg-cyan-600 hover:bg-cyan-700 min-h-[40px] shrink-0" data-testid="join-btn"><UserPlus className="w-4 h-4 mr-1" /> {t("lg.regJoin")}</Button>
         </div>
       )}
+      {me && me.status === "pending" && <p className="text-[11px] text-amber-700 dark:text-amber-300" data-testid="join-pending-note">{t("lm.pendingYou")}</p>}
       {/* v6.077 — the name is shown in the general standing and on the public page of the league (terms, section 14) */}
       <p className="text-[11px] text-slate-500 dark:text-muted-foreground" data-testid="join-public-note">{t("lg.regPublicNote")}</p>
       {cfg.standing !== "individual" && (
         <div className="space-y-1.5">
           {myTeams.map((m) => (
             <div key={m.id} className="flex items-center gap-2 text-sm">
-              <span className="flex-1 min-w-0 truncate text-slate-700 dark:text-foreground" data-testid="join-team-mine">{t("lg.regTeam")}: {m.name}</span>
+              <span className="flex-1 min-w-0 truncate text-slate-700 dark:text-foreground" data-testid="join-team-mine">{t("lg.regTeam")}: {m.name}{m.status === "pending" && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">{t("lm.pendingTag")}</span>}</span>
               <Button size="sm" variant="outline" onClick={() => remove(m)} className="min-h-[36px] text-xs"><UserMinus className="w-3.5 h-3.5" /></Button>
             </div>
           ))}

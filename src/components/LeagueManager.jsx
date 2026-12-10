@@ -9,13 +9,14 @@ import { Input } from "@/components/ui/input";
 import LeagueBoard from "@/components/LeagueBoard";
 import ComposeMessageDialog from "@/components/ComposeMessageDialog";
 import LeagueHistory from "@/components/LeagueHistory";
+import LeagueMemberApprovals from "@/components/LeagueMemberApprovals";
 import LeagueDivisions from "@/components/LeagueDivisions";
 import LeagueFinance, { FinanceForm } from "@/components/LeagueFinance";
 import { RoundRequestForm, RoundSummary, AcceptOffer } from "@/components/LeagueRoundRequest";
 import { hasRole } from "@/lib/roles";
 import {
   LEAGUE_SYSTEMS, LEAGUE_STANDINGS, MAX_LEAGUE_ROUNDS, TIEBREAK_KEYS, leagueLocked, sameRules, parseLeagueConfig, stringifyLeagueConfig, parsePointsText, pointsText,
-  leagueCompsFor, leagueWarnings,
+  leagueCompsFor, leagueWarnings, activeMembers,
 } from "@/lib/league";
 
 // v6.049 — the organizer of a league (a water body owner, a venue owner, an advertiser, the administrator): the settings of the
@@ -384,9 +385,10 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
 
       {league && form.registration === "season" && (
         <div className="rounded-xl border border-slate-100 dark:border-border p-3 space-y-2" data-testid="league-members">
-          <p className="text-sm font-bold text-slate-800 dark:text-foreground">{t("lg.members")} ({members.length})</p>
-          {members.length === 0 && <p className="text-xs text-slate-400">{t("lg.noMembers")}</p>}
-          {members.map((m) => (
+          <LeagueMemberApprovals key={`${league.id}-${cfgNow.approval}-${cfgNow.memberList.length}`} cfg={cfgNow} members={members} onSaveConfig={saveConfig} onChanged={reload} />
+          <p className="text-sm font-bold text-slate-800 dark:text-foreground">{t("lg.members")} ({activeMembers(members).length})</p>
+          {activeMembers(members).length === 0 && <p className="text-xs text-slate-400">{t("lg.noMembers")}</p>}
+          {activeMembers(members).map((m) => (
             <div key={m.id} className="flex items-center gap-2 text-sm" data-testid="member-row">
               <span className="text-[10px] uppercase rounded bg-slate-100 dark:bg-accent px-1.5 py-0.5 text-slate-500">{m.kind === "team" ? t("team.teamWord") : t("lg.player")}</span>
               <span className="flex-1 min-w-0 truncate text-slate-700 dark:text-foreground">{m.name}</span>

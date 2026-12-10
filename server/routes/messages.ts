@@ -195,7 +195,7 @@ export async function unitsFor(scope: string, scopeId: string, exclude: Set<stri
     : [];
   const units = await unitsOfRegistrations(regs, exclude);
   const members = await sql<{ id: string; name: string | null; created_by_id: string | null }[]>`
-    SELECT id, name, created_by_id FROM league_members WHERE league_id = ${scopeId} ORDER BY name
+    SELECT id, name, created_by_id FROM league_members WHERE league_id = ${scopeId} AND COALESCE(status, 'active') <> 'pending' ORDER BY name
   `;
   for (const m of members) {
     units.push({ id: `m:${m.id}`, name: String(m.name || "").trim() || "—", userId: m.created_by_id && !exclude.has(m.created_by_id) ? m.created_by_id : null });

@@ -15,20 +15,20 @@ import { membersFromText, membersToText, parseMembers, isMemberOf } from "@/lib/
 // management page of the water body.
 
 /** The switch "approval of every registration" + the list of members (the same fields as in the normal form of a competition). */
-export function ApprovalFields({ mode, text, onMode, onText }) {
+export function ApprovalFields({ mode, text, onMode, onText, prefix = "ap", switchTestId = "round-approval-switch", listTestId = "member-list-input" }) {
   const { t } = useLanguage();
   return (
     <div className="space-y-2" data-testid="comp-approval">
       <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-accent/50">
-        <Label className="text-sm text-slate-700 dark:text-foreground cursor-pointer" htmlFor="round-approval-mode">{t("ap.toggle")}</Label>
-        <Switch id="round-approval-mode" checked={mode === "manual"} onCheckedChange={(on) => onMode(on ? "manual" : "")} data-testid="round-approval-switch" />
+        <Label className="text-sm text-slate-700 dark:text-foreground cursor-pointer" htmlFor={`${prefix}-approval-mode`}>{t(`${prefix}.toggle`)}</Label>
+        <Switch id={`${prefix}-approval-mode`} checked={mode === "manual"} onCheckedChange={(on) => onMode(on ? "manual" : "")} data-testid={switchTestId} />
       </div>
-      <p className="text-xs text-slate-400 dark:text-muted-foreground">{t("ap.hint")}</p>
+      <p className="text-xs text-slate-400 dark:text-muted-foreground">{t(`${prefix}.hint`)}</p>
       {mode === "manual" && (
         <div className="space-y-1.5">
-          <Label className="text-sm text-slate-700 dark:text-foreground">{t("ap.members")}</Label>
-          <Textarea value={text} onChange={(e) => onText(e.target.value)} rows={4} data-testid="member-list-input" />
-          <p className="text-xs text-slate-400 dark:text-muted-foreground">{t("ap.membersHint")}</p>
+          <Label className="text-sm text-slate-700 dark:text-foreground">{t(`${prefix}.members`)}</Label>
+          <Textarea value={text} onChange={(e) => onText(e.target.value)} rows={4} data-testid={listTestId} />
+          <p className="text-xs text-slate-400 dark:text-muted-foreground">{t(`${prefix}.membersHint`)}</p>
         </div>
       )}
     </div>

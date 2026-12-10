@@ -52,6 +52,18 @@ function parseFinance(raw) {
   };
 }
 
+function parseMemberList(raw) {
+  let v = raw;
+  if (typeof v === "string") { try { v = JSON.parse(v); } catch { v = null; } }
+  return (Array.isArray(v) ? v : [])
+    .filter((m) => m && typeof m === "object" && typeof m.name === "string" && m.name.trim())
+    .map((m) => ({ name: m.name.trim().slice(0, 120), phone: "" }))
+    .slice(0, 500);
+}
+
+/** The registrations that count: those the organizer has not left waiting (a waiting one is not in a standing, a list or a message). */
+export const activeMembers = (members) => (members || []).filter((m) => m && m.status !== "pending");
+
 export function parseLeagueConfig(json) {
   let raw = json;
   if (typeof raw === "string") {
@@ -95,6 +107,9 @@ export function parseLeagueConfig(json) {
     // v6.055 — the money of the league (not rules; a record only - the app does not handle any payment):
     // fee per participant / team, the part of the collected fees that goes to the prize fund, sponsors, the shares of the prize fund by place
     finance: parseFinance(o.finance),
+    // v6.102 — approval of every registration in the league by the organizer (not rules): "manual" = a registration waits; memberList = the names that are approved at once
+    approval: o.approval === "manual" ? "manual" : "",
+    memberList: parseMemberList(o.memberList),
     // v6.050 — the version of the regulation (raised by the server on every change of the rules)
     version: Number(o.version) >= 1 ? Math.round(Number(o.version)) : 1,
   };

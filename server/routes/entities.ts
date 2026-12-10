@@ -16,6 +16,7 @@ import { checkPhone } from "../lib/phone.js"; // v6.083
 import { checkRequestBoxes, checkCompSetup, roundConflict, syncRoundBoxes, releaseRoundBoxes, heldCells, heldPeriod } from "../lib/leagueRoundBoxes.js"; // v6.084
 import { checkRequestFields, checkOfferFields, cleanNote, validParticipants, notifyLeagueRound, leagueMayCreateCompetition } from "../lib/leagueRound.js"; // v6.081
 import { parseMembers, isMember, heldForMembers, decideSlot, notifyRegistration, MAX_PENDING } from "../lib/registrationApproval.js"; // v6.091
+import { leagueApprovalOf, isListedName, notifyLeagueMember, MAX_PENDING_MEMBERS } from "../lib/leagueMemberNotice.js"; // v6.102
 
 // Best-effort cleanup of a catch's OLD photo, called only after the row
 // that used to point at it has already been updated/deleted — never lets a
@@ -559,10 +560,12 @@ async function guardLeagueMember(op: "create" | "update" | "delete", payload: Re
     if (!owner) return "Forbidden";
     delete payload.league_id;
     if ("kind" in payload && !["player", "team"].includes(String(payload.kind))) return "Bad kind";
+    if ("status" in payload && !["active", "pending"].includes(String(payload.status))) return "Bad status"; // v6.102 - approve = active
     return null;
   }
   if (op === "delete") {
     if (owner) return null;
+    if (existing && existing.created_by_id === uid && String(existing.status ?? "") === "pending") return null; // v6.102 - a waiting registration is withdrawn any time
     if (existing && existing.created_by_id === uid && !(await leagueStartedServer(leagueId))) return null;
     return "Registration can be withdrawn only before the season starts";
   }
@@ -572,7 +575,7 @@ async function guardLeagueMember(op: "create" | "update" | "delete", payload: Re
   if (!name) return "Name is required";
   payload.name = name;
   payload.status = "active";
-  const same = await sql<{ name: string | null; kind: string | null; created_by_id: string | null }[]>`SELECT name, kind, created_by_id FROM league_members WHERE league_id = ${leagueId}`;
+  const same = await sql<{ name: string | null; kind: string | null; created_by_id: string | null; status: string | null }[]>`SELECT name, kind, created_by_id, status FROM league_members WHERE league_id = ${leagueId}`;
   if (same.some((m) => m.kind === kind && memberNorm(m.name) === memberNorm(name))) return "Already registered";
   if (owner) return null;
   const rules = leagueRulesOf(league.config);
@@ -580,6 +583,12 @@ async function guardLeagueMember(op: "create" | "update" | "delete", payload: Re
   if (kind === "player" && same.some((m) => m.kind === "player" && m.created_by_id === uid)) return "Already registered";
   if (kind === "team" && same.filter((m) => m.kind === "team" && m.created_by_id === uid).length >= 3) return "Too many teams";
   if (rules.lateJoin === false && (await leagueStartedServer(leagueId))) return "Registration is closed - the season has started";
+  // v6.102 - a league with approval: the registration of an ordinary user waits for the organizer (a name on the member list is approved at once)
+  const ap = leagueApprovalOf(league.config);
+  if (ap.manual) {
+    if (same.filter((m) => String(m.status ?? "") === "pending").length >= MAX_PENDING_MEMBERS) return "Too many registrations are waiting for approval";
+    payload.status = isListedName(ap.list, name) ? "active" : "pending";
+  }
   return null;
 }
 
@@ -1085,6 +1094,25 @@ const MASKED_COLUMNS: Record<string, string[]> = {
   WaterBody: ["contact_phone", "contact_email", "iban"],
 };
 async function maskRows<T extends Record<string, any>>(entityName: string, rows: T[], user: AuthUser | null | undefined): Promise<T[]> {
+  // v6.102 - a registration in a league that waits for the approval is seen only by the one who made it, the organizer of the league and the administrator:
+  // no list of participants of other users is public before the organizer has confirmed them
+  if (entityName === "LeagueMember") {
+    if (rows.length === 0 || isAdmin(user ?? null) || !rows.some((r) => String(r.status ?? "") === "pending")) return rows;
+    const me = user?.id ?? null;
+    let mine = new Set<string>();
+    if (me) {
+      const ids = [...new Set(rows.filter((r) => String(r.status ?? "") === "pending").map((r) => String(r.league_id ?? "")).filter(Boolean))];
+      if (ids.length > 0) {
+        try {
+          const found = await sql<{ id: string }[]>`SELECT id::text AS id FROM leagues WHERE id::text IN ${sql(ids)} AND created_by_id::text = ${me}`;
+          mine = new Set(found.map((f) => f.id));
+        } catch (e) {
+          console.warn("[entities] could not look up the league organizers for masking:", (e as Error)?.message);
+        }
+      }
+    }
+    return rows.filter((r) => String(r.status ?? "") !== "pending" || (!!me && String(r.created_by_id ?? "") === me) || mine.has(String(r.league_id ?? "")));
+  }
   const cols = MASKED_COLUMNS[entityName];
   if (!cols || rows.length === 0 || isAdmin(user ?? null)) return rows;
   const uid = user?.id ?? null;
@@ -1323,7 +1351,8 @@ export async function handleEntitiesRoute(
     }
     if (entityName === "LeagueMember") { // v6.051
       const r = rows[0] as Record<string, any>;
-      await logLeagueAudit(r.league_id, null, "member", user, { op: "added", kind: r.kind, name: r.name });
+      if (String(r.status ?? "") === "pending") await notifyLeagueMember("pending", r, user?.id ?? null); // v6.102 - the organizer is told; it is in the history when approved
+      else await logLeagueAudit(r.league_id, null, "member", user, { op: "added", kind: r.kind, name: r.name });
     }
     return json(rows[0], 201);
   }
@@ -1445,6 +1474,11 @@ export async function handleEntitiesRoute(
       await rebalanceSafe(existing.competition_id, user?.id ?? null);
     }
     if (entityName === "CompetitionRegistration" && "approval" in payload) await noticeApproval(existing, rows[0] as Record<string, any>, user?.id ?? null); // v6.091
+    if (entityName === "LeagueMember" && String(existing.status ?? "") === "pending" && String((rows[0] as Record<string, any>).status ?? "") === "active") { // v6.102 - approved
+      const r = rows[0] as Record<string, any>;
+      await logLeagueAudit(r.league_id, null, "member", user, { op: "added", kind: r.kind, name: r.name });
+      await notifyLeagueMember("approved", r, user?.id ?? null);
+    }
     if (entityName === "Competition" && "max_participants" in payload) {
       await rebalanceSafe(sub, user?.id ?? null);
     }
@@ -1568,7 +1602,8 @@ export async function handleEntitiesRoute(
       await logLeagueAudit(existing.league_id, existing.competition_id, "round", user, { round_no: existing.round_no, water_body: existing.water_body_name, status: "removed", was: existing.status });
     }
     if (entityName === "LeagueMember") {
-      await logLeagueAudit(existing.league_id, null, "member", user, { op: "removed", kind: existing.kind, name: existing.name });
+      if (String(existing.status ?? "") === "pending") await notifyLeagueMember("declined", existing, user?.id ?? null); // v6.102 - declined by the organizer (nothing when the one who registered withdraws)
+      else await logLeagueAudit(existing.league_id, null, "member", user, { op: "removed", kind: existing.kind, name: existing.name });
     }
     if (entityName === "CompetitionRegistration") {
       const lg = await leagueOfCompetition(existing.competition_id);

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import LeagueIdentities from "@/components/LeagueIdentities";
 import { base44 } from "@/api/base44Client";
 import { useLanguage } from "@/lib/i18n";
-import { leagueStandings, leagueProgress, leagueTitleCalc, leagueAwards, parseLeagueConfig, leagueCompsFor } from "@/lib/league";
+import { leagueStandings, leagueProgress, leagueTitleCalc, leagueAwards, parseLeagueConfig, leagueCompsFor, activeMembers } from "@/lib/league";
 import LeagueChart from "@/components/LeagueChart";
 import LeagueTitle from "@/components/LeagueTitle";
 import LeagueAwards from "@/components/LeagueAwards";
@@ -24,7 +24,7 @@ export function useLeagueData(league, reloadKey) {
       let records = [];
       let members = [];
       try { records = (await base44.entities.LeagueRound.filter({ league_id: id })) || []; } catch { records = []; }
-      try { members = (await base44.entities.LeagueMember.filter({ league_id: id })) || []; } catch { members = []; }
+      try { members = activeMembers((await base44.entities.LeagueMember.filter({ league_id: id })) || []); } catch { members = []; } // v6.102 - a waiting registration is not in the standing
       const comps = [];
       const regs = [];
       for (const r of records.filter((x) => x.status === "accepted" && x.competition_id)) {
