@@ -5,6 +5,8 @@ import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import DatePicker from "@/components/DatePicker";
+import { timesLine } from "@/components/RaceTimesFields";
 import { MAX_ROUND_SECTORS, countsOf, defaultOfferSectors, offerError, offerSectors, offerText, periodText, resizeBoxes } from "@/lib/leagueRound";
 
 // v6.081 — the owner of a water body answers the request of a league: the sectors and boxes he has for the round, another date if the asked
@@ -71,11 +73,11 @@ function FreeAnswer({ rec, league, comps, onDone }) {
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label className="text-[11px] text-slate-500">{t("lg.ans.dateFrom")}</label>
-          <Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); if (to && to < e.target.value) setTo(e.target.value); }} className="min-h-[38px] px-1.5" data-testid="answer-from" />
+          <DatePicker value={from} onChange={(v) => { setFrom(v); if (to && to < v) setTo(v); }} className="min-h-[38px]" testId="answer-from" />
         </div>
         <div>
           <label className="text-[11px] text-slate-500">{t("lg.ans.dateTo")}</label>
-          <Input type="date" min={from || undefined} value={to} onChange={(e) => setTo(e.target.value)} className="min-h-[38px] px-1.5" data-testid="answer-to" />
+          <DatePicker min={from || undefined} value={to} onChange={(v) => setTo(v)} className="min-h-[38px]" testId="answer-to" />
         </div>
       </div>
       <Input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder={t("lg.ans.note")} className="min-h-[38px]" data-testid="answer-note" />
@@ -122,6 +124,9 @@ function HeldAnswer({ rec, onDone }) {
         {t("lg.req.boxesAsked").replace("{boxes}", String(counts.boxes)).replace("{sectors}", String(counts.sectors)).replace("{period}", periodText(rec.date_from, rec.date_to))}
         {rec.request_note ? ` · “${rec.request_note}”` : ""}
       </p>
+      {rec.comp_times && timesLine(rec.comp_times, t) && (
+        <p className="text-xs text-slate-700 dark:text-foreground" data-testid="held-times"><span className="font-semibold">{t("ct.title")}:</span> {timesLine(rec.comp_times, t)}</p>
+      )}
       <p className="text-[11px] font-bold text-slate-500">{t("lg.ans.boxesHeld")}</p>
       <div className="space-y-1" data-testid="held-boxes">
         {sectors.map((s) => (
@@ -132,11 +137,11 @@ function HeldAnswer({ rec, onDone }) {
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label className="text-[11px] text-slate-500">{t("lg.ans.dateFrom")}</label>
-          <Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); if (to && to < e.target.value) setTo(e.target.value); }} className="min-h-[38px] px-1.5" data-testid="answer-from" />
+          <DatePicker value={from} onChange={(v) => { setFrom(v); if (to && to < v) setTo(v); }} className="min-h-[38px]" testId="answer-from" />
         </div>
         <div>
           <label className="text-[11px] text-slate-500">{t("lg.ans.dateTo")}</label>
-          <Input type="date" min={from || undefined} value={to} onChange={(e) => setTo(e.target.value)} className="min-h-[38px] px-1.5" data-testid="answer-to" />
+          <DatePicker min={from || undefined} value={to} onChange={(v) => setTo(v)} className="min-h-[38px]" testId="answer-to" />
         </div>
       </div>
       <Input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder={t("lg.ans.note")} className="min-h-[38px]" data-testid="answer-note" />

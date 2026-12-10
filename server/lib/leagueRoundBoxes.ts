@@ -123,7 +123,34 @@ export async function checkRequestBoxes(payload: Record<string, any>): Promise<s
  * (the SAME boxes as `request_sectors` - by number - only grouped and named as he wants). A wrong value is an error; an empty one is removed.
  * `requestSectors` is the (held) request of the round. Returns an error text or null; on success the fields hold clean values.
  */
+/** v6.100 - the times of the race: {settle, heavy, start, end}, each "HH:MM" or ""; returns the clean JSON text, "" when no time is set, null when a time is not usable. */
+export function cleanTimes(raw: unknown): string | null {
+  let v: unknown = raw;
+  if (typeof raw === "string") {
+    if (!raw.trim()) return "";
+    try { v = JSON.parse(raw); } catch { return null; }
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const out: Record<string, string> = {};
+  for (const k of ["settle", "heavy", "start", "end"]) {
+    const x = (v as any)[k];
+    if (x == null || x === "") { out[k] = ""; continue; }
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(x).trim());
+    if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+    out[k] = `${m[1].padStart(2, "0")}:${m[2]}`;
+  }
+  return Object.values(out).some(Boolean) ? JSON.stringify(out) : "";
+}
+
 export function checkCompSetup(payload: Record<string, any>, requestSectors: unknown): string | null {
+  if ("comp_times" in payload) {
+    if (payload.comp_times == null || payload.comp_times === "") delete payload.comp_times;
+    else {
+      const c = cleanTimes(payload.comp_times);
+      if (c == null) return "Bad time of the competition";
+      if (c === "") delete payload.comp_times; else payload.comp_times = c;
+    }
+  }
   if ("comp_scoring" in payload) {
     const v = payload.comp_scoring;
     if (v == null || v === "") delete payload.comp_scoring;

@@ -8,8 +8,9 @@ import { Input } from "@/components/ui/input";
 import { parseSectorsConfig } from "@/lib/competitionSectors";
 import RoundSetup from "@/components/RoundSetup";
 import RoundBoxMapDialog from "@/components/RoundBoxMapDialog";
-import RaceTimesFields, { EMPTY_TIMES } from "@/components/RaceTimesFields";
-import { stringifyRaceTimes } from "@/lib/competitionLink";
+import RaceTimesFields, { EMPTY_TIMES, timesLine } from "@/components/RaceTimesFields";
+import DatePicker from "@/components/DatePicker";
+import { parseRaceTimes, stringifyRaceTimes } from "@/lib/competitionLink";
 import { parseBoxMap } from "@/lib/boxMap";
 import { cleanScoring, groupsFromChosen, regroupError, sectorsOfGroups } from "@/lib/roundSetup";
 import { MAX_ROUND_SECTORS, boxLabel, countsOf, daysBetween, localStart, offerError, offerSectors, offerText, periodText, pickedSectors, resizeBoxes, roundStart, schemeOf, takenCells } from "@/lib/leagueRound";
@@ -143,11 +144,12 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
       await base44.entities.LeagueRound.create({
         league_id: league.id, round_no: nextNo, water_body_id: w.id, water_body_name: w.name || "", status: "invited",
         request_sectors: offerText(chosen), date_from: f.from, date_to: f.to || f.from, request_note: f.note.trim(),
-        comp_scoring: cleanScoring(scoring), ...(groups ? { comp_sectors: offerText(finalSectors) } : {}),
+        comp_scoring: cleanScoring(scoring), ...(groups ? { comp_sectors: offerText(finalSectors) } : {}), ...(stringifyRaceTimes(times) ? { comp_times: stringifyRaceTimes(times) } : {}),
       });
       toast({ title: t("lg.req.sent") });
       setF({ wb: "", from: "", to: "", note: "" });
       setScoring("classic");
+      setTimes(EMPTY_TIMES);
       if (onSent) await onSent();
     } catch (e) {
       toast({ title: t("lg.error"), description: /already reserved/i.test(e.message || "") ? t("lg.req.boxTaken") : e.message, variant: "destructive" });
@@ -166,11 +168,11 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label className="text-[11px] text-slate-500">{t("lg.req.dateFrom")}</label>
-          <Input type="date" value={f.from} onChange={(e) => set({ from: e.target.value, to: f.to && f.to < e.target.value ? e.target.value : f.to })} className="min-h-[40px] px-1.5" data-testid="request-from" />
+          <DatePicker value={f.from} onChange={(v) => set({ from: v, to: f.to && f.to < v ? v : f.to })} className="min-h-[40px]" testId="request-from" />
         </div>
         <div>
           <label className="text-[11px] text-slate-500">{t("lg.req.dateTo")}</label>
-          <Input type="date" min={f.from || undefined} value={f.to} onChange={(e) => set({ to: e.target.value })} className="min-h-[40px] px-1.5" data-testid="request-to" />
+          <DatePicker min={f.from || undefined} value={f.to} onChange={(v) => set({ to: v })} className="min-h-[40px]" testId="request-to" />
         </div>
       </div>
       {f.from && days.length === 0 && <p className="text-[11px] text-amber-700 dark:text-amber-400" data-testid="request-days-bad">{t("lg.req.maxDays")}</p>}
@@ -242,16 +244,16 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
           <div className="grid grid-cols-[1fr_6rem] gap-2">
             <div>
               <label className="text-[11px] text-slate-500">{t("lg.req.compDate")}</label>
-              <Input type="datetime-local" value={own_.start} onChange={(e) => setOc((x) => ({ ...x, start: e.target.value }))} className="min-h-[40px] px-1.5" data-testid="own-start" />
+              <DatePicker withTime required value={own_.start} onChange={(v) => setOc((x) => ({ ...x, start: v }))} className="min-h-[40px]" testId="own-start" />
             </div>
             <div>
               <label className="text-[11px] text-slate-500">{t("lg.req.maxP")}</label>
               <Input type="number" min="1" max={counts.boxes || undefined} value={own_.max} onChange={(e) => setOc((x) => ({ ...x, max: e.target.value }))} className="min-h-[40px]" data-testid="own-max" />
             </div>
           </div>
-          <RaceTimesFields value={times} onChange={setTimes} />
         </div>
       )}
+      {w && <RaceTimesFields value={times} onChange={setTimes} />}
       <Input value={f.note} maxLength={500} onChange={(e) => set({ note: e.target.value })} placeholder={t("lg.req.note")} className="min-h-[40px]" data-testid="request-note" />
       <Button onClick={send} disabled={busy || !ready || (isOwn && !ownReady)} variant="outline" className="min-h-[40px]" data-testid="league-invite">
         {busy ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : isOwn ? <Plus className="w-4 h-4 mr-1" /> : <Send className="w-4 h-4 mr-1" />} {isOwn ? t("lg.own.add") : t("lg.req.send")}
@@ -275,6 +277,7 @@ export function RoundSummary({ r }) {
         ? <p>{t("lg.req.boxesAsked").replace("{boxes}", String(countsOf(offerSectors(r.request_sectors)).boxes)).replace("{sectors}", String(countsOf(offerSectors(r.request_sectors)).sectors)).replace("{period}", asked)}</p>
         : r.expected_participants && <p>{t("lg.req.asked").replace("{n}", String(r.expected_participants)).replace("{period}", asked)}</p>}
       {counts.boxes > 0 && <p className="text-emerald-700 dark:text-emerald-400">{t("lg.req.offer").replace("{boxes}", String(counts.boxes)).replace("{sectors}", String(counts.sectors)).replace("{period}", periodText(offerFrom, offerTo))}</p>}
+      {r.comp_times && timesLine(r.comp_times, t) && <p data-testid="round-times-summary">{t("ct.title")}: {timesLine(r.comp_times, t)}</p>}
       {(r.comp_scoring || r.comp_sectors) && (
         <p data-testid="round-setup-summary">
           {r.comp_scoring ? t("rr.sum.scoring").replace("{system}", t(`sc.${cleanScoring(r.comp_scoring)}`)) : ""}
@@ -302,7 +305,7 @@ export function AcceptOffer({ league, round, comps, onDone, onCancel }) {
   });
   const [busy, setBusy] = useState(false);
   // v6.097 - the scoring and the grouping the organizer chose with the request (he may still change them here)
-  const [times, setTimes] = useState(EMPTY_TIMES); // v6.099
+  const [times, setTimes] = useState(() => ({ ...EMPTY_TIMES, ...(parseRaceTimes(round.comp_times) || {}) })); // v6.099 - prefilled with the times the organizer asked for with the request
   const [scoring, setScoring] = useState(cleanScoring(round.comp_scoring));
   const [groups, setGroups] = useState(() => { const g = parseSectorsConfig(round.comp_sectors); return g.length > 0 ? groupsFromChosen(g) : null; });
   const finalSectors = groups ? sectorsOfGroups(groups) : sectors;
@@ -352,7 +355,7 @@ export function AcceptOffer({ league, round, comps, onDone, onCancel }) {
       <div className="grid grid-cols-[1fr_6rem] gap-2">
         <div>
           <label className="text-[11px] text-slate-500">{t("lg.req.compDate")}</label>
-          <Input type="datetime-local" value={f.date} onChange={(e) => set({ date: e.target.value })} className="min-h-[40px] px-1.5" data-testid="accept-date" />
+          <DatePicker withTime required value={f.date} onChange={(v) => set({ date: v })} className="min-h-[40px]" testId="accept-date" />
         </div>
         <div>
           <label className="text-[11px] text-slate-500">{t("lg.req.maxP")}</label>

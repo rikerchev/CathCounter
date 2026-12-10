@@ -128,7 +128,7 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   // v6.048 — league_id (TEXT, the id of a League) + league_round (TEXT, the number of the round): the competition is a round of the league
   competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system", "team_config", "league_id", "league_round", "approval_mode", "member_list"],
   // v6.081 — the request of a league to a water body and the answer of its owner (see guardLeagueRound, lib/leagueRound.ts)
-  league_rounds: ["expected_participants", "date_from", "date_to", "request_note", "offer_sectors", "offer_date_from", "offer_date_to", "owner_note", "request_sectors", "comp_sectors", "comp_scoring"], // v6.084 - request_sectors: the boxes the organizer holds; v6.097 - the setup of the competition
+  league_rounds: ["expected_participants", "date_from", "date_to", "request_note", "offer_sectors", "offer_date_from", "offer_date_to", "owner_note", "request_sectors", "comp_sectors", "comp_scoring", "comp_times"], // v6.084 - request_sectors: the boxes the organizer holds; v6.097 - the setup of the competition
 };
 const BOOLEAN_COLUMNS = new Set(["visible_all", "live_all"]);
 const merchantBannerEnsured = new Map<string, Promise<void>>();
@@ -693,7 +693,7 @@ async function guardLeagueRound(payload: Record<string, unknown>, existing: Reco
   const isWbOwner = wbOwner === uid;
   // v6.081 — who writes what: the organizer of the league writes the request (competitors, dates, note) and accepts an offer; the owner of the
   // water writes the answer (the sectors and boxes he offers, another date, a note) or refuses
-  const REQUEST_FIELDS = ["round_no", "expected_participants", "date_from", "date_to", "request_note", "status", "competition_id", "comp_sectors", "comp_scoring"];
+  const REQUEST_FIELDS = ["round_no", "expected_participants", "date_from", "date_to", "request_note", "status", "competition_id", "comp_sectors", "comp_scoring", "comp_times"];
   const ANSWER_FIELDS = ["status", "competition_id", "offer_sectors", "offer_date_from", "offer_date_to", "owner_note"];
   if (!existing) {
     if (!isLeagueOwner) return "Forbidden";
@@ -717,7 +717,7 @@ async function guardLeagueRound(payload: Record<string, unknown>, existing: Reco
       const taken = await roundConflict({ ...payload, status: "invited", id: "" });
       if (taken) return taken;
     } else delete payload.request_sectors;
-    if (!payload.request_sectors) { delete payload.comp_sectors; delete payload.comp_scoring; }
+    if (!payload.request_sectors) { delete payload.comp_sectors; delete payload.comp_scoring; delete payload.comp_times; }
     // v6.082 — a request to somebody else's water sends a message and an e-mail to its owner: at most 10 per hour for one organizer and
     // 20 per day (the rounds of one league are few, this only stops somebody who writes to many owners)
     if (!isWbOwner) {
@@ -746,8 +746,8 @@ async function guardLeagueRound(payload: Record<string, unknown>, existing: Reco
       for (const k of ["expected_participants", "date_from", "date_to", "request_note"]) delete payload[k];
     }
     // v6.097 — the setup of the competition (scoring, grouping of the held boxes) can be changed by the organizer until the round is confirmed
-    if ("comp_sectors" in payload || "comp_scoring" in payload) {
-      if (existing.status === "accepted" || existing.status === "declined" || !existing.request_sectors) { delete payload.comp_sectors; delete payload.comp_scoring; }
+    if ("comp_sectors" in payload || "comp_scoring" in payload || "comp_times" in payload) {
+      if (existing.status === "accepted" || existing.status === "declined" || !existing.request_sectors) { delete payload.comp_sectors; delete payload.comp_scoring; delete payload.comp_times; }
       else {
         const badSetup = checkCompSetup(payload, existing.request_sectors);
         if (badSetup) return badSetup;

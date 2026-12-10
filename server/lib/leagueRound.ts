@@ -150,7 +150,15 @@ export async function notifyLeagueRound(before: Record<string, any> | null, afte
     const u = users[0];
     if (!u) return;
     const counts = offerCount(after.offer_sectors || after.request_sectors); // v6.084
-    const asked = periodText(after.date_from, after.date_to);
+    // v6.100 - the times the organizer asks for (start - end) go with the date
+    let tm = "";
+    try {
+      const o = typeof after.comp_times === "string" ? JSON.parse(after.comp_times) : after.comp_times;
+      const st = o && typeof o.start === "string" ? o.start : "";
+      const en = o && typeof o.end === "string" ? o.end : "";
+      tm = st && en ? ` ${st}–${en}` : st ? ` ${st}` : "";
+    } catch { /* no times */ }
+    const asked = periodText(after.date_from, after.date_to) + tm;
     const offerFrom = after.offer_date_from || after.date_from;
     const offerTo = after.offer_date_to || (after.offer_date_from ? after.offer_date_from : after.date_to || after.date_from);
     const noteRaw = event === "request" ? cleanNote(after.request_note) : cleanNote(after.owner_note);
@@ -159,7 +167,7 @@ export async function notifyLeagueRound(before: Record<string, any> | null, afte
       wb: String(wb.name || after.water_body_name || ""),
       round: String(after.round_no ?? ""),
       n: String(after.expected_participants ?? ""),
-      period: event === "request" ? asked : periodText(offerFrom, offerTo),
+      period: event === "request" ? asked : periodText(offerFrom, offerTo) + tm,
       asked,
       boxes: String(counts?.boxes ?? ""),
       sectors: String(counts?.sectors ?? ""),

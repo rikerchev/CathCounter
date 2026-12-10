@@ -251,6 +251,8 @@ export const ENTITIES: Record<string, EntityDef> = {
       // and the system of scoring; checked in lib/leagueRoundBoxes.ts (checkCompSetup)
       { name: "comp_sectors", type: "string", required: false },
       { name: "comp_scoring", type: "string", required: false },
+      // v6.100 — the times of the race the organizer asks for ({"settle","heavy","start","end"} of "HH:MM"); the owner of the water sees them with the date
+      { name: "comp_times", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

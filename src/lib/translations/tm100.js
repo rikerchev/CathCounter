@@ -1,0 +1,20 @@
+// v6.100 — the time picker (src/components/TimePicker.jsx).
+export const tm100Translations = {
+  "bg": { "dp.pickTime": "Избор на час" },
+  "en": { "dp.pickTime": "Pick a time" },
+  "cs": { "dp.pickTime": "Výběr času" },
+  "de": { "dp.pickTime": "Uhrzeit wählen" },
+  "es": { "dp.pickTime": "Elegir hora" },
+  "fr": { "dp.pickTime": "Choisir l'heure" },
+  "hu": { "dp.pickTime": "Időpont kiválasztása" },
+  "it": { "dp.pickTime": "Scegli l'ora" },
+  "mk": { "dp.pickTime": "Избор на час" },
+  "nl": { "dp.pickTime": "Tijd kiezen" },
+  "pl": { "dp.pickTime": "Wybór godziny" },
+  "ro": { "dp.pickTime": "Alegeți ora" },
+  "ru": { "dp.pickTime": "Выбор времени" },
+  "sk": { "dp.pickTime": "Výber času" },
+  "sr": { "dp.pickTime": "Izbor vremena" },
+  "tr": { "dp.pickTime": "Saat seç" },
+  "uk": { "dp.pickTime": "Вибір часу" },
+};

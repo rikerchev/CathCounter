@@ -3,6 +3,7 @@ import { useLanguage } from "@/lib/i18n";
 import { Label } from "@/components/ui/label";
 import { TimeField } from "@/components/CompetitionPanel";
 import { COMP_KEYS } from "@/lib/competition";
+import { parseRaceTimes } from "@/lib/competitionLink";
 
 // v6.099 — the times of the race (settling, heavy feeding, start, end): the same fields as in the normal creation of a competition
 // (WaterBodyManagement). Every participant gets them as his timers. `value` = { settle, heavy, start, end } of "HH:MM" or "".
@@ -29,4 +30,12 @@ export default function RaceTimesFields({ value, onChange }) {
       </div>
     </div>
   );
+}
+
+const LABEL_KEY = { settle: "sesscomp.inputSettle", heavy: "sesscomp.inputHeavy", start: "sesscomp.inputStart", end: "sesscomp.inputEnd" };
+/** The times of a round as one line ("Настаняване 06:30 · Начало 08:00 · Край 13:00"), "" when there are none. */
+export function timesLine(raw, t) {
+  const o = parseRaceTimes(raw);
+  if (!o) return "";
+  return COMP_KEYS.filter((k) => o[k]).map((k) => `${t(LABEL_KEY[k])} ${o[k]}`).join(" · ");
 }

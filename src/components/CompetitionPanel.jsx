@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Pencil, Lock } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import * as sessionStore from "@/lib/sessionStore";
+import TimePicker from "@/components/TimePicker";
 import { COMP_KEYS, resolveTimes, getStageInfo, formatClock, formatCountdown } from "@/lib/competition";
 
 const STAGE_LABEL = {
@@ -58,52 +59,9 @@ export function completeTime(digits) {
   return `${hh}:${mm}`;
 }
 
-export function TimeField({ value, onCommit, label, className = "h-12 text-xl px-3 tabular-nums" }) {
-  const [draft, setDraft] = useState(String(value || "").replace(":", ""));
-  useEffect(() => {
-    setDraft(String(value || "").replace(":", ""));
-  }, [value]);
-  const ref = useRef(null);
-  const shown = showTime(draft);
-  // the caret stays at the end, so typing and erasing always work on the last digit
-  const toEnd = () => {
-    const el = ref.current;
-    if (el && document.activeElement === el) {
-      const n = el.value.length;
-      if (el.selectionStart !== n || el.selectionEnd !== n) el.setSelectionRange(n, n);
-    }
-  };
-  useEffect(toEnd);
-  const finish = () => {
-    const full = completeTime(draft);
-    setDraft(full.replace(":", ""));
-    if (full !== (value || "")) onCommit(full);
-  };
-  return (
-    <Input
-      type="text"
-      inputMode="numeric"
-      autoComplete="off"
-      ref={ref}
-      placeholder="__:__"
-      aria-label={label}
-      value={shown}
-      onChange={(e) => {
-        const digits = nextDigits(e.target.value, shown, draft);
-        setDraft(digits);
-        if (digits.length === 4) onCommit(completeTime(digits));
-        else if (digits.length === 0) onCommit("");
-      }}
-      onBlur={finish}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") finish();
-      }}
-      onFocus={() => setTimeout(toEnd, 0)}
-      onSelect={toEnd}
-      onClick={toEnd}
-      className={className}
-    />
-  );
+// v6.100 — the time is picked from lists in a dialog (like the date), nothing is typed: see src/components/TimePicker.jsx
+export function TimeField(props) {
+  return <TimePicker {...props} />;
 }
 
 // v3.158 — the times of the competition and the countdown of the current stage.
