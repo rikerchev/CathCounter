@@ -178,7 +178,7 @@ export async function unitsFor(scope: string, scopeId: string, exclude: Set<stri
   if (scope === "competition") {
     const regs = await sql<RegRow[]>`
       SELECT id, participant_name, created_by_id, registered_by_email FROM competition_registrations
-      WHERE competition_id = ${scopeId} AND status <> 'cancelled' ORDER BY participant_name
+      WHERE competition_id = ${scopeId} AND status <> 'cancelled' AND COALESCE(NULLIF(to_jsonb(competition_registrations)->>'approval', ''), 'approved') = 'approved' ORDER BY participant_name
     `;
     return dedupe(await unitsOfRegistrations(regs, exclude), false);
   }
@@ -190,7 +190,7 @@ export async function unitsFor(scope: string, scopeId: string, exclude: Set<stri
   const regs = compIds.length
     ? await sql<RegRow[]>`
         SELECT id, participant_name, created_by_id, registered_by_email FROM competition_registrations
-        WHERE competition_id IN ${sql(compIds)} AND status <> 'cancelled' ORDER BY participant_name
+        WHERE competition_id IN ${sql(compIds)} AND status <> 'cancelled' AND COALESCE(NULLIF(to_jsonb(competition_registrations)->>'approval', ''), 'approved') = 'approved' ORDER BY participant_name
       `
     : [];
   const units = await unitsOfRegistrations(regs, exclude);

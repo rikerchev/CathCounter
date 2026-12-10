@@ -366,6 +366,10 @@ export const ENTITIES: Record<string, EntityDef> = {
       // v6.045 — a team competition: { size, draw, teams: [{ id, name, color }] } (JSON text, "" = not a team competition),
       // see src/lib/competitionRounds.js. Added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
       { name: "team_config", type: "string", required: false },
+      // v6.091 — the organizer approves the registrations: approval_mode "manual" ("" / NULL = no), member_list = the members of his club (JSON [{ name, phone }]).
+      // Added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
+      { name: "approval_mode", type: "string", required: false },
+      { name: "member_list", type: "string", required: false },
       // v6.048 — CatchCount League: the id of the league (Entity League) and the number of the round in it (TEXT, "1", "2", ...).
       // Added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
       { name: "league_id", type: "string", required: false },
@@ -465,6 +469,8 @@ export const ENTITIES: Record<string, EntityDef> = {
       // v6.045 — the team of the participant (id from Competition.team_config) and his place in every round (JSON text)
       { name: "team_id", type: "string", required: false },
       { name: "round_draw", type: "string", required: false },
+      // v6.091 — the approval of the organizer: "pending" / "approved" / "rejected" (NULL = approved). Added on first use; only the organizer / the administrator writes it.
+      { name: "approval", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

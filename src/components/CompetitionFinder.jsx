@@ -31,7 +31,7 @@ const SELECT_CLS = "flex h-11 w-full rounded-md border border-input bg-transpare
 const slotOf = (r) => (r.slot_type === "reserve" ? "reserve" : "main");
 
 function counts(regs, compId) {
-  const list = (regs || []).filter((r) => r.competition_id === compId && r.status !== "cancelled");
+  const list = (regs || []).filter((r) => r.competition_id === compId && r.status !== "cancelled" && r.approval !== "pending");
   return { main: list.filter((r) => slotOf(r) === "main").length, reserve: list.filter((r) => slotOf(r) === "reserve").length };
 }
 
@@ -118,7 +118,9 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
       const n = counts(fresh, registerFor.id);
       const mainFull = n.main >= registerFor.max_participants;
       const reserveFull = n.reserve >= (registerFor.max_reserves || 0);
-      if (mainFull && reserveFull) {
+      // v6.091 — with the approval of every registration the organizer decides about the places: the registration is received even when the lists look full
+      const needsApproval = registerFor.approval_mode === "manual";
+      if (mainFull && reserveFull && !needsApproval) {
         toast({ title: t("comp.noFreeSlots"), variant: "destructive" });
         return;
       }
@@ -133,7 +135,7 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
         status: "active",
       });
       toast({
-        title: slotType === "main" ? t("comp.registeredAsMainToast") : t("comp.registeredAsReserveToast"),
+        title: needsApproval ? t("ap.received") : slotType === "main" ? t("comp.registeredAsMainToast") : t("comp.registeredAsReserveToast"),
         description: `${t("comp.registerFor")} „${registerFor.title}“`,
       });
       setRegisterFor(null);
@@ -228,7 +230,7 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
             const wb = wbOf(c);
             const n = counts(registrations, c.id);
             const mainFull = n.main >= c.max_participants;
-            const allFull = mainFull && n.reserve >= (c.max_reserves || 0);
+            const allFull = c.approval_mode !== "manual" && mainFull && n.reserve >= (c.max_reserves || 0);
             const mine = matchRegistrations(registrations, c.id, user);
             const finished = competitionFinished(c);
             const live = canFollow(c, wb, registrations, user, isAdmin);
@@ -257,8 +259,8 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
                     {mine.map((r) => (
                       <div key={r.id} className="flex items-start justify-between gap-2">
                         <span className={`text-xs px-2 py-1 rounded-full font-medium flex items-center gap-1 min-w-0 ${slotOf(r) === "main" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" : "bg-sky-50 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400"}`}>
-                          {slotOf(r) === "main" ? <CheckCircle2 className="w-3 h-3 shrink-0" /> : <Clock className="w-3 h-3 shrink-0" />}
-                          <span className="truncate">{r.participant_name} — {slotOf(r) === "main" ? t("comp.registeredAsMain") : t("comp.registeredAsReserve")}</span>
+                          {slotOf(r) === "main" && r.approval !== "pending" ? <CheckCircle2 className="w-3 h-3 shrink-0" /> : <Clock className="w-3 h-3 shrink-0" />}
+                          <span className="truncate">{r.participant_name} — {r.approval === "pending" ? t("ap.waiting") : slotOf(r) === "main" ? t("comp.registeredAsMain") : t("comp.registeredAsReserve")}</span>
                         </span>
                         {!finished && <Button variant="outline" size="sm" onClick={() => unregister(r)} className="min-h-[40px] text-xs shrink-0">{t("comp.unregister")}</Button>}
                       </div>

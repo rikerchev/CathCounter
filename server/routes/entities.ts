@@ -15,6 +15,7 @@ import { isLimited, recordEvent } from "../lib/rateLimit.js";
 import { checkPhone } from "../lib/phone.js"; // v6.083
 import { checkRequestBoxes, roundConflict, syncRoundBoxes, releaseRoundBoxes, heldCells, heldPeriod } from "../lib/leagueRoundBoxes.js"; // v6.084
 import { checkRequestFields, checkOfferFields, cleanNote, validParticipants, notifyLeagueRound, leagueMayCreateCompetition } from "../lib/leagueRound.js"; // v6.081
+import { parseMembers, isMember, heldForMembers, decideSlot, notifyRegistration, MAX_PENDING } from "../lib/registrationApproval.js"; // v6.091
 
 // Best-effort cleanup of a catch's OLD photo, called only after the row
 // that used to point at it has already been updated/deleted — never lets a
@@ -109,7 +110,10 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   // v6.018 — ack_state: which messages (pause, resume, message, new times) the participant confirmed with "Разбрах" (JSON, see parseAck)
   // v6.045 — team_id (registration): the team of the participant in a team competition; round_draw (registration): his place
   // (sector + box) in EVERY round of a team competition (JSON, see src/lib/competitionRounds.js)
-  competition_registrations: ["live_catch", "ack_state", "msg_out", "catch_big", "catch_scale_fish", "team_id", "round_draw"],
+  // v6.091 — approval (registration): "pending" (waits for the organizer; takes no place and is not visible to the other users) / "approved" /
+  // "rejected" (kept as cancelled); NULL = an old registration = approved. approval_mode (competition): "manual" = the organizer approves every
+  // registration; member_list (competition): the members of his club (JSON [{ name, phone }]) - approved at once, their places held (see lib/registrationApproval.ts)
+  competition_registrations: ["live_catch", "ack_state", "msg_out", "catch_big", "catch_scale_fish", "team_id", "round_draw", "approval"],
   // v6.028 — catch_big (registration): the biggest fish of the participant per round, weighed after the race (JSON array like catch_results)
   // v6.032 — catch_scale_fish (registration): the weights of the scale fish per round when there are several (JSON list of lists)
   // v6.005 — race_times: the times of the race the organizer sets (JSON, see src/lib/competitionLink.js)
@@ -122,7 +126,7 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   // live_all (BOOLEAN): every user may open "Състезание в реално време" of it (NULL = no, only organizer / admin / participants)
   // v6.045 — team_config (TEXT): a team competition - the size of a team and the teams (JSON, see src/lib/competitionRounds.js)
   // v6.048 — league_id (TEXT, the id of a League) + league_round (TEXT, the number of the round): the competition is a round of the league
-  competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system", "team_config", "league_id", "league_round"],
+  competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system", "team_config", "league_id", "league_round", "approval_mode", "member_list"],
   // v6.081 — the request of a league to a water body and the answer of its owner (see guardLeagueRound, lib/leagueRound.ts)
   league_rounds: ["expected_participants", "date_from", "date_to", "request_note", "offer_sectors", "offer_date_from", "offer_date_to", "owner_note", "request_sectors"], // v6.084 - request_sectors: the boxes the organizer holds
 };
@@ -721,7 +725,7 @@ async function competitionInfo(competitionId: unknown): Promise<{ id: string; cr
 // the fields only the organizer / the administrator may write on a registration (results, place, payment, team, queue)
 const REGISTRATION_ORGANIZER_FIELDS = [
   "payment_status", "slot_type", "assigned_sector", "assigned_box", "box_manual", "catch_results", "catch_results_scale",
-  "catch_big", "catch_scale_fish", "team_id", "round_draw", "list_order_at",
+  "catch_big", "catch_scale_fish", "team_id", "round_draw", "list_order_at", "approval",
 ];
 // the only fields a participant writes on his own registration
 const REGISTRATION_PARTICIPANT_FIELDS = new Set(["participant_name", "participant_phone", "status", "live_catch", "ack_state", "msg_out"]);
@@ -766,11 +770,27 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
   payload.status = "active";
   payload.payment_status = "pending";
   payload.competition_id = comp.id;
-  const counts = await sql<{ slot_type: string | null; n: number }[]>`
-    SELECT slot_type, COUNT(*)::int AS n FROM competition_registrations WHERE competition_id::text = ${comp.id} AND status = 'active' GROUP BY slot_type
-  `;
-  const main = counts.find((c) => c.slot_type === "main")?.n ?? 0;
-  const reserve = counts.find((c) => c.slot_type === "reserve")?.n ?? 0;
+  // v6.091 - a competition whose organizer approves the registrations: a registration of an ordinary user waits ("pending"), unless he is on the
+  // list of the members (then he is approved at once, on the places held for the members)
+  const setup = await approvalSetup(comp.id);
+  const byOrganizer = comp.created_by_id === uid || comp.wb_owner === uid;
+  let member = false;
+  if (setup.manual && !byOrganizer) {
+    member = isMember(setup.members, payload.participant_name, payload.participant_phone);
+    if (!member) {
+      const waiting = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM competition_registrations r WHERE r.competition_id::text = ${comp.id} AND r.status = 'active' AND to_jsonb(r)->>'approval' = 'pending'`;
+      if ((waiting[0]?.n ?? 0) >= MAX_PENDING) return "Too many registrations are waiting";
+      await ensureMerchantBannerColumns("competition_registrations");
+      payload.approval = "pending";
+      payload.slot_type = "reserve"; // only shown so; it takes no place until it is approved
+      return null;
+    }
+    await ensureMerchantBannerColumns("competition_registrations");
+    payload.approval = "approved";
+  }
+  const counts = await approvedCounts(comp.id);
+  const main = counts.main;
+  const reserve = counts.reserve;
   const mainFull = main >= Number(comp.max_participants ?? 0);
   const reserveFull = reserve >= Number(comp.max_reserves ?? 0);
   let slot = payload.slot_type === "reserve" ? "reserve" : "main";
@@ -778,6 +798,78 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
   if (slot === "reserve" && reserveFull) return "No free places";
   payload.slot_type = slot;
   return null;
+}
+
+// v6.091 - the setup of the approval of a competition. to_jsonb: works also when the columns were not added yet (nothing set = no approval)
+async function approvalSetup(competitionId: string): Promise<{ manual: boolean; members: ReturnType<typeof parseMembers> }> {
+  try {
+    const rows = await sql<{ mode: string | null; members: string | null }[]>`SELECT to_jsonb(c)->>'approval_mode' AS mode, to_jsonb(c)->>'member_list' AS members FROM competitions c WHERE c.id::text = ${competitionId}`;
+    return { manual: rows[0]?.mode === "manual", members: parseMembers(rows[0]?.members) };
+  } catch {
+    return { manual: false, members: [] };
+  }
+}
+// the registrations that take a place: active and not waiting for the approval
+async function approvedCounts(competitionId: string): Promise<{ main: number; reserve: number }> {
+  const rows = await sql<{ slot_type: string | null; n: number }[]>`
+    SELECT slot_type, COUNT(*)::int AS n FROM competition_registrations r
+    WHERE r.competition_id::text = ${competitionId} AND r.status = 'active' AND COALESCE(NULLIF(to_jsonb(r)->>'approval', ''), 'approved') = 'approved'
+    GROUP BY slot_type
+  `;
+  return { main: rows.find((c) => c.slot_type === "main")?.n ?? 0, reserve: rows.find((c) => c.slot_type === "reserve")?.n ?? 0 };
+}
+
+// v6.091 - the organizer (or the administrator) approves or declines a waiting registration. Returns an error text or null; sets slot_type / status.
+// approved: the main list while it has room (the places held for the members who have not registered are kept for them), else the reserves,
+// else "No free places". declined: the registration is kept as cancelled with approval "rejected".
+async function applyApprovalChange(payload: Record<string, unknown>, existing: Record<string, any>): Promise<string | null> {
+  if (!("approval" in payload)) return null;
+  const want = payload.approval;
+  const was = String(existing.approval ?? "") || "approved";
+  if (want !== "approved" && want !== "rejected") { delete payload.approval; return null; }
+  if (was === want) { delete payload.approval; return null; }
+  if (was === "approved" && want === "rejected") return "The registration is already approved";
+  if (want === "rejected") {
+    payload.status = "cancelled";
+    delete payload.slot_type;
+    return null;
+  }
+  // approved (from pending / rejected)
+  const info = await competitionInfo(existing.competition_id);
+  if (!info) return "Competition not found";
+  const setup = await approvalSetup(info.id);
+  const counts = await approvedCounts(info.id);
+  const approvedRows = await sql<{ name: string | null; phone: string | null }[]>`
+    SELECT participant_name AS name, participant_phone AS phone FROM competition_registrations r
+    WHERE r.competition_id::text = ${info.id} AND r.status = 'active' AND COALESCE(NULLIF(to_jsonb(r)->>'approval', ''), 'approved') = 'approved' AND r.id::text <> ${String(existing.id)}
+  `;
+  const member = isMember(setup.members, existing.participant_name, existing.participant_phone);
+  const slot = decideSlot({
+    max: Number(info.max_participants ?? 0), maxReserves: Number(info.max_reserves ?? 0), main: counts.main, reserve: counts.reserve,
+    hold: heldForMembers(setup.members, approvedRows.map((r) => ({ name: r.name, phone: r.phone }))), member,
+  });
+  if (!slot) return "No free places";
+  payload.slot_type = slot;
+  payload.status = "active";
+  return null;
+}
+
+// the notice that follows a decision (called after the change is saved)
+async function noticeApproval(existing: Record<string, any>, saved: Record<string, any>, actorId: string | null): Promise<void> {
+  const was = String(existing.approval ?? "") || "approved";
+  const now = String(saved.approval ?? "") || "approved";
+  if (was === now || was === "approved") return;
+  try {
+    const rows = await sql<{ title: string | null }[]>`SELECT title FROM competitions WHERE id::text = ${String(saved.competition_id)}`;
+    const comp = { id: String(saved.competition_id), title: rows[0]?.title ?? "" };
+    if (now === "approved") await notifyRegistration(saved.slot_type === "reserve" ? "okReserve" : "okMain", saved, comp, actorId);
+    else if (now === "rejected") {
+      const info = await competitionInfo(saved.competition_id);
+      const c = await approvedCounts(String(saved.competition_id));
+      const full = !!info && c.main >= Number(info.max_participants ?? 0) && c.reserve >= Number(info.max_reserves ?? 0);
+      await notifyRegistration(full ? "full" : "no", saved, comp, actorId);
+    }
+  } catch { /* the notice must not fail the change */ }
 }
 
 // Reservation of a box (SectorReservation).
@@ -891,6 +983,17 @@ async function maskRows<T extends Record<string, any>>(entityName: string, rows:
         console.warn("[entities] could not look up the organizers for masking:", (e as Error)?.message);
       }
     }
+  }
+  // v6.091 - a registration that waits for the approval of the organizer (or was declined) is seen only by the one who made it, the organizer and the
+  // administrator: no list of participants of other users is public before the organizer has confirmed them
+  if (entityName === "CompetitionRegistration") {
+    rows = rows.filter((r) => {
+      const a = String(r.approval ?? "");
+      if (a !== "pending" && a !== "rejected") return true;
+      if (!!uid && String(r.created_by_id ?? "") === uid) return true;
+      if (!!email && lowerOf(r.registered_by_email) === email) return true;
+      return organizerKeys.has(String(r.competition_id ?? ""));
+    });
   }
   return rows.map((r) => {
     let visible = !!uid && String(r.created_by_id ?? "") === uid;
@@ -1006,7 +1109,9 @@ export async function handleEntitiesRoute(
     if (!row) return json({ error: "Not found" }, 404);
     if (!(await isAllowed(entity, "read", user, row))) return json({ error: "Forbidden" }, 403);
     if (entityName === "SessionSync") await deactivateDeadSessions([row as unknown as Record<string, any>]);
-    return json((await maskRows(entityName, [row as unknown as Record<string, any>], user))[0]);
+    const one = (await maskRows(entityName, [row as unknown as Record<string, any>], user))[0];
+    if (!one) return json({ error: "Not found" }, 404); // v6.091 - a registration that waits for the approval is not shown to others
+    return json(one);
   }
 
   // ---- CREATE: POST /api/entities/:name ----
@@ -1111,6 +1216,8 @@ export async function handleEntitiesRoute(
     if (entityName === "CompetitionRegistration") {
       const bad = await guardRegistration("update", payload, existing, user); // v6.071
       if (bad) return json({ error: bad }, 403);
+      const badApproval = await applyApprovalChange(payload, existing); // v6.091
+      if (badApproval) return json({ error: badApproval }, 403);
     }
     if (entityName === "SectorReservation") {
       const bad = await guardSectorReservation("update", payload, existing, user); // v6.071
@@ -1190,6 +1297,7 @@ export async function handleEntitiesRoute(
     if (entityName === "CompetitionRegistration" && payload.status === "cancelled" && existing.status !== "cancelled") {
       await rebalanceSafe(existing.competition_id, user?.id ?? null);
     }
+    if (entityName === "CompetitionRegistration" && "approval" in payload) await noticeApproval(existing, rows[0] as Record<string, any>, user?.id ?? null); // v6.091
     if (entityName === "Competition" && "max_participants" in payload) {
       await rebalanceSafe(sub, user?.id ?? null);
     }
@@ -1245,6 +1353,7 @@ export async function handleEntitiesRoute(
       if (payload.status === "cancelled" && existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) continue;
       await guardTeamFields(entityName, payload, existing.competition_id, user);
       if (entityName === "CompetitionRegistration" && (await guardRegistration("update", payload, existing, user))) continue; // v6.071
+      if (entityName === "CompetitionRegistration") delete payload.approval; // v6.091 - an approval is made one by one (it assigns the place and tells the participant)
       // v2.90 — same catch_results carve-out as the single-record UPDATE
       // branch above (see its comment): bulk-update is currently only used
       // by the draw/reset flows (assigned_sector/assigned_box), but nothing

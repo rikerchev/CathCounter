@@ -208,7 +208,7 @@ export async function handleFunctionsRoute(
         SELECT cr.participant_name, cr.registered_by_email, u.email AS account_email
         FROM competition_registrations cr
         LEFT JOIN users u ON u.id = cr.created_by_id
-        WHERE cr.competition_id = ${competitionId} AND cr.status = 'active'
+        WHERE cr.competition_id = ${competitionId} AND cr.status = 'active' AND COALESCE(NULLIF(to_jsonb(cr)->>'approval', ''), 'approved') = 'approved'
       `;
 
       // One email per registering ACCOUNT (the CURRENT owner via
@@ -296,7 +296,7 @@ export async function handleFunctionsRoute(
                cr.assigned_sector, cr.assigned_box
         FROM competition_registrations cr
         LEFT JOIN users u ON u.id = cr.created_by_id
-        WHERE cr.competition_id = ${competitionId} AND cr.status = 'active' AND cr.assigned_box IS NOT NULL
+        WHERE cr.competition_id = ${competitionId} AND cr.status = 'active' AND cr.assigned_box IS NOT NULL AND COALESCE(NULLIF(to_jsonb(cr)->>'approval', ''), 'approved') = 'approved'
       `;
 
       // One email per registering ACCOUNT (the CURRENT owner via
@@ -359,7 +359,7 @@ export async function handleFunctionsRoute(
 
       const myRegs = await sql<{ participant_name: string }[]>`
         SELECT participant_name FROM competition_registrations
-        WHERE competition_id = ${competitionId} AND created_by_id = ${user.id} AND status = 'active'
+        WHERE competition_id = ${competitionId} AND created_by_id = ${user.id} AND status = 'active' AND COALESCE(NULLIF(to_jsonb(competition_registrations)->>'approval', ''), 'approved') = 'approved'
       `;
       if (!myRegs.length && !isAdmin(user)) {
         return json({ error: "Трябва да сте записани за това състезание" }, 403);

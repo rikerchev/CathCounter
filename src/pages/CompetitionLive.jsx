@@ -200,7 +200,7 @@ export default function CompetitionLive() {
         base44.entities.CompetitionRegistration.list("-created_at", 1000),
         base44.entities.WaterBody.list(),
       ]);
-      setRegistrations(regs || []);
+      setRegistrations((regs || []).filter((r) => r.approval !== "pending"));
       setWaterBodies(wbs || []);
       // an announced (open) competition, or a closed one that already has results — the same rule as the list of
       // the competitions

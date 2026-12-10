@@ -146,7 +146,8 @@ export default function Competitions() {
   }, [load]);
 
   function countsFor(compId) {
-    const regs = registrations.filter((r) => r.competition_id === compId && r.status === "active");
+    // v6.091 — a registration that waits for the approval of the organizer takes no place
+    const regs = registrations.filter((r) => r.competition_id === compId && r.status === "active" && r.approval !== "pending");
     return {
       main: regs.filter((r) => r.slot_type === "main").length,
       reserve: regs.filter((r) => r.slot_type === "reserve").length,
@@ -168,7 +169,7 @@ export default function Competitions() {
   // v2.87 — every active registration for a competition (not just the
   // current account's own), used to compute standings across everyone.
   function regsFor(compId) {
-    return registrations.filter((r) => r.competition_id === compId && r.status === "active");
+    return registrations.filter((r) => r.competition_id === compId && r.status === "active" && r.approval !== "pending");
   }
 
   async function handleRegister() {
@@ -203,7 +204,9 @@ export default function Competitions() {
       const counts = countsFor(registerFor.id);
       const isMainFull = counts.main >= registerFor.max_participants;
       const isReserveFull = counts.reserve >= registerFor.max_reserves;
-      if (isMainFull && isReserveFull) {
+      // v6.091 — with the approval of every registration the places are decided by the organizer: a registration is received even when the lists look full
+      const needsApproval = registerFor.approval_mode === "manual";
+      if (isMainFull && isReserveFull && !needsApproval) {
         toast({ title: t("comp.noFreeSlots"), variant: "destructive" });
         setSubmitting(false);
         return;
@@ -233,7 +236,7 @@ export default function Competitions() {
         status: "active",
       });
       toast({
-        title: slotType === "main" ? t("comp.registeredAsMainToast") : t("comp.registeredAsReserveToast"),
+        title: needsApproval ? t("ap.received") : slotType === "main" ? t("comp.registeredAsMainToast") : t("comp.registeredAsReserveToast"),
         description: `${t("comp.registerFor")} „${registerFor.title}“`,
       });
       setRegisterFor(null);
@@ -458,7 +461,7 @@ export default function Competitions() {
                 const counts = countsFor(c.id);
                 const mainFull = counts.main >= c.max_participants;
                 const reserveFull = counts.reserve >= c.max_reserves;
-                const allFull = mainFull && reserveFull;
+                const allFull = c.approval_mode !== "manual" && mainFull && reserveFull;
                 const myRegs = myRegistrations(c.id);
                 const finished = competitionFinished(c);
                 const roundsCount = Math.max(1, c.rounds_count || 1);
@@ -586,13 +589,15 @@ export default function Competitions() {
                             <div key={r.id} className="space-y-1.5">
                               <div className="flex items-start justify-between gap-2">
                                 <span className={`text-xs px-2 py-1 rounded-full font-medium flex items-center gap-1 min-w-0 ${
-                                  r.slot_type === "main"
+                                  r.approval === "pending"
+                                    ? "bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
+                                    : r.slot_type === "main"
                                     ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
                                     : "bg-sky-50 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400"
-                                }`}>
-                                  {r.slot_type === "main" ? <CheckCircle2 className="w-3 h-3 shrink-0" /> : <Clock className="w-3 h-3 shrink-0" />}
+                                }`} data-testid={r.approval === "pending" ? "my-reg-pending" : undefined}>
+                                  {r.slot_type === "main" && r.approval !== "pending" ? <CheckCircle2 className="w-3 h-3 shrink-0" /> : <Clock className="w-3 h-3 shrink-0" />}
                                   <span className="truncate">
-                                    {r.participant_name} — {r.slot_type === "main" ? t("comp.registeredAsMain") : t("comp.registeredAsReserve")}
+                                    {r.participant_name} — {r.approval === "pending" ? t("ap.waiting") : r.slot_type === "main" ? t("comp.registeredAsMain") : t("comp.registeredAsReserve")}
                                   </span>
                                 </span>
                                 {!finished && (
@@ -723,7 +728,9 @@ export default function Competitions() {
               </label>
             </div>
             <p className="text-xs text-slate-400">
-              {registerFor && countsFor(registerFor.id).main >= registerFor.max_participants
+              {registerFor && registerFor.approval_mode === "manual"
+                ? t("ap.waiting")
+                : registerFor && countsFor(registerFor.id).main >= registerFor.max_participants
                 ? t("comp.mainFullReserve")
                 : t("comp.willBeRegistered")}
             </p>

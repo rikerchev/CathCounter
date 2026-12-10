@@ -32,7 +32,7 @@ export function useLeagueData(league, reloadKey) {
           const c = await base44.entities.Competition.get(r.competition_id);
           if (!c) continue;
           comps.push(c);
-          regs.push(...((await base44.entities.CompetitionRegistration.filter({ competition_id: c.id })) || []));
+          regs.push(...((await base44.entities.CompetitionRegistration.filter({ competition_id: c.id })) || []).filter((r) => r.approval !== "pending"));
         } catch { /* a round that cannot be read simply has no results yet */ }
       }
       if (alive) setData({ records, members, comps, regs, loaded: true });

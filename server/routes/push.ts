@@ -279,11 +279,11 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
       JOIN users u ON u.id = s.user_id
       WHERE s.user_id IN (
         SELECT r.created_by_id FROM competition_registrations r
-        WHERE r.competition_id = ${competitionId} AND r.status <> 'cancelled' AND r.created_by_id IS NOT NULL ${only1}
+        WHERE r.competition_id = ${competitionId} AND r.status <> 'cancelled' AND COALESCE(NULLIF(to_jsonb(r)->>'approval', ''), 'approved') = 'approved' AND r.created_by_id IS NOT NULL ${only1}
         UNION
         SELECT u2.id FROM users u2
         JOIN competition_registrations r2 ON lower(u2.email) = lower(r2.registered_by_email)
-        WHERE r2.competition_id = ${competitionId} AND r2.status <> 'cancelled' ${only2}
+        WHERE r2.competition_id = ${competitionId} AND r2.status <> 'cancelled' AND COALESCE(NULLIF(to_jsonb(r2)->>'approval', ''), 'approved') = 'approved' ${only2}
       )
     `;
 

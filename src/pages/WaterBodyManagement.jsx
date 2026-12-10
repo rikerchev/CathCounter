@@ -31,6 +31,8 @@ import { parseBoxMap, isGeoMap, stringifyBoxMap, findPin, normLabel as normBoxLa
 import * as RB from "@/lib/reservationBoxes";
 import MerchantBanner from "@/components/MerchantBanner";
 import PendingMerchantApprovals from "@/components/PendingMerchantApprovals";
+import PendingApprovals from "@/components/PendingApprovals";
+import { membersFromText, membersToText, parseMembers, isMemberOf } from "@/lib/memberList";
 import DialogSaveBar from "@/components/DialogSaveBar";
 import { CountryFilterSelect, MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
 import { useBannerPreview } from "@/lib/bannerPreview";
@@ -419,7 +421,7 @@ export default function WaterBodyManagement() {
     title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
     conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
     sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
-    visible_all: true, live_all: false, scoring_system: "classic", team_mode: false, team_size: "3",
+    visible_all: true, live_all: false, scoring_system: "classic", team_mode: false, team_size: "3", approval_mode: "", member_text: "",
     race_times: { settle: "", heavy: "", start: "", end: "" },
   });
   // v2.83 — editing one participant's name/phone/slot/payment status from
@@ -652,7 +654,7 @@ export default function WaterBodyManagement() {
       title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
       conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
       sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
-      visible_all: true, live_all: false, scoring_system: "classic", team_mode: false, team_size: "3",
+      visible_all: true, live_all: false, scoring_system: "classic", team_mode: false, team_size: "3", approval_mode: "", member_text: "",
     race_times: { settle: "", heavy: "", start: "", end: "" },
     });
     setShowCompForm(true);
@@ -706,6 +708,7 @@ export default function WaterBodyManagement() {
       scoring_system: comp.scoring_system === "french" ? "french" : "classic",
       team_mode: !!parseTeamConfig(comp.team_config), team_size: String(parseTeamConfig(comp.team_config)?.size || 3),
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
+      approval_mode: comp.approval_mode === "manual" ? "manual" : "", member_text: membersToText(comp.member_list),
     });
     setShowCompForm(true);
   }
@@ -740,6 +743,7 @@ export default function WaterBodyManagement() {
       scoring_system: comp.scoring_system === "french" ? "french" : "classic",
       team_mode: !!parseTeamConfig(comp.team_config), team_size: String(parseTeamConfig(comp.team_config)?.size || 3),
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
+      approval_mode: comp.approval_mode === "manual" ? "manual" : "", member_text: membersToText(comp.member_list),
     });
     setShowCompForm(true);
   }
@@ -1293,6 +1297,13 @@ export default function WaterBodyManagement() {
     // v6.008 — set when the competition is created; afterwards they are changed with the "Часове" button
     // (saving this form resets the draw, the times must not depend on it)
     if (!compEditing) payload.race_times = stringifyRaceTimes(compForm.race_times);
+    // v6.091 — approval of every registration by the organizer + the list of his members (the columns are written only when used)
+    if (compForm.approval_mode === "manual") {
+      payload.approval_mode = "manual";
+      payload.member_list = membersFromText(compForm.member_text);
+    } else if (compEditing && compEditing.approval_mode) {
+      payload.approval_mode = "";
+    }
     try {
       if (compEditing) {
         const drawnRegs = regsFor(compEditing.id).filter((r) => r.assigned_box != null);
@@ -1605,8 +1616,17 @@ export default function WaterBodyManagement() {
     }
   }
 
+  // v6.091 — a registration that still waits for the approval of the organizer takes no place and is not a participant yet
   function regsFor(compId) {
-    return registrations.filter((r) => r.competition_id === compId && r.status === "active");
+    return registrations.filter((r) => r.competition_id === compId && r.status === "active" && r.approval !== "pending");
+  }
+  function pendingFor(compId) {
+    return registrations.filter((r) => r.competition_id === compId && r.status === "active" && r.approval === "pending");
+  }
+  // the places still held for the listed members (members without an approved registration yet)
+  function heldFor(comp) {
+    const regs = regsFor(comp.id);
+    return parseMembers(comp.member_list).filter((m) => !regs.some((r) => isMemberOf([m], r.participant_name, r.participant_phone))).length;
   }
 
   // v2.91 — organizer's request: permanently delete a competition that's no
@@ -2313,6 +2333,7 @@ export default function WaterBodyManagement() {
                         <div className="flex items-center gap-3 mt-2 text-xs text-slate-500 dark:text-muted-foreground">
                           <span className="flex items-center gap-1"><Users className="w-3 h-3" /> {regs.filter((r) => r.slot_type === "main").length}/{c.max_participants}</span>
                           <span className="flex items-center gap-1"><Medal className="w-3 h-3" /> {regs.filter((r) => r.slot_type === "reserve").length}/{c.max_reserves}</span>
+                          {c.approval_mode === "manual" && pendingFor(c.id).length > 0 && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400" data-testid="pending-badge">{t("ap.badge")} · {pendingFor(c.id).length}</span>}
                           {c.scoring_system === "french" && <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400" data-testid="french-badge">{t("sc.badge")}</span>}
                           {isTeamComp(c) && <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" data-testid="team-badge">{t("team.badge")} · {parseTeamConfig(c.team_config).size}</span>}
                           {c.league_id && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400" data-testid="league-badge">{t("lg.badge")} · {t("lg.roundShort")}{c.league_round || "?"}</span>}
@@ -2747,6 +2768,22 @@ export default function WaterBodyManagement() {
               <p className="text-xs text-slate-400 dark:text-muted-foreground">{t("wb.liveAllHint")}</p>
             </div>
 
+            {/* v6.091 — every registration waits for the approval of the organizer; a club / an association lists its own members */}
+            <div className="space-y-2" data-testid="comp-approval">
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-accent/50">
+                <Label className="text-sm text-slate-700 dark:text-foreground cursor-pointer" htmlFor="comp-approval-mode">{t("ap.toggle")}</Label>
+                <Switch id="comp-approval-mode" checked={compForm.approval_mode === "manual"} onCheckedChange={(checked) => setCompForm((f) => ({ ...f, approval_mode: checked ? "manual" : "" }))} />
+              </div>
+              <p className="text-xs text-slate-400 dark:text-muted-foreground">{t("ap.hint")}</p>
+              {compForm.approval_mode === "manual" && (
+                <div className="space-y-1.5">
+                  <Label className="text-sm text-slate-700 dark:text-foreground">{t("ap.members")}</Label>
+                  <Textarea value={compForm.member_text} onChange={(e) => setCompForm((f) => ({ ...f, member_text: e.target.value }))} rows={4} data-testid="member-list-input" />
+                  <p className="text-xs text-slate-400 dark:text-muted-foreground">{t("ap.membersHint")}</p>
+                </div>
+              )}
+            </div>
+
             {/* v3.165 — announce the new competition to all users. Only when
                 creating (editing never re-sends); users who switched
                 competition notifications off are skipped server-side. */}
@@ -3135,6 +3172,16 @@ export default function WaterBodyManagement() {
             onCancel={() => closeParticipants()}
             saving={savingResults}
           />
+          {participantsFor && participantsFor.approval_mode === "manual" && (
+            <PendingApprovals
+              comp={participantsFor}
+              pending={pendingFor(participantsFor.id)}
+              mainCount={regsFor(participantsFor.id).filter((r) => r.slot_type !== "reserve").length}
+              reserveCount={regsFor(participantsFor.id).filter((r) => r.slot_type === "reserve").length}
+              held={heldFor(participantsFor)}
+              onChanged={load}
+            />
+          )}
           {participantsFor && (() => {
             const regs = regsFor(participantsFor.id);
             // v2.90 — display order: whoever hasn't been manually reordered

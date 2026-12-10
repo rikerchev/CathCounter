@@ -20,6 +20,7 @@ interface RegRow {
   registered_by_email: string | null;
   list_order_at: string | null;
   created_at: string | Date | null;
+  approval: string | null;
 }
 
 const orderKey = (r: RegRow): number => {
@@ -51,11 +52,12 @@ export async function rebalanceCompetition(
     const max = Number(comps[0].max_participants);
     if (!Number.isFinite(max) || max <= 0) return;
     const regs = await tx<RegRow[]>`
-      SELECT id, slot_type, status, participant_name, created_by_id, registered_by_email, list_order_at, created_at
+      SELECT id, slot_type, status, participant_name, created_by_id, registered_by_email, list_order_at, created_at, to_jsonb(competition_registrations)->>'approval' AS approval
         FROM competition_registrations
        WHERE competition_id = ${competitionId}
     `;
-    const active = regs.filter((r) => (r.status || "active") !== "cancelled");
+    // v6.091 - a registration that waits for the approval of the organizer takes no place and is never promoted by itself
+    const active = regs.filter((r) => (r.status || "active") !== "cancelled" && (r.approval || "approved") === "approved");
     let main = active.filter((r) => (r.slot_type || "main") !== "reserve").length;
     const reserves = active.filter((r) => r.slot_type === "reserve").sort((a, b) => orderKey(a) - orderKey(b));
     for (const r of reserves) {

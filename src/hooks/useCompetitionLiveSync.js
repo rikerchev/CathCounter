@@ -26,7 +26,7 @@ export const liveSyncDeps = {
     // v6.020 — tells the organizer's phones that a message / a scale fish alert was written to the registration
     pushInbox: (competitionId, registrationId, itemId) => base44.push.competitionInbox(competitionId, registrationId, itemId),
     // v6.013 — the participants of the competition (the provisional ranking)
-    listRegistrations: (competitionId) => base44.entities.CompetitionRegistration.filter({ competition_id: competitionId }),
+    listRegistrations: (competitionId) => base44.entities.CompetitionRegistration.filter({ competition_id: competitionId }).then((rs) => (rs || []).filter((r) => r.approval !== "pending")),
   },
 };
 

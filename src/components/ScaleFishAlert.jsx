@@ -97,7 +97,7 @@ export default function ScaleFishAlert() {
       for (const c of compsRef.current.list) {
         const regs = await base44.entities.CompetitionRegistration.filter({ competition_id: c.id });
         for (const r of regs || []) {
-          if (r.status !== "active") continue;
+          if (r.status !== "active" || r.approval === "pending") continue;
           for (const it of parseOut(r.msg_out)) {
             if (it.k === "scale" && !it.done && !it.seen && it.at && now - it.at < MAX_AGE_MS) {
               out.push({ ...it, regId: r.id, name: String(r.participant_name || "").trim() || "—", sector: String(r.assigned_sector || "").trim(), box: r.assigned_box == null ? "" : String(r.assigned_box).trim(), compId: c.id });

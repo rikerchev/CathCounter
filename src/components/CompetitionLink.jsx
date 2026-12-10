@@ -52,7 +52,7 @@ async function loadLinkData(user) {
       base44.entities.Competition.list("-date", 100),
       base44.entities.CompetitionRegistration.list("-created_at", 1000),
     ]);
-    const mine = (rs || []).filter((r) => matchRegistrations([r], r.competition_id, user).length > 0);
+    const mine = (rs || []).filter((r) => r.approval !== "pending" && matchRegistrations([r], r.competition_id, user).length > 0);
     writeCache({ at: Date.now(), comps: all || [], regs: mine });
     return { comps: all || [], regs: mine };
   } catch {
