@@ -21,7 +21,9 @@ import {
 // v6.049 — the organizer of a league (a water body owner, a venue owner, an advertiser, the administrator): the settings of the
 // league and its rounds. A round is either a competition of the organizer himself (added at once), or an INVITATION to a
 // registered water body: its owner confirms it from his own page with one of his competitions (see Leagues.jsx).
-const SELECT_CLS = "h-10 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-sm dark:bg-card dark:border-border";
+// v6.094 — a visible outline on every field (in the dark theme the usual border was almost the same as the background, the fields looked like plain text)
+const FIELD_CLS = "border-slate-300 bg-white dark:bg-slate-900 dark:border-slate-500 focus-visible:ring-cyan-500";
+const SELECT_CLS = "h-10 w-full rounded-md border border-slate-300 bg-white px-2 text-sm shadow-sm dark:bg-slate-900 dark:border-slate-500";
 
 const formOf = (l) => {
   const cfg = parseLeagueConfig(l ? l.config : null);
@@ -194,11 +196,11 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
         <div className="grid grid-cols-[1fr_7rem] gap-2">
           <div>
             <label className="text-xs text-slate-500">{t("lg.name")}</label>
-            <Input value={form.name} onChange={(e) => set({ name: e.target.value })} className="min-h-[44px]" data-testid="league-name" />
+            <Input value={form.name} onChange={(e) => set({ name: e.target.value })} className={`${FIELD_CLS} min-h-[44px]`} data-testid="league-name" />
           </div>
           <div>
             <label className="text-xs text-slate-500">{t("lg.roundsCount")}</label>
-            <Input type="number" min="1" max={MAX_LEAGUE_ROUNDS} value={form.rounds_count} onChange={(e) => set({ rounds_count: e.target.value })} className="min-h-[44px]" data-testid="league-rounds" />
+            <Input type="number" min="1" max={MAX_LEAGUE_ROUNDS} value={form.rounds_count} onChange={(e) => set({ rounds_count: e.target.value })} className={`${FIELD_CLS} min-h-[44px]`} data-testid="league-rounds" />
           </div>
         </div>
         <div>
@@ -217,7 +219,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
         {form.system === "points" && (
           <div>
             <label className="text-xs text-slate-500">{t("lg.points")}</label>
-            <Input value={form.pointsText} onChange={(e) => set({ pointsText: e.target.value })} disabled={rulesDisabled} className="min-h-[44px]" data-testid="league-points" />
+            <Input value={form.pointsText} onChange={(e) => set({ pointsText: e.target.value })} disabled={rulesDisabled} className={`${FIELD_CLS} min-h-[44px]`} data-testid="league-points" />
             <p className="text-[11px] text-slate-400 mt-1">{t("lg.pointsHint")}</p>
           </div>
         )}
@@ -231,7 +233,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
             {form.counting === "best" && (
               <label className="flex items-center gap-1.5 text-xs text-slate-500">
                 {t("lg.countBestN")}
-                <Input type="number" min="1" max={MAX_LEAGUE_ROUNDS} value={form.best} onChange={(e) => set({ best: e.target.value })} disabled={rulesDisabled} className="min-h-[40px] w-20" data-testid="league-best" />
+                <Input type="number" min="1" max={MAX_LEAGUE_ROUNDS} value={form.best} onChange={(e) => set({ best: e.target.value })} disabled={rulesDisabled} className={`${FIELD_CLS} min-h-[40px] w-20`} data-testid="league-best" />
               </label>
             )}
           </div>
@@ -269,8 +271,8 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
           <p className="text-xs font-bold text-slate-600 dark:text-muted-foreground">{t("lg.aw.edit")}</p>
           {form.awards.map((a, i) => (
             <div key={i} className="flex gap-2" data-testid="award-edit-row">
-              <Input value={a.title} onChange={(e) => set({ awards: form.awards.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} maxLength={60} placeholder={t("lg.aw.titlePh")} className="min-h-[40px]" data-testid="award-title" />
-              <Input value={a.winner} onChange={(e) => set({ awards: form.awards.map((x, j) => (j === i ? { ...x, winner: e.target.value } : x)) })} maxLength={80} placeholder={t("lg.aw.winnerPh")} className="min-h-[40px]" data-testid="award-winner" />
+              <Input value={a.title} onChange={(e) => set({ awards: form.awards.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} maxLength={60} placeholder={t("lg.aw.titlePh")} className={`${FIELD_CLS} min-h-[40px]`} data-testid="award-title" />
+              <Input value={a.winner} onChange={(e) => set({ awards: form.awards.map((x, j) => (j === i ? { ...x, winner: e.target.value } : x)) })} maxLength={80} placeholder={t("lg.aw.winnerPh")} className={`${FIELD_CLS} min-h-[40px]`} data-testid="award-winner" />
               <Button type="button" size="sm" variant="ghost" onClick={() => set({ awards: form.awards.filter((_, j) => j !== i) })} aria-label={t("lg.memberRemove")}><X className="w-4 h-4" /></Button>
             </div>
           ))}
@@ -282,23 +284,23 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
           <div className="grid grid-cols-2 gap-2">
             <div className="col-span-2">
               <label className="text-xs text-slate-500">{t("lg.div.series")}</label>
-              <Input value={form.series} onChange={(e) => set({ series: e.target.value })} maxLength={60} className="min-h-[40px]" data-testid="league-series" />
+              <Input value={form.series} onChange={(e) => set({ series: e.target.value })} maxLength={60} className={`${FIELD_CLS} min-h-[40px]`} data-testid="league-series" />
             </div>
             <div>
               <label className="text-xs text-slate-500">{t("lg.div.season")}</label>
-              <Input value={form.season} onChange={(e) => set({ season: e.target.value })} maxLength={30} className="min-h-[40px]" data-testid="league-season" />
+              <Input value={form.season} onChange={(e) => set({ season: e.target.value })} maxLength={30} className={`${FIELD_CLS} min-h-[40px]`} data-testid="league-season" />
             </div>
             <div>
               <label className="text-xs text-slate-500">{t("lg.div.level")}</label>
-              <Input type="number" min="0" max="9" value={form.level} onChange={(e) => set({ level: e.target.value })} className="min-h-[40px]" data-testid="league-level" />
+              <Input type="number" min="0" max="9" value={form.level} onChange={(e) => set({ level: e.target.value })} className={`${FIELD_CLS} min-h-[40px]`} data-testid="league-level" />
             </div>
             <div>
               <label className="text-xs text-slate-500">{t("lg.div.promote")}</label>
-              <Input type="number" min="0" max="20" value={form.promote} onChange={(e) => set({ promote: e.target.value })} className="min-h-[40px]" data-testid="league-promote" />
+              <Input type="number" min="0" max="20" value={form.promote} onChange={(e) => set({ promote: e.target.value })} className={`${FIELD_CLS} min-h-[40px]`} data-testid="league-promote" />
             </div>
             <div>
               <label className="text-xs text-slate-500">{t("lg.div.relegate")}</label>
-              <Input type="number" min="0" max="20" value={form.relegate} onChange={(e) => set({ relegate: e.target.value })} className="min-h-[40px]" data-testid="league-relegate" />
+              <Input type="number" min="0" max="20" value={form.relegate} onChange={(e) => set({ relegate: e.target.value })} className={`${FIELD_CLS} min-h-[40px]`} data-testid="league-relegate" />
             </div>
           </div>
           <p className="text-[11px] text-slate-400">{t("lg.div.hint")}</p>
@@ -346,7 +348,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
           {records.map((r) => (
             <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 dark:bg-accent p-2" data-testid="league-linked">
               <label className="text-xs text-slate-500 shrink-0">{t("lg.roundNo")}</label>
-              <Input type="number" min="1" max={MAX_LEAGUE_ROUNDS} defaultValue={r.round_no || ""} onBlur={(e) => renumber(r, e.target.value)} className="min-h-[36px] w-16 text-sm" data-testid="league-round-no" />
+              <Input type="number" min="1" max={MAX_LEAGUE_ROUNDS} defaultValue={r.round_no || ""} onBlur={(e) => renumber(r, e.target.value)} className={`${FIELD_CLS} min-h-[36px] w-16 text-sm`} data-testid="league-round-no" />
               <div className="flex-1 min-w-0">
                 <p className="truncate text-sm text-slate-700 dark:text-foreground">{r.water_body_name || t("lg.waterBody")}{r.competition_id ? ` · ${titleOf(r.competition_id) || "…"}` : ""}</p>
                 <p className={`text-[11px] ${r.status === "accepted" ? "text-emerald-600" : r.status === "declined" ? "text-red-500" : "text-amber-600"}`} data-testid="league-round-status">{statusLabel(r)}</p>
@@ -400,7 +402,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
                 <option value="team">{t("team.teamWord")}</option>
               </select>
             )}
-            <Input value={newMember.name} onChange={(e) => setNewMember((m) => ({ ...m, name: e.target.value }))} placeholder={t("lg.memberName")} className="min-h-[40px] flex-1 min-w-[10rem]" data-testid="member-name" />
+            <Input value={newMember.name} onChange={(e) => setNewMember((m) => ({ ...m, name: e.target.value }))} placeholder={t("lg.memberName")} className={`${FIELD_CLS} min-h-[40px] flex-1 min-w-[10rem]`} data-testid="member-name" />
             <Button size="sm" onClick={addMember} disabled={!newMember.name.trim()} className="bg-cyan-600 hover:bg-cyan-700 min-h-[40px]" data-testid="member-add"><UserPlus className="w-4 h-4 mr-1" /> {t("lg.memberAdd")}</Button>
           </div>
         </div>
