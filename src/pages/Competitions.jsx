@@ -524,7 +524,7 @@ export default function Competitions() {
                     )}
 
                     <div className="mt-4 space-y-2">
-                      {(user?.roles || [user?.role])?.some((r) => ["admin", "water_owner"].includes(r)) && canDrawLots(c, leagues || [], user, hasRole(user, "admin")) && (
+                      {(user?.roles || [user?.role])?.some((r) => ["admin", "water_owner"].includes(r)) && canDrawLots(c, leagues || [], user, hasRole(user, "admin")) && (hasRole(user, "admin") || c.league_id || !c.created_by_id || c.created_by_id === user?.id) && ( // v6.109 - not for the owner of the water body when somebody else organizes it
                         <Button
                           variant="outline"
                           onClick={() => handleNotify(c)}
