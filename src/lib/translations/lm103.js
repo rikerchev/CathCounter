@@ -19,7 +19,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Боксовете, номерата и местата им не се променят. Променя се само групирането в сектори; участниците запазват боксовете си и жребият не се тегли отново.",
     "lm.rs.names": "Участници (имената се редактират)",
     "lm.rs.noRegs": "Още няма одобрени записвания.",
-    "lm.rs.reserve": "резерва"
+    "lm.rs.reserve": "резерва",
+    "lm.rs.waiting": "Чакат одобрение",
+    "lm.rs.remove": "Премахни участника",
+    "lm.rs.removeConfirm": "Да премахна ли участника от кръга? Мястото му се освобождава.",
+    "lm.rs.approvalOff": "Одобрението на записванията е изключено — новите записвания влизат директно. Включи го, за да решаваш ти кой участва.",
+    "lm.rs.approvalOn": "Включи одобрение на записванията"
   },
   "en": {
     "lm.cardTitle": "Participants and registration",
@@ -40,7 +45,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "The boxes, their numbers and places never change. Only the grouping in sectors changes; the participants keep their boxes and the draw is not made again.",
     "lm.rs.names": "Participants (names can be edited)",
     "lm.rs.noRegs": "No approved registrations yet.",
-    "lm.rs.reserve": "reserve"
+    "lm.rs.reserve": "reserve",
+    "lm.rs.waiting": "Waiting for approval",
+    "lm.rs.remove": "Remove the participant",
+    "lm.rs.removeConfirm": "Remove the participant from the round? The place is freed.",
+    "lm.rs.approvalOff": "Approval of registrations is off - new registrations go in directly. Switch it on to decide who takes part.",
+    "lm.rs.approvalOn": "Switch on approval of registrations"
   },
   "cs": {
     "lm.cardTitle": "Účastníci a registrace",
@@ -61,7 +71,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Boxy, jejich čísla a místa se nemění. Mění se jen seskupení do sektorů; účastníci si ponechají své boxy a los se neopakuje.",
     "lm.rs.names": "Účastníci (jména lze upravit)",
     "lm.rs.noRegs": "Zatím žádné schválené registrace.",
-    "lm.rs.reserve": "náhradník"
+    "lm.rs.reserve": "náhradník",
+    "lm.rs.waiting": "Čekají na schválení",
+    "lm.rs.remove": "Odebrat účastníka",
+    "lm.rs.removeConfirm": "Odebrat účastníka z kola? Jeho místo se uvolní.",
+    "lm.rs.approvalOff": "Schvalování registrací je vypnuté – nové registrace vstupují přímo. Zapněte je, abyste rozhodovali, kdo se zúčastní.",
+    "lm.rs.approvalOn": "Zapnout schvalování registrací"
   },
   "de": {
     "lm.cardTitle": "Teilnehmer und Anmeldung",
@@ -82,7 +97,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Die Boxen, ihre Nummern und Plätze ändern sich nie. Nur die Gruppierung in Sektoren ändert sich; die Teilnehmer behalten ihre Boxen und es wird nicht neu gelost.",
     "lm.rs.names": "Teilnehmer (Namen sind bearbeitbar)",
     "lm.rs.noRegs": "Noch keine bestätigten Anmeldungen.",
-    "lm.rs.reserve": "Reserve"
+    "lm.rs.reserve": "Reserve",
+    "lm.rs.waiting": "Warten auf Bestätigung",
+    "lm.rs.remove": "Teilnehmer entfernen",
+    "lm.rs.removeConfirm": "Teilnehmer aus der Runde entfernen? Sein Platz wird frei.",
+    "lm.rs.approvalOff": "Die Bestätigung der Anmeldungen ist aus – neue Anmeldungen gelten direkt. Schalten Sie sie ein, um selbst zu entscheiden, wer teilnimmt.",
+    "lm.rs.approvalOn": "Bestätigung der Anmeldungen einschalten"
   },
   "es": {
     "lm.cardTitle": "Participantes e inscripción",
@@ -103,7 +123,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Los boxes, sus números y lugares no cambian. Solo cambia la agrupación en sectores; los participantes conservan sus boxes y no se vuelve a sortear.",
     "lm.rs.names": "Participantes (los nombres se pueden editar)",
     "lm.rs.noRegs": "Aún no hay inscripciones aprobadas.",
-    "lm.rs.reserve": "reserva"
+    "lm.rs.reserve": "reserva",
+    "lm.rs.waiting": "Pendientes de aprobación",
+    "lm.rs.remove": "Quitar al participante",
+    "lm.rs.removeConfirm": "¿Quitar al participante de la ronda? Su plaza queda libre.",
+    "lm.rs.approvalOff": "La aprobación de inscripciones está desactivada: las nuevas inscripciones entran directamente. Actívala para decidir quién participa.",
+    "lm.rs.approvalOn": "Activar la aprobación de inscripciones"
   },
   "fr": {
     "lm.cardTitle": "Participants et inscription",
@@ -124,7 +149,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Les postes, leurs numéros et leurs places ne changent jamais. Seul le regroupement en secteurs change ; les participants gardent leurs postes et il n'y a pas de nouveau tirage.",
     "lm.rs.names": "Participants (les noms sont modifiables)",
     "lm.rs.noRegs": "Aucune inscription approuvée pour l'instant.",
-    "lm.rs.reserve": "réserve"
+    "lm.rs.reserve": "réserve",
+    "lm.rs.waiting": "En attente d'approbation",
+    "lm.rs.remove": "Retirer le participant",
+    "lm.rs.removeConfirm": "Retirer le participant de la manche ? Sa place est libérée.",
+    "lm.rs.approvalOff": "L'approbation des inscriptions est désactivée : les nouvelles inscriptions sont directes. Activez-la pour décider qui participe.",
+    "lm.rs.approvalOn": "Activer l'approbation des inscriptions"
   },
   "hu": {
     "lm.cardTitle": "Résztvevők és jelentkezés",
@@ -145,7 +175,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "A horgászhelyek, számaik és helyük sosem változik. Csak a szektorokba csoportosítás változik; a résztvevők megtartják a helyüket, újrasorsolás nincs.",
     "lm.rs.names": "Résztvevők (a nevek szerkeszthetők)",
     "lm.rs.noRegs": "Még nincs jóváhagyott jelentkezés.",
-    "lm.rs.reserve": "tartalék"
+    "lm.rs.reserve": "tartalék",
+    "lm.rs.waiting": "Jóváhagyásra várnak",
+    "lm.rs.remove": "Résztvevő eltávolítása",
+    "lm.rs.removeConfirm": "Eltávolítod a résztvevőt a fordulóból? A helye felszabadul.",
+    "lm.rs.approvalOff": "A jelentkezések jóváhagyása ki van kapcsolva – az új jelentkezések azonnal bekerülnek. Kapcsold be, hogy te dönthess, ki vesz részt.",
+    "lm.rs.approvalOn": "Jelentkezések jóváhagyásának bekapcsolása"
   },
   "it": {
     "lm.cardTitle": "Partecipanti e iscrizione",
@@ -166,7 +201,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Le postazioni, i loro numeri e posti non cambiano mai. Cambia solo il raggruppamento in settori; i partecipanti mantengono le postazioni e non c'è un nuovo sorteggio.",
     "lm.rs.names": "Partecipanti (i nomi si possono modificare)",
     "lm.rs.noRegs": "Ancora nessuna iscrizione approvata.",
-    "lm.rs.reserve": "riserva"
+    "lm.rs.reserve": "riserva",
+    "lm.rs.waiting": "In attesa di approvazione",
+    "lm.rs.remove": "Rimuovi il partecipante",
+    "lm.rs.removeConfirm": "Rimuovere il partecipante dalla prova? Il suo posto si libera.",
+    "lm.rs.approvalOff": "L'approvazione delle iscrizioni è disattivata: le nuove iscrizioni entrano direttamente. Attivala per decidere chi partecipa.",
+    "lm.rs.approvalOn": "Attiva l'approvazione delle iscrizioni"
   },
   "mk": {
     "lm.cardTitle": "Учесници и пријавување",
@@ -187,7 +227,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Боксовите, нивните броеви и места не се менуваат. Се менува само групирањето во сектори; учесниците ги задржуваат боксовите и не се повторува жрепка.",
     "lm.rs.names": "Учесници (имињата можат да се уредуваат)",
     "lm.rs.noRegs": "Сè уште нема одобрени пријави.",
-    "lm.rs.reserve": "резерва"
+    "lm.rs.reserve": "резерва",
+    "lm.rs.waiting": "Чекаат одобрување",
+    "lm.rs.remove": "Отстрани го учесникот",
+    "lm.rs.removeConfirm": "Да го отстранам ли учесникот од колото? Неговото место се ослободува.",
+    "lm.rs.approvalOff": "Одобрувањето на пријавите е исклучено — новите пријави влегуваат директно. Вклучете го за вие да одлучувате кој учествува.",
+    "lm.rs.approvalOn": "Вклучи одобрување на пријавите"
   },
   "nl": {
     "lm.cardTitle": "Deelnemers en aanmelding",
@@ -208,7 +253,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "De boxen, hun nummers en plaatsen veranderen nooit. Alleen de groepering in sectoren verandert; deelnemers houden hun box en er wordt niet opnieuw geloot.",
     "lm.rs.names": "Deelnemers (namen zijn te bewerken)",
     "lm.rs.noRegs": "Nog geen goedgekeurde aanmeldingen.",
-    "lm.rs.reserve": "reserve"
+    "lm.rs.reserve": "reserve",
+    "lm.rs.waiting": "Wachten op goedkeuring",
+    "lm.rs.remove": "Deelnemer verwijderen",
+    "lm.rs.removeConfirm": "Deelnemer uit de ronde verwijderen? Zijn plek komt vrij.",
+    "lm.rs.approvalOff": "Goedkeuring van aanmeldingen staat uit – nieuwe aanmeldingen komen direct binnen. Zet het aan om zelf te bepalen wie meedoet.",
+    "lm.rs.approvalOn": "Goedkeuring van aanmeldingen inschakelen"
   },
   "pl": {
     "lm.cardTitle": "Uczestnicy i zapisy",
@@ -229,7 +279,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Stanowiska, ich numery i miejsca nigdy się nie zmieniają. Zmienia się tylko grupowanie w sektory; uczestnicy zachowują stanowiska i nie ma ponownego losowania.",
     "lm.rs.names": "Uczestnicy (nazwy można edytować)",
     "lm.rs.noRegs": "Brak jeszcze zatwierdzonych zgłoszeń.",
-    "lm.rs.reserve": "rezerwowy"
+    "lm.rs.reserve": "rezerwowy",
+    "lm.rs.waiting": "Czekają na zatwierdzenie",
+    "lm.rs.remove": "Usuń uczestnika",
+    "lm.rs.removeConfirm": "Usunąć uczestnika z rundy? Jego miejsce zostanie zwolnione.",
+    "lm.rs.approvalOff": "Zatwierdzanie zgłoszeń jest wyłączone – nowe zgłoszenia wchodzą od razu. Włącz je, aby samodzielnie decydować, kto bierze udział.",
+    "lm.rs.approvalOn": "Włącz zatwierdzanie zgłoszeń"
   },
   "ro": {
     "lm.cardTitle": "Participanți și înscriere",
@@ -250,7 +305,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Standurile, numerele și locurile lor nu se schimbă niciodată. Se schimbă doar gruparea în sectoare; participanții își păstrează standurile și nu se mai face tragere la sorți.",
     "lm.rs.names": "Participanți (numele pot fi editate)",
     "lm.rs.noRegs": "Încă nu există înscrieri aprobate.",
-    "lm.rs.reserve": "rezervă"
+    "lm.rs.reserve": "rezervă",
+    "lm.rs.waiting": "Așteaptă aprobarea",
+    "lm.rs.remove": "Elimină participantul",
+    "lm.rs.removeConfirm": "Elimini participantul din etapă? Locul lui se eliberează.",
+    "lm.rs.approvalOff": "Aprobarea înscrierilor este oprită – înscrierile noi intră direct. Activeaz-o ca să decizi tu cine participă.",
+    "lm.rs.approvalOn": "Activează aprobarea înscrierilor"
   },
   "ru": {
     "lm.cardTitle": "Участники и запись",
@@ -271,7 +331,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Боксы, их номера и места не меняются. Меняется только группировка по секторам; участники сохраняют свои боксы, жеребьёвка не проводится заново.",
     "lm.rs.names": "Участники (имена можно редактировать)",
     "lm.rs.noRegs": "Одобренных заявок пока нет.",
-    "lm.rs.reserve": "резерв"
+    "lm.rs.reserve": "резерв",
+    "lm.rs.waiting": "Ждут одобрения",
+    "lm.rs.remove": "Удалить участника",
+    "lm.rs.removeConfirm": "Удалить участника из этапа? Его место освободится.",
+    "lm.rs.approvalOff": "Одобрение заявок выключено — новые заявки принимаются сразу. Включите, чтобы самим решать, кто участвует.",
+    "lm.rs.approvalOn": "Включить одобрение заявок"
   },
   "sk": {
     "lm.cardTitle": "Účastníci a registrácia",
@@ -292,7 +357,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Boxy, ich čísla a miesta sa nemenia. Mení sa len zoskupenie do sektorov; účastníci si ponechajú svoje boxy a žreb sa neopakuje.",
     "lm.rs.names": "Účastníci (mená možno upravovať)",
     "lm.rs.noRegs": "Zatiaľ žiadne schválené registrácie.",
-    "lm.rs.reserve": "náhradník"
+    "lm.rs.reserve": "náhradník",
+    "lm.rs.waiting": "Čakajú na schválenie",
+    "lm.rs.remove": "Odstrániť účastníka",
+    "lm.rs.removeConfirm": "Odstrániť účastníka z kola? Jeho miesto sa uvoľní.",
+    "lm.rs.approvalOff": "Schvaľovanie registrácií je vypnuté – nové registrácie vstupujú priamo. Zapnite ho, aby ste rozhodovali, kto sa zúčastní.",
+    "lm.rs.approvalOn": "Zapnúť schvaľovanie registrácií"
   },
   "sr": {
     "lm.cardTitle": "Учесници и пријављивање",
@@ -313,7 +383,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Боксови, њихови бројеви и места се не мењају. Мења се само груписање у секторе; учесници задржавају своје боксове и жреб се не понавља.",
     "lm.rs.names": "Учесници (имена се могу уређивати)",
     "lm.rs.noRegs": "Још нема одобрених пријава.",
-    "lm.rs.reserve": "резерва"
+    "lm.rs.reserve": "резерва",
+    "lm.rs.waiting": "Чекају одобрење",
+    "lm.rs.remove": "Уклони учесника",
+    "lm.rs.removeConfirm": "Уклонити учесника из кола? Његово место се ослобађа.",
+    "lm.rs.approvalOff": "Одобравање пријава је искључено — нове пријаве улазе директно. Укључите га да ви одлучујете ко учествује.",
+    "lm.rs.approvalOn": "Укључи одобравање пријава"
   },
   "tr": {
     "lm.cardTitle": "Katılımcılar ve kayıt",
@@ -334,7 +409,12 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Boksların numaraları ve yerleri hiç değişmez. Yalnızca sektörlere gruplama değişir; katılımcılar boksunu korur ve yeniden kura çekilmez.",
     "lm.rs.names": "Katılımcılar (isimler düzenlenebilir)",
     "lm.rs.noRegs": "Henüz onaylanmış kayıt yok.",
-    "lm.rs.reserve": "yedek"
+    "lm.rs.reserve": "yedek",
+    "lm.rs.waiting": "Onay bekleyenler",
+    "lm.rs.remove": "Katılımcıyı kaldır",
+    "lm.rs.removeConfirm": "Katılımcı turdan kaldırılsın mı? Yeri boşalır.",
+    "lm.rs.approvalOff": "Kayıt onayı kapalı – yeni kayıtlar doğrudan girer. Kimin katılacağına siz karar vermek için açın.",
+    "lm.rs.approvalOn": "Kayıt onayını aç"
   },
   "uk": {
     "lm.cardTitle": "Учасники та запис",
@@ -355,6 +435,11 @@ export const lm103Translations = {
     "lm.rs.sectorsNote": "Бокси, їхні номери та місця не змінюються. Змінюється лише групування за секторами; учасники зберігають свої бокси, жеребкування не проводиться знову.",
     "lm.rs.names": "Учасники (імена можна редагувати)",
     "lm.rs.noRegs": "Схвалених заявок ще немає.",
-    "lm.rs.reserve": "резерв"
+    "lm.rs.reserve": "резерв",
+    "lm.rs.waiting": "Чекають схвалення",
+    "lm.rs.remove": "Видалити учасника",
+    "lm.rs.removeConfirm": "Видалити учасника з етапу? Його місце звільниться.",
+    "lm.rs.approvalOff": "Схвалення заявок вимкнено — нові заявки приймаються одразу. Увімкніть, щоб самим вирішувати, хто бере участь.",
+    "lm.rs.approvalOn": "Увімкнути схвалення заявок"
   },
 };

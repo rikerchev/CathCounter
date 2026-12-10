@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, Loader2, Lock } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Loader2, Lock, UserCheck, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +44,7 @@ export default function LeagueRoundSettings({ comp, onChanged }) {
   useEffect(() => { if (open) loadRegs(); }, [open, loadRegs]);
 
   const active = regs.filter((r) => r.status === "active");
+  const waiting = active.filter((r) => r.approval === "pending").sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const placed = active.filter((r) => r.approval !== "pending" && r.approval !== "rejected");
   const drawn = placed.filter((r) => r.assigned_box != null && r.assigned_box !== "");
   const reload = async () => { await loadRegs(); if (onChanged) await onChanged(); };
@@ -95,6 +96,45 @@ export default function LeagueRoundSettings({ comp, onChanged }) {
     }
   }
 
+  // the waiting registrations are decided HERE too, whether the approval is on or not (a registration that waits stays visible until it is decided)
+  async function decide(r, approval) {
+    setBusy(true);
+    try {
+      await base44.entities.CompetitionRegistration.update(r.id, { approval });
+      toast({ title: t("ap.done") });
+    } catch (e) {
+      toast({ title: /No free places/i.test(String(e.message)) ? t("ap.noPlaces") : t("lg.error"), description: /No free places/i.test(String(e.message)) ? undefined : e.message, variant: "destructive" });
+    } finally {
+      setBusy(false);
+      await reload();
+    }
+  }
+  async function removeReg(r) {
+    if (!window.confirm(t("lm.rs.removeConfirm"))) return;
+    setBusy(true);
+    try {
+      await base44.entities.CompetitionRegistration.delete(r.id);
+      toast({ title: t("ap.done") });
+    } catch (e) {
+      toast({ title: t("lg.error"), description: e.message, variant: "destructive" });
+    } finally {
+      setBusy(false);
+      await reload();
+    }
+  }
+  async function enableApproval() {
+    setBusy(true);
+    try {
+      await base44.entities.Competition.update(comp.id, { approval_mode: "manual" });
+      toast({ title: t("ap.done") });
+    } catch (e) {
+      toast({ title: t("lg.error"), description: e.message, variant: "destructive" });
+    } finally {
+      setBusy(false);
+      await reload();
+    }
+  }
+
   return (
     <div className="w-full basis-full" data-testid="round-settings">
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex items-center gap-1 text-xs text-cyan-700 dark:text-cyan-400 underline min-h-[32px]" data-testid="round-settings-toggle" aria-expanded={open}>
@@ -126,12 +166,35 @@ export default function LeagueRoundSettings({ comp, onChanged }) {
             </Button>
           </fieldset>
           <div className="space-y-1.5" data-testid="round-participants">
+            {comp.approval_mode !== "manual" && (
+              <div className="rounded-lg bg-slate-50 dark:bg-accent p-2.5 space-y-1.5" data-testid="round-approval-off">
+                <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{t("lm.rs.approvalOff")}</p>
+                <Button size="sm" variant="outline" disabled={busy || ended} onClick={enableApproval} className="min-h-[40px]" data-testid="round-approval-enable">{t("lm.rs.approvalOn")}</Button>
+              </div>
+            )}
+            {waiting.length > 0 && (
+              <div className="rounded-xl border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-900/10 p-2.5 space-y-1.5" data-testid="round-waiting">
+                <p className="text-sm font-semibold text-amber-900 dark:text-amber-300 flex items-center gap-1.5"><UserCheck className="w-4 h-4" /> {t("lm.rs.waiting")} ({waiting.length})</p>
+                {waiting.map((r, i) => (
+                  <div key={r.id} className="flex items-center gap-2 rounded-lg bg-white dark:bg-card px-2.5 py-2" data-testid="round-waiting-row">
+                    <span className="text-xs text-slate-400 w-5 shrink-0">{i + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm text-slate-800 dark:text-foreground truncate">{r.participant_name}</p>
+                      {r.participant_phone && <p className="text-xs text-slate-400 truncate">{r.participant_phone}</p>}
+                    </div>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => decide(r, "approved")} className="min-h-[36px] text-xs text-emerald-700" data-testid="round-waiting-approve"><Check className="w-3.5 h-3.5 mr-1" />{t("ap.approve")}</Button>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => decide(r, "rejected")} className="min-h-[36px] text-xs text-red-600" data-testid="round-waiting-reject"><X className="w-3.5 h-3.5 mr-1" />{t("ap.reject")}</Button>
+                  </div>
+                ))}
+              </div>
+            )}
             <p className="text-sm font-bold text-slate-800 dark:text-foreground">{t("lm.rs.names")} ({placed.length})</p>
             {placed.length === 0 && <p className="text-xs text-slate-400">{t("lm.rs.noRegs")}</p>}
             {placed.map((r) => (
               <div key={`${r.id}-${r.participant_name}`} className="flex items-center gap-2" data-testid="round-participant-row">
                 <Input defaultValue={r.participant_name} maxLength={80} onBlur={(e) => rename(r, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} aria-label={t("lm.rename")} className="min-h-[40px] flex-1 min-w-0" data-testid="round-participant-name" />
-                <span className="text-[11px] text-slate-500 shrink-0 w-16 text-right" data-testid="round-participant-box">{r.assigned_box != null && r.assigned_box !== "" ? `${r.assigned_sector || ""}${r.assigned_sector ? "-" : ""}${r.assigned_box}` : r.slot_type === "reserve" ? t("lm.rs.reserve") : "—"}</span>
+                <span className="text-[11px] text-slate-500 shrink-0 w-14 text-right" data-testid="round-participant-box">{r.assigned_box != null && r.assigned_box !== "" ? `${r.assigned_sector || ""}${r.assigned_sector ? "-" : ""}${r.assigned_box}` : r.slot_type === "reserve" ? t("lm.rs.reserve") : "—"}</span>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => removeReg(r)} aria-label={t("lm.rs.remove")} title={t("lm.rs.remove")} className="shrink-0" data-testid="round-participant-remove"><X className="w-4 h-4" /></Button>
               </div>
             ))}
           </div>
