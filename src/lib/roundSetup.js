@@ -25,36 +25,61 @@ export function renameGroup(groups, id, name) {
   return groups.map((g) => (g.id === id ? { ...g, name } : g));
 }
 
-/** A box goes to another sector (the number does not change). */
-export function moveBox(groups, box, fromId, toId) {
-  if (fromId === toId) return groups;
-  return groups.map((g) => {
-    if (g.id === fromId) return { ...g, boxes: g.boxes.filter((b) => b !== box) };
-    if (g.id === toId) return { ...g, boxes: [...g.boxes, box].sort(byNumber) };
-    return g;
-  });
+const keyOf = (b) => String(b).trim().toLowerCase();
+
+/** The chosen boxes that are in no sector of the competition (numbers, sorted): the pool the organizer takes boxes from. */
+export function poolOf(chosen, groups) {
+  const left = (chosen || []).flatMap((s) => s.boxes.map(String));
+  for (const g of groups || []) {
+    for (const b of g.boxes) {
+      const i = left.findIndex((x) => keyOf(x) === keyOf(b));
+      if (i >= 0) left.splice(i, 1);
+    }
+  }
+  return left.sort(byNumber);
 }
 
-/** All the boxes of one sector go to another (A + B = A); the first one stays and keeps its name. */
-export function mergeGroup(groups, fromId, toId) {
-  if (fromId === toId) return groups;
-  const from = groups.find((g) => g.id === fromId);
-  if (!from) return groups;
-  return groups.filter((g) => g.id !== fromId).map((g) => (g.id === toId ? { ...g, boxes: [...g.boxes, ...from.boxes].sort(byNumber) } : g));
+/** A box of the pool goes into a sector (a sector never holds the same number twice). */
+export function addBoxTo(groups, id, box) {
+  return groups.map((g) => (g.id === id && !g.boxes.some((b) => keyOf(b) === keyOf(box)) ? { ...g, boxes: [...g.boxes, String(box)].sort(byNumber) } : g));
 }
 
-/** A new empty sector with a name nobody has yet (A, B, C ...). */
+/** A box leaves its sector (it goes back to the pool). */
+export function removeBoxFrom(groups, id, box) {
+  return groups.map((g) => (g.id === id ? { ...g, boxes: g.boxes.filter((b) => b !== box) } : g));
+}
+
+/** One cell of a sector takes another box of the pool (the old one goes back to the pool). */
+export function swapBox(groups, id, oldBox, newBox) {
+  return groups.map((g) => (g.id === id && !g.boxes.some((b) => b !== oldBox && keyOf(b) === keyOf(newBox)) ? { ...g, boxes: g.boxes.map((b) => (b === oldBox ? String(newBox) : b)).sort(byNumber) } : g));
+}
+
+/** The number of boxes of a sector (like the box count of the normal form): more = the lowest boxes of the pool, fewer = the last ones go back. */
+export function setCount(groups, chosen, id, n) {
+  const g = groups.find((x) => x.id === id);
+  if (!g) return groups;
+  const want = Math.max(0, Math.round(Number(n)) || 0);
+  if (want <= g.boxes.length) return groups.map((x) => (x.id === id ? { ...x, boxes: x.boxes.slice(0, want) } : x));
+  const have = new Set(g.boxes.map(keyOf));
+  const add = poolOf(chosen, groups).filter((b) => { const k = keyOf(b); if (have.has(k)) return false; have.add(k); return true; }).slice(0, want - g.boxes.length);
+  return groups.map((x) => (x.id === id ? { ...x, boxes: [...x.boxes, ...add].sort(byNumber) } : x));
+}
+
+const CYR = "АБВГДЕЖЗИКЛМНОПРСТУФ".split("");
+const LAT = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+/** A new empty sector with a name nobody has yet: the next letter in the alphabet of the other sectors (А, Б, В ... or A, B, C ...). */
 export function addGroup(groups) {
   const used = new Set(groups.map((g) => String(g.name).trim().toLowerCase()));
-  let n = groups.length;
+  const cyr = groups.some((g) => /^[\u0400-\u04FF]/.test(String(g.name).trim()));
+  const abc = cyr ? CYR : LAT;
+  let n = 0;
   let name = "";
-  do { name = String.fromCharCode(65 + (n % 26)) + (n >= 26 ? String(Math.floor(n / 26)) : ""); n++; } while (used.has(name.toLowerCase()));
+  do { name = abc[n % abc.length] + (n >= abc.length ? String(Math.floor(n / abc.length)) : ""); n++; } while (used.has(name.toLowerCase()));
   return [...groups, { id: newId(), name, boxes: [] }];
 }
 
-export const removeGroup = (groups, id) => groups.filter((g) => g.id !== id || g.boxes.length > 0);
-
-const keyOf = (b) => String(b).trim().toLowerCase();
+/** A sector is taken away (its boxes are back in the pool); the last one stays. */
+export const removeGroup = (groups, id) => (groups.length > 1 ? groups.filter((g) => g.id !== id) : groups);
 
 /** The same boxes (by number) in both lists - nothing added, nothing lost. */
 export function sameBoxes(a, b) {
