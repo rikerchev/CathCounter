@@ -261,6 +261,8 @@ export default function CompetitionLive() {
   const canManage = !!comp && (isAdmin || (!!user?.id && (comp.created_by_id === user.id || wb?.created_by_id === user.id)));
   // v6.092 - the draw of a round of a league: the organizer of the league (and the administrator)
   const canDraw = !!comp && !!comp.league_id && canDrawLots(comp, leagues, user, isAdmin);
+  // v6.107 - the same card with the button "Тегли жребий" in EVERY competition: a round of a league - its organizer; any other - its organizer / the owner of the water body
+  const showDrawCard = !!comp && (comp.league_id ? canDraw : canManage);
   // v6.018 — the last message of the organizer (pause / resume / message / new times) and who has confirmed it
   const ackEvent = useMemo(() => (canManage ? latestEvent(comp) : null), [canManage, comp]);
   const rows = useMemo(() => {
@@ -538,7 +540,7 @@ export default function CompetitionLive() {
           {canManage && <FrenchSectorWarning comp={comp} sectors={parseSectorsConfig(comp.sectors_config)} regs={compRegs} />}
 
           {/* v6.092 — the draw of the lots of a round of a league: only the organizer of the league (and the administrator) */}
-          {canDraw && !competitionEnded(comp) && <LeagueDrawCard key={comp.id} comp={comp} regs={compRegs} onDone={() => load(true)} />}
+          {showDrawCard && !competitionEnded(comp) && <LeagueDrawCard key={comp.id} comp={comp} regs={compRegs} onDone={() => load(true)} />}
 
           {/* v6.101 — the approval of the registrations for a round of a league: the organizer of the league (and the administrator) decide, not the owner of the water body */}
           {canDraw && !!comp.league_id && !competitionEnded(comp) && <LeagueApprovalCard key={`ap-${comp.id}`} comp={comp} regs={compRegs} onChanged={() => load(true)} />}
