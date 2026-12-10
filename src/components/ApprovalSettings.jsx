@@ -39,7 +39,7 @@ export function ApprovalFields({ mode, text, onMode, onText, prefix = "ap", swit
 export const approvalPayload = (mode, text) => (mode === "manual" ? { approval_mode: "manual", member_list: membersFromText(text) } : {});
 
 /** "Състезание в реално време" of the organizer of the league: change the approval and decide on the waiting registrations. */
-export default function LeagueApprovalCard({ comp, regs, onChanged }) {
+export default function LeagueApprovalCard({ comp, regs, onChanged, hideQueue = false }) {
   const { t } = useLanguage();
   const { toast } = useToast();
   const [mode, setMode] = useState(comp.approval_mode === "manual" ? "manual" : "");
@@ -74,14 +74,14 @@ export default function LeagueApprovalCard({ comp, regs, onChanged }) {
           </Button>
         )}
       </div>
-      <PendingApprovals
+      {!hideQueue && <PendingApprovals
         comp={comp}
         pending={pending}
         mainCount={placed.filter((r) => r.slot_type !== "reserve").length}
         reserveCount={placed.filter((r) => r.slot_type === "reserve").length}
         held={held}
         onChanged={onChanged}
-      />
+      />}
     </div>
   );
 }

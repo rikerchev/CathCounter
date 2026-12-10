@@ -15,6 +15,8 @@ import { parseSectorsConfig, sectorsSignature, stringifySectorsConfig } from "@/
 import { MAX_TEAM_SIZE, MIN_TEAM_SIZE, parseTeamConfig, stringifyTeamConfig } from "@/lib/competitionRounds";
 import { parseRaceTimes, stringifyRaceTimes } from "@/lib/competitionLink";
 import { parseCatchResults } from "@/lib/competitionResults";
+import PendingApprovals from "@/components/PendingApprovals";
+import { parseMembers, isMemberOf } from "@/lib/memberList";
 
 // v6.103 — "Настройки на кръга" in the menu of the league (the organizer and the administrator): everything the organizer decides about the competition of a
 // round, in ONE place and ONE save: the approval of the registrations, the times of the race, the system of scoring (classic / French), the type (individual /
@@ -47,6 +49,7 @@ export default function LeagueRoundSettings({ comp, onChanged }) {
   const waiting = active.filter((r) => r.approval === "pending").sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const placed = active.filter((r) => r.approval !== "pending" && r.approval !== "rejected");
   const drawn = placed.filter((r) => r.assigned_box != null && r.assigned_box !== "");
+  const held = parseMembers(comp.member_list).filter((m) => !placed.some((r) => isMemberOf([m], r.participant_name, r.participant_phone))).length;
   const reload = async () => { await loadRegs(); if (onChanged) await onChanged(); };
 
   async function save() {
@@ -96,6 +99,19 @@ export default function LeagueRoundSettings({ comp, onChanged }) {
     }
   }
 
+  async function enableApproval() {
+    setBusy(true);
+    try {
+      await base44.entities.Competition.update(comp.id, { approval_mode: "manual" });
+      toast({ title: t("ap.done") });
+    } catch (e) {
+      toast({ title: t("lg.error"), description: e.message, variant: "destructive" });
+    } finally {
+      setBusy(false);
+      await reload();
+    }
+  }
+
   async function removeReg(r) {
     if (!window.confirm(t("lm.rs.removeConfirm"))) return;
     setBusy(true);
@@ -118,7 +134,25 @@ export default function LeagueRoundSettings({ comp, onChanged }) {
       {open && (
         <div className="mt-2 space-y-3 rounded-xl border border-slate-200 dark:border-border bg-white dark:bg-card p-3" data-testid="round-settings-body">
           {ended && <p className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1" data-testid="round-settings-ended"><Lock className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {t("lm.rs.ended")}</p>}
-          <LeagueApprovalCard comp={comp} regs={regs} onChanged={reload} />
+          <div className="space-y-2" data-testid="round-participants">
+            {comp.approval_mode !== "manual" && !ended && (
+              <div className="rounded-xl border border-slate-200 dark:border-border p-3 space-y-2" data-testid="round-approval-off">
+                <p className="text-xs text-slate-600 dark:text-muted-foreground">{t("lm.rs.approvalOff")}</p>
+                <Button size="sm" disabled={busy} onClick={enableApproval} className="bg-cyan-600 hover:bg-cyan-700 min-h-[40px]" data-testid="round-approval-enable">{t("lm.rs.approvalOn")}</Button>
+              </div>
+            )}
+            <PendingApprovals comp={comp} pending={waiting} mainCount={placed.filter((r) => r.slot_type !== "reserve").length} reserveCount={placed.filter((r) => r.slot_type === "reserve").length} held={held} onChanged={reload} />
+            <p className="text-sm font-bold text-slate-800 dark:text-foreground">{t("lm.rs.names")} ({placed.length})</p>
+            {placed.length === 0 && <p className="text-xs text-slate-400">{t("lm.rs.noRegs")}</p>}
+            {placed.map((r) => (
+              <div key={`${r.id}-${r.participant_name}`} className="flex items-center gap-2" data-testid="round-participant-row">
+                <Input defaultValue={r.participant_name} maxLength={80} onBlur={(e) => rename(r, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} aria-label={t("lm.rename")} className="min-h-[40px] flex-1 min-w-0" data-testid="round-participant-name" />
+                <span className="text-[11px] text-slate-500 shrink-0 w-14 text-right" data-testid="round-participant-box">{r.assigned_box != null && r.assigned_box !== "" ? `${r.assigned_sector || ""}${r.assigned_sector ? "-" : ""}${r.assigned_box}` : r.slot_type === "reserve" ? t("lm.rs.reserve") : "—"}</span>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => removeReg(r)} aria-label={t("lm.rs.remove")} title={t("lm.rs.remove")} className="shrink-0" data-testid="round-participant-remove"><X className="w-4 h-4" /></Button>
+              </div>
+            ))}
+          </div>
+          <LeagueApprovalCard key={comp.approval_mode || "off"} comp={comp} regs={regs} onChanged={reload} hideQueue />
           <fieldset disabled={ended || busy} className="space-y-3 min-w-0">
             <RaceTimesFields value={times} onChange={setTimes} />
             <div className="space-y-1.5" data-testid="round-type">
@@ -140,17 +174,6 @@ export default function LeagueRoundSettings({ comp, onChanged }) {
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : t("lm.rs.save")}
             </Button>
           </fieldset>
-          <div className="space-y-1.5" data-testid="round-participants">
-            <p className="text-sm font-bold text-slate-800 dark:text-foreground">{t("lm.rs.names")} ({placed.length})</p>
-            {placed.length === 0 && <p className="text-xs text-slate-400">{t("lm.rs.noRegs")}</p>}
-            {placed.map((r) => (
-              <div key={`${r.id}-${r.participant_name}`} className="flex items-center gap-2" data-testid="round-participant-row">
-                <Input defaultValue={r.participant_name} maxLength={80} onBlur={(e) => rename(r, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} aria-label={t("lm.rename")} className="min-h-[40px] flex-1 min-w-0" data-testid="round-participant-name" />
-                <span className="text-[11px] text-slate-500 shrink-0 w-14 text-right" data-testid="round-participant-box">{r.assigned_box != null && r.assigned_box !== "" ? `${r.assigned_sector || ""}${r.assigned_sector ? "-" : ""}${r.assigned_box}` : r.slot_type === "reserve" ? t("lm.rs.reserve") : "—"}</span>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => removeReg(r)} aria-label={t("lm.rs.remove")} title={t("lm.rs.remove")} className="shrink-0" data-testid="round-participant-remove"><X className="w-4 h-4" /></Button>
-              </div>
-            ))}
-          </div>
         </div>
       )}
     </div>
