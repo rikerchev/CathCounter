@@ -5,7 +5,7 @@ import { parseSectorsConfig } from "./competitionSectors";
 import {
   combinedResults, totalCatchWeight, hasAnyResult, rankByPenaltyAndWeight,
 } from "./competitionResults";
-import { findPin, normLabel } from "./boxMap";
+import { findPinLoose, normLabel } from "./boxMap";
 import { parseLiveCatch, parseAck, parseAckMan, matchRegistrations } from "./competitionLink";
 import { parseOut } from "./compInbox";
 
@@ -182,7 +182,7 @@ export function rowsByPin(map, rows) {
   if (!map) return out;
   for (const r of rows) {
     if (!isAssigned(r)) continue;
-    const pin = findPin(map, r.sector, r.box);
+    const pin = findPinLoose(map, r.sector, r.box); // v6.097 - a regrouped sector of a league round
     if (pin) out.set(normLabel(pin.label), r);
   }
   return out;

@@ -247,6 +247,10 @@ export const ENTITIES: Record<string, EntityDef> = {
       // v6.084 — the boxes the organizer holds for the round (JSON like Competition.sectors_config, chosen from the scheme of the water body); the
       // reservations that hold them are written by the server only (lib/leagueRoundBoxes.ts)
       { name: "request_sectors", type: "string", required: false },
+      // v6.097 — how the competition of the round will be: the sectors (the same boxes as request_sectors, grouped / named as the organizer wants)
+      // and the system of scoring; checked in lib/leagueRoundBoxes.ts (checkCompSetup)
+      { name: "comp_sectors", type: "string", required: false },
+      { name: "comp_scoring", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

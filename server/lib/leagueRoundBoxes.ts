@@ -118,6 +118,33 @@ export async function checkRequestBoxes(payload: Record<string, any>): Promise<s
   return null;
 }
 
+/**
+ * v6.097 — the setup of the competition of a round the organizer writes with the request: `comp_scoring` ("classic" / "french") and `comp_sectors`
+ * (the SAME boxes as `request_sectors` - by number - only grouped and named as he wants). A wrong value is an error; an empty one is removed.
+ * `requestSectors` is the (held) request of the round. Returns an error text or null; on success the fields hold clean values.
+ */
+export function checkCompSetup(payload: Record<string, any>, requestSectors: unknown): string | null {
+  if ("comp_scoring" in payload) {
+    const v = payload.comp_scoring;
+    if (v == null || v === "") delete payload.comp_scoring;
+    else if (v !== "classic" && v !== "french") return "Bad scoring system";
+  }
+  if ("comp_sectors" in payload) {
+    const v = payload.comp_sectors;
+    if (v == null || v === "") { delete payload.comp_sectors; return null; }
+    if (!offerCount(v)) return "The sectors of the competition are not usable";
+    const asked = parseSectors(requestSectors);
+    if (asked.length === 0) return "The sectors of the competition need a request with boxes";
+    const flat = (l: BoxSector[]) => l.flatMap((s) => s.boxes.map((b) => b.trim().toLowerCase())).sort();
+    const grouped = parseSectors(v);
+    const a = flat(asked);
+    const b = flat(grouped);
+    if (a.length !== b.length || a.some((x, i) => x !== b[i])) return "The competition must have exactly the boxes of the request";
+    payload.comp_sectors = JSON.stringify(grouped);
+  }
+  return null;
+}
+
 /** The (day, label) pairs of the round that somebody else already holds ("Box already reserved: A-3 (10.12.2026)"), or null when all are free. */
 export async function roundConflict(round: Record<string, any>): Promise<string | null> {
   const cells = heldCells(round);

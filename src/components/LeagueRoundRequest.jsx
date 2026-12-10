@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, Send, X } from "lucide-react";
+import { Loader2, Map as MapIcon, Plus, Send, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { parseSectorsConfig } from "@/lib/competitionSectors";
+import RoundSetup from "@/components/RoundSetup";
+import RoundBoxMapDialog from "@/components/RoundBoxMapDialog";
+import { parseBoxMap } from "@/lib/boxMap";
+import { cleanScoring, groupsFromChosen, regroupError, sectorsOfGroups } from "@/lib/roundSetup";
 import { MAX_ROUND_SECTORS, boxLabel, countsOf, daysBetween, localStart, offerError, offerSectors, offerText, periodText, pickedSectors, resizeBoxes, roundStart, schemeOf, takenCells } from "@/lib/leagueRound";
 
 // v6.081 — the organizer of a league asks the owner of a registered water body for a round (how many competitors, which days). The owner
@@ -25,6 +29,9 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
   const [own, setOwn] = useState(() => [{ name: "A", boxes: resizeBoxes([], 10) }]); // the sectors the organizer writes when the water has no scheme
   const [reservations, setReservations] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [scoring, setScoring] = useState("classic"); // v6.097 - the system of scoring of the competition
+  const [groups, setGroups] = useState(null); // v6.097 - the grouping of the chosen boxes in sectors of the competition (null = as in the water)
+  const [mapOpen, setMapOpen] = useState(false); // v6.097 - the map of the boxes (look and choose, nothing can be moved)
   const [oc, setOc] = useState({}); // v6.090 — what the organizer typed for the competition of his own water (title, fishing type, start, places); the rest is a default
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const w = waterBodies.find((x) => x.id === f.wb);
@@ -55,6 +62,12 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
 
   const chosen = scheme.length > 0 ? pickedSectors(scheme, picked) : own.filter((s) => String(s.name || "").trim() && s.boxes.length > 0);
   const counts = countsOf(chosen);
+  // v6.097 - a new choice of boxes starts the grouping again from the sectors of the water
+  const chosenKey = offerText(chosen);
+  useEffect(() => { setGroups(null); }, [chosenKey]);
+  const finalSectors = groups ? sectorsOfGroups(groups) : chosen;
+  const setupError = groups ? regroupError(chosen, finalSectors) : null;
+  const hasMap = scheme.length > 0 && !!parseBoxMap(w && w.box_map);
   const toggle = (sector, box) => setPicked((cur) => { const next = new Set(cur); const k = `${sector}|${box}`; if (next.has(k)) next.delete(k); else next.add(k); return next; });
   const toggleSector = (s) => setPicked((cur) => {
     const free = s.boxes.filter((b) => !isTaken(s.name, b));
@@ -65,7 +78,7 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
   });
   const patchOwn = (i, patch) => setOwn((list) => list.map((s, k) => (k === i ? { ...s, ...patch } : s)));
   const ownError = scheme.length === 0 && f.wb ? offerError(own) : null;
-  const ready = !!w && days.length > 0 && counts.boxes > 0 && !ownError;
+  const ready = !!w && days.length > 0 && counts.boxes > 0 && !ownError && !setupError;
   // v6.090 — the competition of an own water: defaults from the league, the days and the boxes; the organizer may change them
   const lastFishing = ((comps || []).find((c) => w && c.water_body_id === w.id && c.fishing_type) || {}).fishing_type || "";
   const own_ = {
@@ -91,11 +104,11 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
         max_participants: Math.round(Number(own_.max)),
         max_reserves: 5,
         date: new Date(own_.start).toISOString(),
-        sectors_config: offerText(chosen),
+        sectors_config: offerText(finalSectors),
         rounds_count: 1,
         visible_all: true,
         live_all: false,
-        scoring_system: "classic",
+        scoring_system: cleanScoring(scoring),
         status: "open",
         league_id: league.id,
         league_round: String(nextNo),
@@ -106,6 +119,7 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
       });
       toast({ title: t("lg.req.createdOk") });
       setF({ wb: "", from: "", to: "", note: "" });
+      setScoring("classic");
       setOc({});
       if (onSent) await onSent();
     } catch (e) {
@@ -124,9 +138,11 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
       await base44.entities.LeagueRound.create({
         league_id: league.id, round_no: nextNo, water_body_id: w.id, water_body_name: w.name || "", status: "invited",
         request_sectors: offerText(chosen), date_from: f.from, date_to: f.to || f.from, request_note: f.note.trim(),
+        comp_scoring: cleanScoring(scoring), ...(groups ? { comp_sectors: offerText(finalSectors) } : {}),
       });
       toast({ title: t("lg.req.sent") });
       setF({ wb: "", from: "", to: "", note: "" });
+      setScoring("classic");
       if (onSent) await onSent();
     } catch (e) {
       toast({ title: t("lg.error"), description: /already reserved/i.test(e.message || "") ? t("lg.req.boxTaken") : e.message, variant: "destructive" });
@@ -155,7 +171,14 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
       {f.from && days.length === 0 && <p className="text-[11px] text-amber-700 dark:text-amber-400" data-testid="request-days-bad">{t("lg.req.maxDays")}</p>}
       {w && (
         <div className="space-y-1.5" data-testid="request-boxes">
-          <p className="text-[11px] font-bold text-slate-500">{t("lg.req.pickBoxes")}</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-bold text-slate-500">{t("lg.req.pickBoxes")}</p>
+            {hasMap && (
+              <button type="button" onClick={() => setMapOpen(true)} className="inline-flex items-center gap-1 text-[11px] text-cyan-700 underline" data-testid="request-open-map">
+                <MapIcon className="w-3.5 h-3.5" />{t("rr.map.open")}
+              </button>
+            )}
+          </div>
           {scheme.length > 0 ? scheme.map((s) => (
             <div key={s.name} className="space-y-1" data-testid="request-sector">
               <div className="flex items-center justify-between gap-2">
@@ -201,7 +224,11 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
             </div>
           )}
           <p className="text-[11px] text-slate-500" data-testid="request-selected">{t("lg.req.selected").replace("{boxes}", String(counts.boxes)).replace("{sectors}", String(counts.sectors))}</p>
+          {counts.boxes > 0 && <RoundSetup chosen={chosen} scoring={scoring} onScoring={setScoring} groups={groups} onGroups={setGroups} />}
         </div>
+      )}
+      {mapOpen && hasMap && (
+        <RoundBoxMapDialog open onClose={() => setMapOpen(false)} water={w} scheme={scheme} picked={picked} isTaken={isTaken} onToggle={toggle} />
       )}
       {isOwn && (
         <div className="space-y-2" data-testid="own-competition">
@@ -242,6 +269,13 @@ export function RoundSummary({ r }) {
         ? <p>{t("lg.req.boxesAsked").replace("{boxes}", String(countsOf(offerSectors(r.request_sectors)).boxes)).replace("{sectors}", String(countsOf(offerSectors(r.request_sectors)).sectors)).replace("{period}", asked)}</p>
         : r.expected_participants && <p>{t("lg.req.asked").replace("{n}", String(r.expected_participants)).replace("{period}", asked)}</p>}
       {counts.boxes > 0 && <p className="text-emerald-700 dark:text-emerald-400">{t("lg.req.offer").replace("{boxes}", String(counts.boxes)).replace("{sectors}", String(counts.sectors)).replace("{period}", periodText(offerFrom, offerTo))}</p>}
+      {(r.comp_scoring || r.comp_sectors) && (
+        <p data-testid="round-setup-summary">
+          {r.comp_scoring ? t("rr.sum.scoring").replace("{system}", t(`sc.${cleanScoring(r.comp_scoring)}`)) : ""}
+          {r.comp_scoring && r.comp_sectors ? " · " : ""}
+          {r.comp_sectors ? t("rr.sum.groups").replace("{sectors}", offerSectors(r.comp_sectors).map((x) => `${x.name} (${x.boxes.join(", ")})`).join("; ")) : ""}
+        </p>
+      )}
       {r.owner_note && <p>{t("lg.req.ownerNote").replace("{note}", r.owner_note)}</p>}
     </div>
   );
@@ -261,8 +295,13 @@ export function AcceptOffer({ league, round, comps, onDone, onCancel }) {
     max: String(Math.min(expected || counts.boxes, counts.boxes) || ""),
   });
   const [busy, setBusy] = useState(false);
+  // v6.097 - the scoring and the grouping the organizer chose with the request (he may still change them here)
+  const [scoring, setScoring] = useState(cleanScoring(round.comp_scoring));
+  const [groups, setGroups] = useState(() => { const g = parseSectorsConfig(round.comp_sectors); return g.length > 0 ? groupsFromChosen(g) : null; });
+  const finalSectors = groups ? sectorsOfGroups(groups) : sectors;
+  const setupError = groups ? regroupError(sectors, finalSectors) : null;
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
-  const ready = f.title.trim() && f.fishing.trim() && f.date && Number(f.max) >= 1;
+  const ready = f.title.trim() && f.fishing.trim() && f.date && Number(f.max) >= 1 && !setupError;
 
   async function accept() {
     if (!ready) { toast({ title: t("lg.req.fieldsNeeded"), variant: "destructive" }); return; }
@@ -277,11 +316,11 @@ export function AcceptOffer({ league, round, comps, onDone, onCancel }) {
         max_participants: Math.round(Number(f.max)),
         max_reserves: 5,
         date: new Date(f.date).toISOString(),
-        sectors_config: offerText(sectors),
+        sectors_config: offerText(finalSectors),
         rounds_count: 1,
         visible_all: true,
         live_all: false,
-        scoring_system: "classic",
+        scoring_system: cleanScoring(scoring),
         status: "open",
         league_id: league.id,
         league_round: String(round.round_no || ""),
@@ -312,6 +351,7 @@ export function AcceptOffer({ league, round, comps, onDone, onCancel }) {
           <Input type="number" min="1" max={counts.boxes || undefined} value={f.max} onChange={(e) => set({ max: e.target.value })} className="min-h-[40px]" data-testid="accept-max" />
         </div>
       </div>
+      <RoundSetup chosen={sectors} scoring={scoring} onScoring={setScoring} groups={groups} onGroups={setGroups} />
       <div className="flex gap-2">
         <Button size="sm" onClick={accept} disabled={busy || !ready} className="bg-emerald-600 hover:bg-emerald-700 min-h-[36px]" data-testid="accept-create">
           {busy && <Loader2 className="w-4 h-4 mr-1 animate-spin" />} {t("lg.req.create")}

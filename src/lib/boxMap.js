@@ -113,6 +113,17 @@ export function findPin(map, sector, box) {
   return null;
 }
 
+// v6.097 — the sectors of a league round may be regrouped / renamed for the competition (the box numbers never change), so the pin of "Б-4" is
+// asked as "A-4": when there is no pin by sector and box, the ONE pin whose box part is the same number is taken (none when it is not unique).
+export function findPinLoose(map, sector, box) {
+  const hit = findPin(map, sector, box);
+  if (hit || !map || !map.pins) return hit;
+  const b = normLabel(box);
+  if (!b) return null;
+  const same = map.pins.filter((p) => { const l = normLabel(p.label); return l === b || l.endsWith(`-${b}`) || (l.length > b.length && l.endsWith(b) && !/\d/.test(l.charAt(l.length - b.length - 1))); });
+  return same.length === 1 ? same[0] : null;
+}
+
 export function hasPin(map, label) {
   return !!findPin(map, "", label);
 }
