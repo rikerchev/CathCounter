@@ -364,9 +364,46 @@ async function leagueOrganizerOf(competitionId: unknown): Promise<string | null>
 }
 const DRAW_FIELDS = ["assigned_sector", "assigned_box", "box_manual", "round_draw"];
 
+// v6.093 - the organizer of a league (by the id of the league)
+async function leagueOrganizerById(leagueId: unknown): Promise<string | null> {
+  if (typeof leagueId !== "string" || !leagueId) return null;
+  try {
+    const rows = await sql<{ org: string | null }[]>`SELECT created_by_id::text AS org FROM leagues WHERE id::text = ${leagueId}`;
+    return rows[0]?.org ?? null;
+  } catch {
+    return null;
+  }
+}
+// v6.093 - a competition that is a round of a league belongs to the organizer of the league: the owner of the water body (who created it) changes nothing
+// in it - not the data, not the participants, not the draw, he cannot clone or delete it. Only what the race needs on the water stays with him: the pause
+// and the messages (a storm, lightning). Returns false when the request has to be refused (a delete); trims the payload of an update.
+const LEAGUE_ROUND_OWNER_FIELDS = new Set(["race_pause", "race_notice", "race_msgs"]);
+async function guardLeagueCompetition(op: "update" | "delete", payload: Record<string, unknown>, existing: Record<string, any>, user: AuthUser | null | undefined): Promise<boolean> {
+  const leagueId = typeof existing.league_id === "string" ? existing.league_id : "";
+  if (!leagueId || isAdmin(user ?? null)) return true;
+  if ((await leagueOrganizerById(leagueId)) === user?.id) return true;
+  if (op === "delete") return false;
+  for (const k of Object.keys(payload)) if (!LEAGUE_ROUND_OWNER_FIELDS.has(k)) delete payload[k];
+  return true;
+}
+
 // the generic update rule + the organizer of the league of the round
 async function mayUpdate(entityName: string, entity: any, user: AuthUser | null | undefined, existing: Record<string, any>): Promise<boolean> {
   if (await isAllowed(entity, "update", user, existing)) return true;
+  if (entityName === "CompetitionRegistration" && user?.id) return (await leagueOrganizerOf(existing.competition_id)) === user.id;
+  if (entityName === "Competition" && user?.id) return (await leagueOrganizerById(existing.league_id)) === user.id; // v6.093
+  return false;
+}
+// delete: the same
+async function mayDelete(entityName: string, entity: any, user: AuthUser | null | undefined, existing: Record<string, any>): Promise<boolean> {
+  if (entityName === "CompetitionRegistration" && existing.created_by_id !== user?.id && !isAdmin(user ?? null)) {
+    const org = await leagueOrganizerOf(existing.competition_id);
+    if (org) return org === user?.id; // a round of a league: the organizer of the league (not the owner of the water body)
+  }
+  if (entityName === "Competition" && existing.league_id && !isAdmin(user ?? null)) {
+    return (await leagueOrganizerById(existing.league_id)) === user?.id; // v6.093
+  }
+  if (await isAllowed(entity, "delete", user, existing)) return true;
   if (entityName === "CompetitionRegistration" && user?.id) return (await leagueOrganizerOf(existing.competition_id)) === user.id;
   return false;
 }
@@ -779,21 +816,19 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
   const competitionId = existing ? existing.competition_id : payload.competition_id;
   const comp = await competitionInfo(competitionId);
   if (!comp) return "Competition not found";
+  // v6.093 - a round of a league: the organizer is the organizer of the league; the owner of the water body is an ordinary user there (he sees no list, draws nothing, edits nothing)
+  const leagueOrg = await leagueOrganizerOf(competitionId);
+  const organizerHere = leagueOrg ? leagueOrg === uid : (comp.created_by_id === uid || comp.wb_owner === uid);
   if (op === "update") {
-    const leagueOrg = await leagueOrganizerOf(competitionId); // v6.092
-    if (leagueOrg === uid) return null; // the organizer of the league of the round
-    if (comp.created_by_id === uid || comp.wb_owner === uid) {
-      // the owner of the water body does not draw the lots of a round of a league (and does not move the boxes): that is the league organizer
-      if (leagueOrg) for (const k of DRAW_FIELDS) delete payload[k];
-      return null; // the organizer
-    }
+    if (organizerHere) return null; // the organizer (of the league, for a round of a league)
+    if (leagueOrg && existing && existing.created_by_id !== uid) return "Forbidden"; // the owner of the water body does not touch the registrations of a league round
     for (const k of Object.keys(payload)) if (!REGISTRATION_PARTICIPANT_FIELDS.has(k)) delete payload[k];
     if ("status" in payload && payload.status !== "cancelled") delete payload.status;
     delete payload.competition_id;
     return null;
   }
   // v6.083 — the phone of a participant must look like a real one (the organizer, who may write the phone of somebody who told it to him, is not checked)
-  if (comp.created_by_id !== uid && comp.wb_owner !== uid) {
+  if (!organizerHere) {
     const pc = checkPhone(payload.participant_phone);
     if (!pc.ok) return PHONE_BAD + (pc as { reason: string }).reason;
     payload.participant_phone = pc.e164;
@@ -808,7 +843,7 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
   // v6.091 - a competition whose organizer approves the registrations: a registration of an ordinary user waits ("pending"), unless he is on the
   // list of the members (then he is approved at once, on the places held for the members)
   const setup = await approvalSetup(comp.id);
-  const byOrganizer = comp.created_by_id === uid || comp.wb_owner === uid;
+  const byOrganizer = organizerHere;
   let member = false;
   if (setup.manual && !byOrganizer) {
     member = isMember(setup.members, payload.participant_name, payload.participant_phone);
@@ -1003,6 +1038,7 @@ async function maskRows<T extends Record<string, any>>(entityName: string, rows:
   const uid = user?.id ?? null;
   const email = lowerOf(user?.email);
   let organizerKeys = new Set<string>();
+  const hideNames = new Set<string>(); // v6.093 - the rounds of a league that the owner of the water body looks at
   if (uid && (entityName === "CompetitionRegistration" || entityName === "SectorReservation")) {
     const fk = entityName === "CompetitionRegistration" ? "competition_id" : "water_body_id";
     const ids = [...new Set(rows.map((r) => String(r[fk] ?? "")).filter(Boolean))];
@@ -1015,12 +1051,15 @@ async function maskRows<T extends Record<string, any>>(entityName: string, rows:
           : await sql<{ id: string }[]>`SELECT id::text AS id FROM water_bodies WHERE id::text IN ${sql(ids)} AND created_by_id::text = ${uid}`;
         organizerKeys = new Set(found.map((f) => f.id));
         if (entityName === "CompetitionRegistration") {
-          // v6.092 - the organizer of a league is the organizer of its rounds too
+          // v6.092/6.093 - a round of a league: its organizer is the organizer of the league; the owner of the water body is not (he sees no names, phones or e-mails)
           try {
-            const lg = await sql<{ id: string }[]>`
-              SELECT c.id::text AS id FROM competitions c JOIN leagues l ON l.id::text = to_jsonb(c)->>'league_id'
-              WHERE c.id::text IN ${sql(ids)} AND l.created_by_id::text = ${uid}`;
-            for (const f of lg) organizerKeys.add(f.id);
+            const lg = await sql<{ id: string; org: string | null }[]>`
+              SELECT c.id::text AS id, l.created_by_id::text AS org FROM competitions c JOIN leagues l ON l.id::text = to_jsonb(c)->>'league_id'
+              WHERE c.id::text IN ${sql(ids)}`;
+            for (const f of lg) {
+              if (f.org === uid) organizerKeys.add(f.id);
+              else if (organizerKeys.has(f.id)) { organizerKeys.delete(f.id); hideNames.add(f.id); }
+            }
           } catch { /* no league table yet */ }
         }
       } catch (e) {
@@ -1048,6 +1087,7 @@ async function maskRows<T extends Record<string, any>>(entityName: string, rows:
     if (visible) return r;
     const out: Record<string, any> = { ...r };
     for (const c of cols) if (c in out) out[c] = null;
+    if (entityName === "CompetitionRegistration" && hideNames.has(String(r.competition_id ?? ""))) { out.participant_name = null; out.assigned_user_email = null; }
     return out as T;
   });
 }
@@ -1256,6 +1296,7 @@ export async function handleEntitiesRoute(
     if (payload.status === "cancelled" && existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) {
       return json({ error: "The competition has finished - unregistering is not possible", code: "competition_finished" }, 403);
     }
+    if (entityName === "Competition" && !(await guardLeagueCompetition("update", payload, existing, user))) return json({ error: "Forbidden" }, 403); // v6.093
     await guardTeamFields(entityName, payload, existing.competition_id, user);
     if (entityName === "CompetitionRegistration") {
       const bad = await guardRegistration("update", payload, existing, user); // v6.071
@@ -1395,6 +1436,7 @@ export async function handleEntitiesRoute(
       if (!(await mayUpdate(entityName, entity, user, existing))) continue;
       const payload = await stripMissingColumns(table, sanitizePayload(entity, rest));
       if (payload.status === "cancelled" && existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) continue;
+      if (entityName === "Competition" && !(await guardLeagueCompetition("update", payload, existing, user))) continue; // v6.093
       await guardTeamFields(entityName, payload, existing.competition_id, user);
       if (entityName === "CompetitionRegistration" && (await guardRegistration("update", payload, existing, user))) continue; // v6.071
       if (entityName === "CompetitionRegistration") delete payload.approval; // v6.091 - an approval is made one by one (it assigns the place and tells the participant)
@@ -1435,7 +1477,7 @@ export async function handleEntitiesRoute(
   if (req.method === "DELETE" && sub) {
     const existing = await fetchRow(table, sub);
     if (!existing) return json({ error: "Not found" }, 404);
-    if (!(await isAllowed(entity, "delete", user, existing))) return json({ error: "Forbidden" }, 403);
+    if (!(await mayDelete(entityName, entity, user, existing))) return json({ error: "Forbidden" }, 403); // v6.093
     if (existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) {
       return json({ error: "The competition has finished - unregistering is not possible", code: "competition_finished" }, 403);
     }

@@ -29,7 +29,7 @@ export function fmtClock(ms) {
 }
 const hm = (ts) => (ts == null ? "—" : new Date(ts).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit" }));
 
-export default function CompetitionTimerCard({ comp, canManage, onChanged, ackSummary = null, participants = [], replyTo = null, onReplyHandled = null }) {
+export default function CompetitionTimerCard({ comp, canManage, canEditTimes = true, onChanged, ackSummary = null, participants = [], replyTo = null, onReplyHandled = null }) {
   const { t } = useLanguage();
   const { toast } = useToast();
   const [now, setNow] = useState(Date.now());
@@ -275,9 +275,9 @@ export default function CompetitionTimerCard({ comp, canManage, onChanged, ackSu
 
       {canManage && (
         <div className="flex flex-wrap gap-1.5" data-testid="timer-manage">
-          <Button type="button" variant="outline" className="min-h-[34px] h-auto py-1 px-2 text-xs leading-tight whitespace-normal flex-1 min-w-[120px]" onClick={openEdit} data-testid="timer-edit">
+          {canEditTimes && <Button type="button" variant="outline" className="min-h-[34px] h-auto py-1 px-2 text-xs leading-tight whitespace-normal flex-1 min-w-[120px]" onClick={openEdit} data-testid="timer-edit">
             <Pencil className="w-3.5 h-3.5 mr-1" /> {t("tm.edit")}
-          </Button>
+          </Button>}
           {paused ? (
             <Button type="button" className="min-h-[34px] h-auto py-1 px-2 text-xs leading-tight whitespace-normal flex-1 min-w-[120px] bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => setPauseOpen(true)} data-testid="timer-resume">
               <PlayCircle className="w-3.5 h-3.5 mr-1" /> {t("tm.resume")}

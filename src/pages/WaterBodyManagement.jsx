@@ -2323,6 +2323,8 @@ export default function WaterBodyManagement() {
                 <div className="space-y-2">
                   {wbComps.map((c) => {
                     const regs = regsFor(c.id);
+                    // v6.093 — a round of a league that this user does not organize (the owner of the water body): a summary only
+                    const restricted = !canDrawLots(c, leaguesList, user, hasRole(user, "admin"));
                     return (
                       <div key={c.id} className="rounded-xl bg-slate-50 dark:bg-accent p-3">
                         <div className="flex items-start justify-between gap-2">
@@ -2346,7 +2348,22 @@ export default function WaterBodyManagement() {
                           {isTeamComp(c) && <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" data-testid="team-badge">{t("team.badge")} · {parseTeamConfig(c.team_config).size}</span>}
                           {c.league_id && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400" data-testid="league-badge">{t("lg.badge")} · {t("lg.roundShort")}{c.league_round || "?"}</span>}
                         </div>
-                        <FrenchSectorWarning comp={c} sectors={parseSectorsConfig(c.sectors_config)} regs={regs} className="mt-2" />
+                        {!restricted && <FrenchSectorWarning comp={c} sectors={parseSectorsConfig(c.sectors_config)} regs={regs} className="mt-2" />}
+                        {restricted ? (
+                          /* v6.093 — a round of a league: the participants, the draw and the settings belong to the organizer of the league; the owner of the
+                             water body sees only how many people are coming, on which boxes and when */
+                          <div className="mt-2 rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50/60 dark:bg-amber-900/10 p-2.5 space-y-1 text-xs text-slate-600 dark:text-muted-foreground" data-testid="league-round-summary">
+                            <p className="font-medium text-amber-900 dark:text-amber-300">{(leaguesList.find((l) => l.id === c.league_id) || {}).name || t("lg.badge")} · {t("lg.roundShort")}{c.league_round || "?"}</p>
+                            <p>{t("lgd.registered")}: <b>{regs.length}</b> · {t("lgd.period")}: {formatDate(c.date, lang)}</p>
+                            {parseSectorsConfig(c.sectors_config).length > 0 && (
+                              <p>{t("lgd.boxesOfRound")}: {parseSectorsConfig(c.sectors_config).map((s) => `${s.name} (${s.boxes.length})`).join(" · ")}</p>
+                            )}
+                            {regs.some((r) => r.assigned_box != null && r.assigned_box !== "") && (
+                              <p data-testid="occupied-boxes">{t("lgd.occupied")}: {Object.entries(regs.filter((r) => r.assigned_box != null && r.assigned_box !== "").reduce((m, r) => { const k = r.assigned_sector || "—"; (m[k] = m[k] || []).push(r.assigned_box); return m; }, {})).map(([s, b]) => `${s}: ${b.join(", ")}`).join(" · ")}</p>
+                            )}
+                            <p className="text-slate-400">{t("lgd.ownerNote")}</p>
+                          </div>
+                        ) : (
                         <div className="flex flex-wrap gap-2 mt-2">
                           <Button variant="outline" size="sm" onClick={() => openEditCompForm(c)} className="min-h-[36px] text-xs">
                             <Pencil className="w-3.5 h-3.5 mr-1" /> {t("wb.edit")}
@@ -2369,14 +2386,9 @@ export default function WaterBodyManagement() {
                               <Users className="w-3.5 h-3.5 mr-1" /> {t("team.manage")} ({parseTeamConfig(c.team_config).teams.length})
                             </Button>
                           )}
-                          {/* v6.092 — the lots of a round of a league are drawn by the organizer of the league (in "Състезание в реално време") */}
-                          {canDrawLots(c, leaguesList, user, hasRole(user, "admin")) ? (
-                            <Button variant="outline" size="sm" onClick={() => drawLotsFor(c)} className="min-h-[36px] text-xs">
-                              <Shuffle className="w-3.5 h-3.5 mr-1" /> {t("wb.drawLots")}
-                            </Button>
-                          ) : (
-                            <p className="text-[11px] text-slate-400 self-center" data-testid="draw-by-league">{t("lgd.byOrganizer")}</p>
-                          )}
+                          <Button variant="outline" size="sm" onClick={() => drawLotsFor(c)} className="min-h-[36px] text-xs">
+                            <Shuffle className="w-3.5 h-3.5 mr-1" /> {t("wb.drawLots")}
+                          </Button>
                           <Button variant="outline" size="sm" onClick={() => openCloneCompForm(wb, c)} className="min-h-[36px] text-xs">
                             <Copy className="w-3.5 h-3.5 mr-1" /> {t("wb.cloneCompetition")}
                           </Button>
@@ -2405,6 +2417,7 @@ export default function WaterBodyManagement() {
                             </Button>
                           )}
                         </div>
+                        )}
                       </div>
                     );
                   })}

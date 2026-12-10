@@ -524,6 +524,7 @@ export default function CompetitionLive() {
           <CompetitionTimerCard
             comp={comp}
             canManage={canManage}
+            canEditTimes={!comp.league_id || canDraw}
             ackSummary={ackSummary}
             participants={participants}
             replyTo={replyTo}
