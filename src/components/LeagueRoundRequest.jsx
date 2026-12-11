@@ -112,7 +112,7 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
         date: new Date(own_.start).toISOString(),
         sectors_config: offerText(finalSectors),
         race_times: stringifyRaceTimes(times),
-        ...approvalPayload(appr.mode, appr.text),
+        ...approvalPayload(appr.mode, appr.text, true),
         rounds_count: 1,
         visible_all: true,
         live_all: false,
@@ -129,7 +129,7 @@ export function RoundRequestForm({ league, waterBodies, nextNo, onSent, userId, 
       setF({ wb: "", from: "", to: "", note: "" });
       setScoring("classic");
       setTimes(EMPTY_TIMES);
-      setAppr({ mode: "", text: "" });
+      setAppr({ mode: "manual", text: "" });
       setOc({});
       if (onSent) await onSent();
     } catch (e) {
@@ -334,7 +334,7 @@ export function AcceptOffer({ league, round, comps, onDone, onCancel }) {
         date: new Date(f.date).toISOString(),
         sectors_config: offerText(finalSectors),
         race_times: stringifyRaceTimes(times),
-        ...approvalPayload(appr.mode, appr.text),
+        ...approvalPayload(appr.mode, appr.text, true),
         rounds_count: 1,
         visible_all: true,
         live_all: false,

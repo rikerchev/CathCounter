@@ -23,6 +23,7 @@ import { downloadStandingsImage, downloadParticipantsImage } from "@/lib/standin
 import DialogSaveBar from "@/components/DialogSaveBar";
 import ComposeMessageDialog from "@/components/ComposeMessageDialog";
 import { canSee, canFollow } from "@/lib/competitionLive";
+import { needsApproval } from "@/lib/roundApproval";
 import { competitionFinished } from "@/lib/competitionOver";
 import { isTeamComp } from "@/lib/competitionRounds";
 import TeamPlaces from "@/components/TeamPlaces";
@@ -213,8 +214,8 @@ export default function Competitions() {
       const isMainFull = counts.main >= registerFor.max_participants;
       const isReserveFull = counts.reserve >= registerFor.max_reserves;
       // v6.091 — with the approval of every registration the places are decided by the organizer: a registration is received even when the lists look full
-      const needsApproval = registerFor.approval_mode === "manual";
-      if (isMainFull && isReserveFull && !needsApproval) {
+      const waitsForApproval = needsApproval(registerFor); // v6.110
+      if (isMainFull && isReserveFull && !waitsForApproval) {
         toast({ title: t("comp.noFreeSlots"), variant: "destructive" });
         setSubmitting(false);
         return;
@@ -244,7 +245,7 @@ export default function Competitions() {
         status: "active",
       });
       toast({
-        title: needsApproval ? t("ap.received") : slotType === "main" ? t("comp.registeredAsMainToast") : t("comp.registeredAsReserveToast"),
+        title: waitsForApproval ? t("ap.received") : slotType === "main" ? t("comp.registeredAsMainToast") : t("comp.registeredAsReserveToast"),
         description: `${t("comp.registerFor")} „${registerFor.title}“`,
       });
       setRegisterFor(null);
@@ -470,7 +471,7 @@ export default function Competitions() {
                 const counts = countsFor(c.id);
                 const mainFull = counts.main >= c.max_participants;
                 const reserveFull = counts.reserve >= c.max_reserves;
-                const allFull = c.approval_mode !== "manual" && mainFull && reserveFull;
+                const allFull = !needsApproval(c) && mainFull && reserveFull;
                 const myRegs = myRegistrations(c.id);
                 const finished = competitionFinished(c);
                 const roundsCount = Math.max(1, c.rounds_count || 1);
@@ -745,7 +746,7 @@ export default function Competitions() {
               </label>
             </div>
             <p className="text-xs text-slate-400">
-              {registerFor && registerFor.approval_mode === "manual"
+              {registerFor && needsApproval(registerFor)
                 ? t("ap.waiting")
                 : registerFor && countsFor(registerFor.id).main >= registerFor.max_participants
                 ? t("comp.mainFullReserve")

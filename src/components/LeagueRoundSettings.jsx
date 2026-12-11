@@ -16,6 +16,7 @@ import { MAX_TEAM_SIZE, MIN_TEAM_SIZE, parseTeamConfig, stringifyTeamConfig } fr
 import { parseRaceTimes, stringifyRaceTimes } from "@/lib/competitionLink";
 import { parseCatchResults } from "@/lib/competitionResults";
 import PendingApprovals from "@/components/PendingApprovals";
+import { needsApproval } from "@/lib/roundApproval";
 import { parseMembers, isMemberOf } from "@/lib/memberList";
 
 // v6.103 — "Настройки на кръга" in the menu of the league (the organizer and the administrator): everything the organizer decides about the competition of a
@@ -135,7 +136,7 @@ export default function LeagueRoundSettings({ comp, onChanged }) {
         <div className="mt-2 space-y-3 rounded-xl border border-slate-200 dark:border-border bg-white dark:bg-card p-3" data-testid="round-settings-body">
           {ended && <p className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1" data-testid="round-settings-ended"><Lock className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {t("lm.rs.ended")}</p>}
           <div className="space-y-2" data-testid="round-participants">
-            {comp.approval_mode !== "manual" && !ended && (
+            {!needsApproval(comp) && !ended && (
               <div className="rounded-xl border border-slate-200 dark:border-border p-3 space-y-2" data-testid="round-approval-off">
                 <p className="text-xs text-slate-600 dark:text-muted-foreground">{t("lm.rs.approvalOff")}</p>
                 <Button size="sm" disabled={busy} onClick={enableApproval} className="bg-cyan-600 hover:bg-cyan-700 min-h-[40px]" data-testid="round-approval-enable">{t("lm.rs.approvalOn")}</Button>
@@ -152,7 +153,7 @@ export default function LeagueRoundSettings({ comp, onChanged }) {
               </div>
             ))}
           </div>
-          <LeagueApprovalCard key={comp.approval_mode || "off"} comp={comp} regs={regs} onChanged={reload} hideQueue />
+          <LeagueApprovalCard key={needsApproval(comp) ? "on" : "off"} comp={comp} regs={regs} onChanged={reload} hideQueue />
           <fieldset disabled={ended || busy} className="space-y-3 min-w-0">
             <RaceTimesFields value={times} onChange={setTimes} />
             <div className="space-y-1.5" data-testid="round-type">

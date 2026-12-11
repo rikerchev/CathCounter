@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import PendingApprovals from "@/components/PendingApprovals";
+import { needsApproval, approvalOffValue } from "@/lib/roundApproval";
 import { membersFromText, membersToText, parseMembers, isMemberOf } from "@/lib/memberList";
 
 // v6.101 — the approval of every registration for a round of a league. The competition is the one of the ORGANIZER OF THE LEAGUE (the owner of the water body
@@ -36,25 +37,25 @@ export function ApprovalFields({ mode, text, onMode, onText, prefix = "ap", swit
 }
 
 /** The fields of the approval for Competition.create / update: {} when it is off. */
-export const approvalPayload = (mode, text) => (mode === "manual" ? { approval_mode: "manual", member_list: membersFromText(text) } : {});
+export const approvalPayload = (mode, text, league = false) => (mode === "manual" ? { approval_mode: "manual", member_list: membersFromText(text) } : league ? { approval_mode: "auto" } : {}); // v6.110 - a round of a league: "off" is the explicit automatic registration
 
 /** "Състезание в реално време" of the organizer of the league: change the approval and decide on the waiting registrations. */
 export default function LeagueApprovalCard({ comp, regs, onChanged, hideQueue = false }) {
   const { t } = useLanguage();
   const { toast } = useToast();
-  const [mode, setMode] = useState(comp.approval_mode === "manual" ? "manual" : "");
+  const [mode, setMode] = useState(needsApproval(comp) ? "manual" : "");
   const [text, setText] = useState(() => membersToText(comp.member_list));
   const [busy, setBusy] = useState(false);
   const active = (regs || []).filter((r) => r.status === "active");
   const pending = active.filter((r) => r.approval === "pending");
   const placed = active.filter((r) => r.approval !== "pending" && r.approval !== "rejected");
   const held = parseMembers(comp.member_list).filter((m) => !placed.some((r) => isMemberOf([m], r.participant_name, r.participant_phone))).length;
-  const dirty = mode !== (comp.approval_mode === "manual" ? "manual" : "") || (mode === "manual" && membersFromText(text) !== (membersFromText(membersToText(comp.member_list))));
+  const dirty = mode !== (needsApproval(comp) ? "manual" : "") || (mode === "manual" && membersFromText(text) !== (membersFromText(membersToText(comp.member_list))));
 
   async function save() {
     setBusy(true);
     try {
-      await base44.entities.Competition.update(comp.id, mode === "manual" ? { approval_mode: "manual", member_list: membersFromText(text) } : { approval_mode: "", member_list: "" });
+      await base44.entities.Competition.update(comp.id, mode === "manual" ? { approval_mode: "manual", member_list: membersFromText(text) } : { approval_mode: approvalOffValue(comp), member_list: "" });
       toast({ title: t("ap.done") });
       if (onChanged) await onChanged();
     } catch (e) {

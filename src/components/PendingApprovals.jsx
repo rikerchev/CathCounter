@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
 import { parseMembers, isMemberOf } from "@/lib/memberList";
+import { needsApproval } from "@/lib/roundApproval";
 
 // v6.091 — the registrations that wait for the approval of the organizer of a competition (Competition.approval_mode = "manual").
 // A waiting registration takes no place and is seen only by its owner, the organizer and the administrator. The organizer
@@ -16,7 +17,7 @@ export default function PendingApprovals({ comp, pending, mainCount, reserveCoun
   const { t } = useLanguage();
   const { toast } = useToast();
   const [busy, setBusy] = useState("");
-  if (!comp || (comp.approval_mode !== "manual" && (pending || []).length === 0)) return null; // v6.105 - whoever waits stays visible, also when the approval was switched off
+  if (!comp || (!needsApproval(comp) && (pending || []).length === 0)) return null; // v6.105 - whoever waits stays visible, also when the approval was switched off
 
   const members = parseMembers(comp.member_list);
   const byTime = (a, b) => new Date(a.created_at) - new Date(b.created_at);

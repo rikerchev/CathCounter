@@ -33,6 +33,7 @@ import MerchantBanner from "@/components/MerchantBanner";
 import PendingMerchantApprovals from "@/components/PendingMerchantApprovals";
 import PendingApprovals from "@/components/PendingApprovals";
 import { canDrawLots } from "@/lib/leagueOrganizer";
+import { needsApproval } from "@/lib/roundApproval";
 import { membersFromText, membersToText, parseMembers, isMemberOf } from "@/lib/memberList";
 import DialogSaveBar from "@/components/DialogSaveBar";
 import { CountryFilterSelect, MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
@@ -2343,7 +2344,7 @@ export default function WaterBodyManagement() {
                         <div className="flex items-center gap-3 mt-2 text-xs text-slate-500 dark:text-muted-foreground">
                           <span className="flex items-center gap-1"><Users className="w-3 h-3" /> {regs.filter((r) => r.slot_type === "main").length}/{c.max_participants}</span>
                           <span className="flex items-center gap-1"><Medal className="w-3 h-3" /> {regs.filter((r) => r.slot_type === "reserve").length}/{c.max_reserves}</span>
-                          {c.approval_mode === "manual" && pendingFor(c.id).length > 0 && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400" data-testid="pending-badge">{t("ap.badge")} · {pendingFor(c.id).length}</span>}
+                          {needsApproval(c) && pendingFor(c.id).length > 0 && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400" data-testid="pending-badge">{t("ap.badge")} · {pendingFor(c.id).length}</span>}
                           {c.scoring_system === "french" && <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400" data-testid="french-badge">{t("sc.badge")}</span>}
                           {isTeamComp(c) && <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" data-testid="team-badge">{t("team.badge")} · {parseTeamConfig(c.team_config).size}</span>}
                           {c.league_id && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400" data-testid="league-badge">{t("lg.badge")} · {t("lg.roundShort")}{c.league_round || "?"}</span>}
@@ -3198,7 +3199,7 @@ export default function WaterBodyManagement() {
             onCancel={() => closeParticipants()}
             saving={savingResults}
           />
-          {participantsFor && participantsFor.approval_mode === "manual" && (
+          {participantsFor && needsApproval(participantsFor) && (
             <PendingApprovals
               comp={participantsFor}
               pending={pendingFor(participantsFor.id)}

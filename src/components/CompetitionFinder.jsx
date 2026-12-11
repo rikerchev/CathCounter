@@ -15,6 +15,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import DialogSaveBar from "@/components/DialogSaveBar";
 import { matchRegistrations } from "@/lib/competitionLink";
 import { canSee, canFollow, isVisibleAll } from "@/lib/competitionLive";
+import { needsApproval } from "@/lib/roundApproval";
 import { competitionFinished } from "@/lib/competitionOver";
 import { CalendarLegend, markProps, MARK_CSS } from "@/components/CompDayMarker";
 import { checkPhoneText, serverPhoneText, prefillPhone, prefillName, looksLikePhoneOnly } from "@/lib/phoneText";
@@ -119,8 +120,8 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
       const mainFull = n.main >= registerFor.max_participants;
       const reserveFull = n.reserve >= (registerFor.max_reserves || 0);
       // v6.091 — with the approval of every registration the organizer decides about the places: the registration is received even when the lists look full
-      const needsApproval = registerFor.approval_mode === "manual";
-      if (mainFull && reserveFull && !needsApproval) {
+      const waitsForApproval = needsApproval(registerFor); // v6.110
+      if (mainFull && reserveFull && !waitsForApproval) {
         toast({ title: t("comp.noFreeSlots"), variant: "destructive" });
         return;
       }
@@ -135,7 +136,7 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
         status: "active",
       });
       toast({
-        title: needsApproval ? t("ap.received") : slotType === "main" ? t("comp.registeredAsMainToast") : t("comp.registeredAsReserveToast"),
+        title: waitsForApproval ? t("ap.received") : slotType === "main" ? t("comp.registeredAsMainToast") : t("comp.registeredAsReserveToast"),
         description: `${t("comp.registerFor")} „${registerFor.title}“`,
       });
       setRegisterFor(null);
@@ -230,7 +231,7 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
             const wb = wbOf(c);
             const n = counts(registrations, c.id);
             const mainFull = n.main >= c.max_participants;
-            const allFull = c.approval_mode !== "manual" && mainFull && n.reserve >= (c.max_reserves || 0);
+            const allFull = !needsApproval(c) && mainFull && n.reserve >= (c.max_reserves || 0);
             const mine = matchRegistrations(registrations, c.id, user);
             const finished = competitionFinished(c);
             const live = canFollow(c, wb, registrations, user, isAdmin);

@@ -926,8 +926,21 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
   const setup = await approvalSetup(comp.id);
   const byOrganizer = organizerHere;
   let member = false;
-  if (setup.manual && !byOrganizer) {
-    member = isMember(setup.members, payload.participant_name, payload.participant_phone);
+  // v6.110 - a round of a league whose season registration has an approval: somebody who is not an ACTIVE member of the league (he was never accepted, was declined, or was
+  // removed by the organizer) and is not on its list of members waits for the approval again - even when the round itself is set to register automatically
+  let leagueBlocked = false;
+  if (setup.leagueId && !byOrganizer) {
+    try {
+      const lg = await sql<{ config: string | null }[]>`SELECT config FROM leagues WHERE id::text = ${setup.leagueId}`;
+      const ap = leagueApprovalOf(lg[0]?.config);
+      if (lg[0] && ap.manual && leagueRulesOf(lg[0].config).registration === "season") {
+        const act = await sql<{ name: string | null }[]>`SELECT name FROM league_members WHERE league_id::text = ${setup.leagueId} AND status = 'active'`;
+        leagueBlocked = !isListedName(ap.list, payload.participant_name) && !act.some((m) => memberNorm(m.name) === memberNorm(payload.participant_name));
+      }
+    } catch { /* no league table */ }
+  }
+  if ((setup.manual || leagueBlocked) && !byOrganizer) {
+    member = !leagueBlocked && isMember(setup.members, payload.participant_name, payload.participant_phone);
     if (!member) {
       const waiting = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM competition_registrations r WHERE r.competition_id::text = ${comp.id} AND r.status = 'active' AND to_jsonb(r)->>'approval' = 'pending'`;
       if ((waiting[0]?.n ?? 0) >= MAX_PENDING) return "Too many registrations are waiting";
@@ -952,12 +965,14 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
 }
 
 // v6.091 - the setup of the approval of a competition. to_jsonb: works also when the columns were not added yet (nothing set = no approval)
-async function approvalSetup(competitionId: string): Promise<{ manual: boolean; members: ReturnType<typeof parseMembers> }> {
+async function approvalSetup(competitionId: string): Promise<{ manual: boolean; members: ReturnType<typeof parseMembers>; leagueId: string }> {
   try {
-    const rows = await sql<{ mode: string | null; members: string | null }[]>`SELECT to_jsonb(c)->>'approval_mode' AS mode, to_jsonb(c)->>'member_list' AS members FROM competitions c WHERE c.id::text = ${competitionId}`;
-    return { manual: rows[0]?.mode === "manual", members: parseMembers(rows[0]?.members) };
+    const rows = await sql<{ mode: string | null; members: string | null; league: string | null }[]>`SELECT to_jsonb(c)->>'approval_mode' AS mode, to_jsonb(c)->>'member_list' AS members, to_jsonb(c)->>'league_id' AS league FROM competitions c WHERE c.id::text = ${competitionId}`;
+    const leagueId = String(rows[0]?.league ?? "");
+    // v6.110 - a round of a league waits for the approval unless the organizer of the league has explicitly set the automatic registration ("auto"); an old round without a setting waits too
+    return { manual: rows[0]?.mode === "manual" || (!!leagueId && rows[0]?.mode !== "auto"), members: parseMembers(rows[0]?.members), leagueId };
   } catch {
-    return { manual: false, members: [] };
+    return { manual: false, members: [], leagueId: "" };
   }
 }
 // the registrations that take a place: active and not waiting for the approval
