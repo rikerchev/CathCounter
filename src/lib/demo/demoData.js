@@ -4,6 +4,8 @@
 // (demoServer.js) and the in-memory local database (memoryIdb.js).
 // The tackle lists (groundbait, bait, hooks, feeders) are the owner's real inventory.
 
+import { buildDemoCompetitions } from "./demoCompetitions";
+
 export const DEMO_USER_ID = "demo-user";
 export const DEMO_EMAIL = "demo@catchcount.app";
 
@@ -271,6 +273,7 @@ export function getDemoSeed() {
     created_date: "2026-08-01T08:00:00.000Z",
     updated_date: now,
   };
+  const comps = buildDemoCompetitions(new Date());
   cache = {
     user,
     catches,
@@ -283,7 +286,11 @@ export function getDemoSeed() {
       id: `demo_inv_${i + 1}`, ...it, created_by_id: DEMO_USER_ID,
       created_date: "2026-08-01T08:00:00.000Z", updated_date: "2026-08-01T08:00:00.000Z",
     })),
-    waterBodies: buildWaterBodies(),
+    waterBodies: [...buildWaterBodies(), comps.waterBody],
+    // v6.114 - "Текето, Николово": two past competitions (last Saturday - French, last Sunday - classic) and one announced (next Saturday), 2 sectors x 10 boxes
+    competitions: comps.competitions,
+    registrations: comps.registrations,
+    availabilities: [comps.availability],
   };
   return cache;
 }

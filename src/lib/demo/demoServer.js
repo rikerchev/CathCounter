@@ -44,6 +44,9 @@ function init() {
     Bait: strip(clone(seed.baits)),
     UserInventory: clone(seed.inventory),
     WaterBody: clone(seed.waterBodies),
+    Competition: clone(seed.competitions || []),
+    CompetitionRegistration: clone(seed.registrations || []),
+    SectorAvailability: clone(seed.availabilities || []),
     User: [user],
   };
 }
