@@ -4,7 +4,7 @@
 //   - next Saturday  : classic system, announced, 20 participants (the list is full), the draw is not made yet.
 // All of them have 2 sectors x 10 boxes. The dates are counted from TODAY every time the demo is opened, so the "last weekend" and "next Saturday" are always right.
 // Nothing here is real data (names, numbers and results are invented); everything stays in the memory of the tab (see demoServer.js).
-import { TEKETO_BOX_MAP, TEKETO_SECTORS } from "./demoTeketoMap";
+import { TEKETO_BOX_MAP, TEKETO_SECTORS, TEKETO_LAT, TEKETO_LNG } from "./demoTeketoMap";
 
 export const DEMO_ORGANIZER_ID = "demo-organizer";
 export const DEMO_TEKETO_ID = "demo_wb_teketo";
@@ -124,17 +124,17 @@ export function buildDemoCompetitions(now = new Date()) {
   const kinds = ["french", "classic", "future"].map((k) => build(k, now));
   const waterBody = {
     id: DEMO_TEKETO_ID,
-    name: "Текето",
+    name: "Текето, Николово",
     owner_name: "Демо собственик",
     contact_phone: "+359 888 100 104",
-    location: "Николово, Русе",
+    location: "с. Николово, ул. Лозенец 22, 7057 Русе",
     country: "BG",
     region: "Русе",
-    latitude: TEKETO_BOX_MAP.center.lat,
-    longitude: TEKETO_BOX_MAP.center.lng,
-    usage_conditions: "Примерни условия: риболов със спортен билет, до 2 въдици. (Демо.)",
-    fish_population: "Шаран, каракуда, амур, толстолоб",
-    fee_per_person: 15,
+    latitude: TEKETO_LAT,
+    longitude: TEKETO_LNG,
+    usage_conditions: "Такса 1,53€. Дневен риболов.",
+    fish_population: "Каракуда, Платика, Шаран",
+    fee_per_person: 1.53,
     status: "approved",
     working_hours: "Денонощно",
     box_map: JSON.stringify(TEKETO_BOX_MAP),
@@ -151,7 +151,7 @@ export function buildDemoCompetitions(now = new Date()) {
     end_date: "2027-04-30",
     total_sectors: 20,
     sectors_config: JSON.stringify(TEKETO_SECTORS),
-    fee_per_person: 15,
+    fee_per_person: 1.53,
     status: "open",
     working_hours: "Денонощно",
     created_by_id: "demo-owner",
