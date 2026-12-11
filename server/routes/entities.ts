@@ -15,7 +15,7 @@ import { isLimited, recordEvent } from "../lib/rateLimit.js";
 import { checkPhone } from "../lib/phone.js"; // v6.083
 import { checkRequestBoxes, checkCompSetup, roundConflict, syncRoundBoxes, releaseRoundBoxes, heldCells, heldPeriod } from "../lib/leagueRoundBoxes.js"; // v6.084
 import { checkRequestFields, checkOfferFields, cleanNote, validParticipants, notifyLeagueRound, leagueMayCreateCompetition } from "../lib/leagueRound.js"; // v6.081
-import { parseMembers, isMember, heldForMembers, decideSlot, notifyRegistration, MAX_PENDING } from "../lib/registrationApproval.js"; // v6.091
+import { parseMembers, isMember, matchesMember, heldForMembers, decideSlot, notifyRegistration, MAX_PENDING } from "../lib/registrationApproval.js"; // v6.091
 import { leagueApprovalOf, isListedName, notifyLeagueMember, MAX_PENDING_MEMBERS } from "../lib/leagueMemberNotice.js"; // v6.102
 
 // Best-effort cleanup of a catch's OLD photo, called only after the row
@@ -940,7 +940,13 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
     } catch { /* no league table */ }
   }
   if ((setup.manual || leagueBlocked) && !byOrganizer) {
-    member = !leagueBlocked && isMember(setup.members, payload.participant_name, payload.participant_phone);
+    // v6.111 - somebody who already left this competition (withdrew himself, or was declined) and registers again goes through the approval again, even when his name is on the list
+    let leftBefore = false;
+    try {
+      const old = await sql<{ name: string | null }[]>`SELECT participant_name AS name FROM competition_registrations WHERE competition_id::text = ${comp.id} AND status = 'cancelled' AND created_by_id::text = ${uid}`;
+      leftBefore = old.some((o) => memberNorm(o.name) === memberNorm(payload.participant_name));
+    } catch { /* nothing to compare with */ }
+    member = !leagueBlocked && !leftBefore && isMember(setup.members, payload.participant_name, payload.participant_phone);
     if (!member) {
       const waiting = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM competition_registrations r WHERE r.competition_id::text = ${comp.id} AND r.status = 'active' AND to_jsonb(r)->>'approval' = 'pending'`;
       if ((waiting[0]?.n ?? 0) >= MAX_PENDING) return "Too many registrations are waiting";
@@ -962,6 +968,31 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
   if (slot === "reserve" && reserveFull) return "No free places";
   payload.slot_type = slot;
   return null;
+}
+
+// v6.111 - the name of a participant that the organizer removed leaves the member list of the league (config.memberList) / of the round (member_list)
+async function dropListedName(leagueId: string, name: unknown, user: AuthUser | null | undefined): Promise<void> {
+  if (!leagueId) return;
+  const rows = await sql<{ config: string | null; created_by_id: string | null }[]>`SELECT config, created_by_id FROM leagues WHERE id::text = ${leagueId}`;
+  if (!(isAdmin(user ?? null) || (!!user?.id && rows[0]?.created_by_id === user.id))) return; // a member who withdraws himself stays on the list
+  let cfg: any = rows[0]?.config;
+  if (typeof cfg === "string") { try { cfg = JSON.parse(cfg); } catch { return; } }
+  if (!cfg || typeof cfg !== "object") return;
+  let list: any = cfg.memberList;
+  if (typeof list === "string") { try { list = JSON.parse(list); } catch { return; } }
+  if (!Array.isArray(list)) return;
+  const keep = list.filter((m: any) => memberNorm(m && typeof m === "object" ? m.name : m) !== memberNorm(name));
+  if (keep.length === list.length) return;
+  cfg.memberList = keep;
+  await sql`UPDATE leagues SET config = ${JSON.stringify(cfg)} WHERE id::text = ${leagueId}`;
+}
+async function dropRoundListedName(competitionId: string, name: unknown, phone: unknown): Promise<void> {
+  if (!competitionId) return;
+  const rows = await sql<{ members: string | null }[]>`SELECT to_jsonb(c)->>'member_list' AS members FROM competitions c WHERE c.id::text = ${competitionId}`;
+  const list = parseMembers(rows[0]?.members);
+  const keep = list.filter((m) => !matchesMember(m, name, phone));
+  if (keep.length === list.length) return;
+  await sql`UPDATE competitions SET member_list = ${JSON.stringify(keep)} WHERE id::text = ${competitionId}`;
 }
 
 // v6.091 - the setup of the approval of a competition. to_jsonb: works also when the columns were not added yet (nothing set = no approval)
@@ -1622,6 +1653,9 @@ export async function handleEntitiesRoute(
       if (bad) return json({ error: bad }, 403);
     }
     await sql`DELETE FROM ${sql(table)} WHERE id = ${sub}`;
+    // v6.111 - whoever the organizer REMOVES is taken off the list of members too (else the list would register him again by itself at the next registration)
+    if (entityName === "LeagueMember") await dropListedName(String(existing.league_id ?? ""), existing.name, user).catch(() => {});
+    if (entityName === "CompetitionRegistration") await dropRoundListedName(String(existing.competition_id ?? ""), existing.participant_name, existing.participant_phone).catch(() => {});
     if (entityName === "League") await purgeLeague(String(sub)); // v6.096
     if (entityName === "Catch" && existing.photo_url) {
       await gcOldCatchPhoto(existing.photo_url);
