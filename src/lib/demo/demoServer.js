@@ -4,12 +4,14 @@
 // nothing leaves the browser and everything is gone on reload / leaving demo.
 //
 // The only requests that still reach the real server are anonymous READS of
-// public data (ads, approved merchants, competitions, translations, weather,
+// public data (ads, approved merchants, translations, weather,
 // menu order) so that banners and merchants can be checked on real content;
 // they carry no token and are never written back.
 import { getDemoSeed } from "./demoData";
 
-const PUBLIC_READS = ["AdSlot", "CustomAd", "AppLanguage", "BaseItem", "Translation", "MenuGroup", "WaterBody", "Venue", "Competition"];
+// v6.113 - the demo shows NO real competitions (live, announced or past) and NO real water bodies: it has its own demo water bodies (demoData.js), and the real ones
+// used to be added next to them (the same lake twice). Only the public advertising / shop / translation content is still read from the real server.
+const PUBLIC_READS = ["AdSlot", "CustomAd", "AppLanguage", "BaseItem", "Translation", "MenuGroup", "Venue"];
 const PASSTHROUGH_GET = ["/api/weather", "/api/settings/menu-order", "/api/settings/ads-version", "/api/settings/adsense", "/api/settings/payment"];
 const GET_FALLBACKS = {
   "/api/settings/menu-order": { order: null },
