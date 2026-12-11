@@ -1,5 +1,6 @@
-// v6.115 — the map of the boxes of "Текето, Николово" that the demo uses: the REAL layout of the water body (2 sectors x 10 boxes: А-1 ... А-10 on the west bank,
-// Б-11 ... Б-20 on the east bank, about 15 m between the boxes). The positions were taken from the map of the water body (zoom 18, centered on the GPS point of the water body).
+// v6.117 — the map of the boxes of "Текето, Николово" that the demo uses: the REAL layout of the water body (2 sectors x 10 boxes: А-1 ... А-10 on the north-west bank,
+// Б-11 ... Б-20 on the south-east bank next to the spillway, about 28 m between the boxes). The positions were measured from the picture of the real map of the boxes
+// (zoom 17) and tied to the OpenStreetMap layer by matching the picture with a render of the same layer, so the boxes sit on the banks, not in the water.
 // The demo keeps its OWN copy (frozen on purpose): it does not change when the real water body is edited later.
 // To use the exact stored JSON instead, replace TEKETO_BOX_MAP with WaterBody.box_map (format: src/lib/boxMap.js) and keep TEKETO_SECTORS in step with its labels.
 export const TEKETO_LAT = 43.849429;
@@ -12,28 +13,28 @@ export const TEKETO_SECTORS = [
 
 export const TEKETO_BOX_MAP = {
   v: 2,
-  center: { lat: TEKETO_LAT, lng: TEKETO_LNG },
-  zoom: 18,
+  center: { lat: 43.849657, lng: 26.083735 },
+  zoom: 17,
   pins: [
-    { label: "А-1", lat: 43.850162, lng: 26.082429 },
-    { label: "А-2", lat: 43.850088, lng: 26.082284 },
-    { label: "А-3", lat: 43.849996, lng: 26.08214 },
-    { label: "А-4", lat: 43.849868, lng: 26.081957 },
-    { label: "А-5", lat: 43.849779, lng: 26.081812 },
-    { label: "А-6", lat: 43.849698, lng: 26.081662 },
-    { label: "А-7", lat: 43.849616, lng: 26.081512 },
-    { label: "А-8", lat: 43.849535, lng: 26.081356 },
-    { label: "А-9", lat: 43.849458, lng: 26.081212 },
-    { label: "А-10", lat: 43.849365, lng: 26.081072 },
-    { label: "Б-11", lat: 43.8494, lng: 26.083156 },
-    { label: "Б-12", lat: 43.84933, lng: 26.082985 },
-    { label: "Б-13", lat: 43.849249, lng: 26.082813 },
-    { label: "Б-14", lat: 43.849175, lng: 26.082657 },
-    { label: "Б-15", lat: 43.84909, lng: 26.082502 },
-    { label: "Б-16", lat: 43.849005, lng: 26.082357 },
-    { label: "Б-17", lat: 43.848924, lng: 26.082201 },
-    { label: "Б-18", lat: 43.848843, lng: 26.082051 },
-    { label: "Б-19", lat: 43.848792, lng: 26.081863 },
-    { label: "Б-20", lat: 43.848738, lng: 26.081676 },
+    { label: "А-1", lat: 43.851104, lng: 26.084395 },
+    { label: "А-2", lat: 43.850919, lng: 26.084105 },
+    { label: "А-3", lat: 43.850733, lng: 26.083815 },
+    { label: "А-4", lat: 43.850478, lng: 26.083451 },
+    { label: "А-5", lat: 43.8503, lng: 26.083161 },
+    { label: "А-6", lat: 43.850137, lng: 26.08286 },
+    { label: "А-7", lat: 43.849975, lng: 26.08256 },
+    { label: "А-8", lat: 43.849812, lng: 26.082249 },
+    { label: "А-9", lat: 43.849657, lng: 26.081959 },
+    { label: "А-10", lat: 43.849472, lng: 26.081648 },
+    { label: "Б-11", lat: 43.849541, lng: 26.085822 },
+    { label: "Б-12", lat: 43.849402, lng: 26.085478 },
+    { label: "Б-13", lat: 43.84924, lng: 26.085135 },
+    { label: "Б-14", lat: 43.849093, lng: 26.084824 },
+    { label: "Б-15", lat: 43.848922, lng: 26.084513 },
+    { label: "Б-16", lat: 43.848752, lng: 26.084223 },
+    { label: "Б-17", lat: 43.84859, lng: 26.083912 },
+    { label: "Б-18", lat: 43.848427, lng: 26.083612 },
+    { label: "Б-19", lat: 43.848327, lng: 26.083236 },
+    { label: "Б-20", lat: 43.848211, lng: 26.08286 },
   ],
 };
