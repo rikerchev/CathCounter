@@ -1,7 +1,7 @@
 // v6.114 — the competitions of the demo: three simulated competitions at "Текето, Николово" with made-up Bulgarian participants and made-up results.
-//   - last Saturday  : French system (2 rounds), finished;
-//   - last Sunday    : classic points system (3 rounds), finished;
-//   - next Saturday  : classic system, announced, 20 participants (the list is full), the draw is not made yet.
+//   - last Saturday  : French system (1 round), finished;
+//   - last Sunday    : classic points system (1 round), finished;
+//   - next Saturday  : classic system (1 round), announced, 20 participants (the list is full), the draw is not made yet.
 // All of them have 2 sectors x 10 boxes. The dates are counted from TODAY every time the demo is opened, so the "last weekend" and "next Saturday" are always right.
 // Nothing here is real data (names, numbers and results are invented); everything stays in the memory of the tab (see demoServer.js).
 import { TEKETO_BOX_MAP, TEKETO_SECTORS, TEKETO_LAT, TEKETO_LNG } from "./demoTeketoMap";
@@ -59,7 +59,7 @@ function build(kind, now) {
   const rand = rng(kind === "french" ? 1101 : kind === "classic" ? 2202 : 3303);
   const skill = NAMES.map((_, i) => 0.72 + ((i * 37) % 17) / 17 * 0.7);
   const order = permutation(20, rng(kind === "french" ? 7 : kind === "classic" ? 11 : 13)); // participant i -> slot order[i]
-  const rounds = kind === "french" ? 2 : 3;
+  const rounds = 1; // one round (манш) in every demo competition - easier to follow
   const id = kind === "french" ? "demo_comp_teketo_sat" : kind === "classic" ? "demo_comp_teketo_sun" : "demo_comp_teketo_next";
   const title = kind === "french" ? "Купа Текето — френска система" : kind === "classic" ? "Купа Текето — класическа система" : "Зимен турнир Текето";
   const comp = {
@@ -71,8 +71,8 @@ function build(kind, now) {
     max_participants: 20,
     max_reserves: 3,
     conditions: kind === "french"
-      ? "Френска система: точките се дават по съседни боксове в сектора. 2 манша по 2 часа. Живата стръв е забранена. (Примерно състезание за демото.)"
-      : "Класическа точкова система: местата във всеки сектор за всеки манш. 3 манша по 90 минути. Хранилки с фуражна смес. (Примерно състезание за демото.)",
+      ? "Френска система: точките се дават по съседни боксове в сектора. 1 манш. Живата стръв е забранена. (Примерно състезание за демото.)"
+      : "Класическа точкова система: мястото в сектора дава точките. 1 манш. Хранилки с фуражна смес. (Примерно състезание за демото.)",
     prize_fund: kind === "future" ? "600 лв." : "500 лв.",
     fee: 30,
     date: dayAt(day, "08:00"),
