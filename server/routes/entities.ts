@@ -884,7 +884,8 @@ const guardAnswer = (bad: string, status: number): Response =>
 //  - update by the participant: only his own data, the live catch, the messages and the cancellation;
 //  - update by the organizer / the administrator: everything (the existing carve-outs for results and teams stay).
 async function guardRegistration(op: "create" | "update", payload: Record<string, unknown>, existing: Record<string, any> | null, user: AuthUser | null | undefined): Promise<string | null> {
-  if (isAdmin(user ?? null)) return null;
+  const adminHere = isAdmin(user ?? null);
+  if (adminHere && op === "update") return null;
   const uid = user?.id;
   if (!uid) return "Forbidden";
   const competitionId = existing ? existing.competition_id : payload.competition_id;
@@ -892,7 +893,7 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
   if (!comp) return "Competition not found";
   // v6.093 - a round of a league: the organizer is the organizer of the league; the owner of the water body is an ordinary user there (he sees no list, draws nothing, edits nothing)
   const leagueOrg = await leagueOrganizerOf(competitionId);
-  const organizerHere = leagueOrg ? leagueOrg === uid : (comp.created_by_id === uid || comp.wb_owner === uid);
+  const organizerHere = adminHere || (leagueOrg ? leagueOrg === uid : (comp.created_by_id === uid || comp.wb_owner === uid));
   if (op === "update") {
     if (organizerHere) return null; // the organizer (of the league, for a round of a league)
     if (leagueOrg && existing && existing.created_by_id !== uid) return "Forbidden"; // the owner of the water body does not touch the registrations of a league round
@@ -924,7 +925,10 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
   // v6.091 - a competition whose organizer approves the registrations: a registration of an ordinary user waits ("pending"), unless he is on the
   // list of the members (then he is approved at once, on the places held for the members)
   const setup = await approvalSetup(comp.id);
-  const byOrganizer = organizerHere;
+  // v6.112 - the registration is made by the ONE form of the participants (the organizer has no other way to add somebody): the approval is for EVERYBODY who registers through it -
+  // the organizer and the administrator too (they approve their own entry in the queue). Before, their own registrations skipped it, so a test with the account of the organizer
+  // looked as if a person who had left registered by himself.
+  const byOrganizer = false;
   let member = false;
   // v6.110 - a round of a league whose season registration has an approval: somebody who is not an ACTIVE member of the league (he was never accepted, was declined, or was
   // removed by the organizer) and is not on its list of members waits for the approval again - even when the round itself is set to register automatically
