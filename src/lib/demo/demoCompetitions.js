@@ -89,13 +89,18 @@ function build(kind, now) {
     created_date: dayAt(addDays(day, -21), "10:00"),
     updated_date: dayAt(addDays(day, past ? 1 : -1), "10:00"),
   };
+  const usedWeights = Array.from({ length: rounds }, () => new Set());
   const regs = NAMES.map((name, i) => {
     const slot = SLOTS[order[i]];
     // the weights of the rounds (kg): the skill of the angler x the luck of the round, a few poor / empty rounds
+    // v6.121 - no two anglers have the same weight in a round (an exact tie would give both the same points and make the demo look like an error)
     const weights = past
-      ? Array.from({ length: rounds }, () => {
+      ? Array.from({ length: rounds }, (_, ri) => {
           const w = skill[i] * (2.2 + rand() * 7.5) * (rand() < 0.07 ? 0.15 : 1);
-          return Math.round(w * 100) / 100;
+          let r = Math.round(w * 100) / 100;
+          while (usedWeights[ri].has(r)) r = Math.round((r + 0.01) * 100) / 100;
+          usedWeights[ri].add(r);
+          return r;
         })
       : null;
     const mine = i === 6; // the demo user is one of the 20
