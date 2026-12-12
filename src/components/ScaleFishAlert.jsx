@@ -140,7 +140,8 @@ export default function ScaleFishAlert() {
     addToList(ALERTED_KEY, fresh.map((i) => i.id));
     try {
       cancelScheduledBeeps(beepsRef.current);
-      beepsRef.current = scheduleBeeps(Date.now(), 5, 0.8);
+      // v6.120 - 10 beeps of 0.4 s (before: 5 of 0.8 s)
+      beepsRef.current = scheduleBeeps(Date.now(), 10, 0.4);
     } catch {
       // no audio here
     }
