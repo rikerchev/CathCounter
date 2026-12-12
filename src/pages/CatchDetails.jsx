@@ -166,29 +166,32 @@ export default function CatchDetails() {
       </div>
 
       <div className="rounded-2xl bg-white border border-slate-100 p-4 shadow-sm">
+        {/* v6.119 - the order: the fight, the weight, the distance / the spot, the groundbait, the bait, the hook, the feeder, the weather, the rod, the line, the place */}
         <InfoRow icon={Clock} label={t("details.fightDuration")} value={formatDuration(catchItem.duration)} />
         <InfoRow icon={Weight} label={t("details.weight")} value={catchItem.weight ? `${catchItem.weight} kg` : "—"} />
         {catchItem.scale_fish && <InfoRow icon={Weight} label={t("saveCatch.scaleFish")} value={t("bi.yes")} />}
-        <InfoRow icon={Fish} label={t("details.rodModel")} value={catchItem.rod_model || "—"} />
+        <InfoRow icon={Ruler} label={t("details.castDistance")} value={catchItem.distance || "—"} />
         <InfoRow icon={Fish} label={t("details.fishingRod")} value={`${t("spot.spot")} ${catchItem.rod || 1}`} />
+        <InfoRow icon={Waves} label={catchItem.feeder2 ? t("rod.groundbait1") : t("tackle.cat.groundbait")} value={catchItem.feeder || "—"} />
+        {catchItem.feeder2 && <InfoRow icon={Waves} label={t("rod.groundbait2")} value={catchItem.feeder2} />}
         <InfoRow icon={Tag} label={t("details.bait")} value={catchItem.bait || "—"} />
         <InfoRow icon={Anchor} label={t("details.hook")} value={catchItem.hook_size || "—"} />
-        <InfoRow icon={Ruler} label={t("details.line")} value={catchItem.line || "—"} />
-        <InfoRow icon={Waves} label={t("details.feeder")} value={catchItem.feeder || "—"} />
-        <InfoRow icon={Ruler} label={t("details.castDistance")} value={catchItem.distance || "—"} />
-        <InfoRow icon={MapPin} label={t("details.location")} value={catchItem.location || "—"} />
+        <InfoRow icon={Waves} label={t("tackle.cat.feeder")} value={catchItem.feeder_basket || "—"} />
         <InfoRow icon={Thermometer} label={t("details.airTemp")} value={catchItem.air_temperature != null ? `${catchItem.air_temperature} °C` : "—"} />
+        <InfoRow icon={Gauge} label={t("weather.airPressure")} value={catchItem.air_pressure != null ? `${catchItem.air_pressure} hPa` : "—"} />
+        <InfoRow icon={Wind} label={t("details.windSpeed")} value={catchItem.wind_speed != null ? `${catchItem.wind_speed} m/s` : "—"} />
+        <InfoRow icon={Activity} label={t("weather.pressureTrend")} value={catchItem.pressure_trend != null ? `${catchItem.pressure_trend > 0 ? "+" : ""}${catchItem.pressure_trend} hPa` : "—"} />
+        <InfoRow icon={Droplets} label={t("weather.waterTemp")} value={catchItem.water_temperature != null ? `${catchItem.water_temperature} °C` : "—"} />
+        <InfoRow icon={Compass} label={t("weather.windDirection")} value={catchItem.wind_direction != null ? `${t("compass." + compassKey(catchItem.wind_direction))} (${catchItem.wind_direction}°)` : "—"} />
+        {catchItem.cloudiness && <InfoRow icon={Cloud} label={t("details.cloudiness")} value={t(`cloudiness.${catchItem.cloudiness}`)} />}
+        <InfoRow icon={Fish} label={t("details.rodModel")} value={catchItem.rod_model || "—"} />
+        <InfoRow icon={Ruler} label={t("details.line")} value={catchItem.line || "—"} />
+        <InfoRow icon={MapPin} label={t("details.location")} value={catchItem.location || "—"} />
         {(catchItem.latitude != null && catchItem.longitude != null) && (
           <div className="pt-3">
             <CatchMap latitude={catchItem.latitude} longitude={catchItem.longitude} label={catchItem.location} />
           </div>
         )}
-        <InfoRow icon={Gauge} label={t("weather.airPressure")} value={catchItem.air_pressure != null ? `${catchItem.air_pressure} hPa` : "—"} />
-        <InfoRow icon={Activity} label={t("weather.pressureTrend")} value={catchItem.pressure_trend != null ? `${catchItem.pressure_trend > 0 ? "+" : ""}${catchItem.pressure_trend} hPa` : "—"} />
-        <InfoRow icon={Wind} label={t("details.windSpeed")} value={catchItem.wind_speed != null ? `${catchItem.wind_speed} m/s` : "—"} />
-        <InfoRow icon={Droplets} label={t("weather.waterTemp")} value={catchItem.water_temperature != null ? `${catchItem.water_temperature} °C` : "—"} />
-        <InfoRow icon={Compass} label={t("weather.windDirection")} value={catchItem.wind_direction != null ? `${t("compass." + compassKey(catchItem.wind_direction))} (${catchItem.wind_direction}°)` : "—"} />
-        {catchItem.cloudiness && <InfoRow icon={Cloud} label={t("details.cloudiness")} value={t(`cloudiness.${catchItem.cloudiness}`)} />}
         {catchItem.notes && (
           <div className="pt-3">
             <div className="text-xs text-slate-400 mb-1">{t("details.notes")}</div>
