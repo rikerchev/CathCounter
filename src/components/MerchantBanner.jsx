@@ -7,7 +7,7 @@ export const MERCHANT_LOGO_SIZE_CLASSES = {
   "16x16": "w-16 h-16",
   "32x16": "w-32 h-16",
   "48x16": "w-48 h-16",
-  auto: "w-auto h-auto max-w-full max-h-24",
+  auto: "max-h-16 max-w-[12rem]",
 };
 
 export default function MerchantBanner({ name, description, logoUrl, logoSize, bg, className = "" }) {
@@ -21,7 +21,7 @@ export default function MerchantBanner({ name, description, logoUrl, logoSize, b
       <div className="flex items-center gap-3 w-full">
         {logoUrl && (
           <div className={`${MERCHANT_LOGO_SIZE_CLASSES[logoSize] || MERCHANT_LOGO_SIZE_CLASSES.auto} rounded-lg shrink-0 flex items-center justify-center`}>
-            <img src={logoUrl} alt={name || ""} className="w-full h-full object-contain" />
+            <img src={logoUrl} alt={name || ""} className={`${logoSize === "auto" || !MERCHANT_LOGO_SIZE_CLASSES[logoSize] ? "max-h-16 max-w-[12rem] w-auto h-auto" : "w-full h-full"} object-contain`} />
           </div>
         )}
         <div className="flex-1 min-w-0 text-center">

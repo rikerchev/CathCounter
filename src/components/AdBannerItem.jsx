@@ -8,7 +8,7 @@ const LOGO_SIZE_CLASSES = {
   "16x16": "w-16 h-16",
   "32x16": "w-32 h-16",
   "48x16": "w-48 h-16",
-  auto: "w-auto h-auto max-w-full max-h-24",
+  auto: "max-h-16 max-w-[12rem]",
 };
 
 // Padding/text scale per `banner_size` — "normal" matches the original,
@@ -371,7 +371,7 @@ export default function AdBannerItem({ ad, userCountry, eligibleMerchantKeys }) 
     <>
       {displayLogoUrl && (
         <div className={`${LOGO_SIZE_CLASSES[displayLogoSize] || size.logo} rounded-lg shrink-0 flex items-center justify-center`}>
-          <img src={displayLogoUrl} alt={displayTitle} className="w-full h-full object-contain" />
+          <img src={displayLogoUrl} alt={displayTitle} className={`${displayLogoSize === "auto" ? "max-h-16 max-w-[12rem] w-auto h-auto" : "w-full h-full"} object-contain`} />
         </div>
       )}
       <div className="flex-1 min-w-0 text-center">
