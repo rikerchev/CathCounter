@@ -42,6 +42,7 @@ import MerchantRegistrationsDialog from "@/components/MerchantRegistrationsDialo
 import { TimeField } from "@/components/CompetitionPanel";
 import { parseRaceTimes, stringifyRaceTimes } from "@/lib/competitionLink";
 import { COMP_KEYS } from "@/lib/competition";
+import { competitionFinished } from "@/lib/competitionOver";
 import FrenchSectorWarning, { frenchWarningLines } from "@/components/FrenchSectorWarning";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1413,6 +1414,56 @@ export default function WaterBodyManagement() {
     await runDraw(comp, sectors, mainRegs);
   }
 
+  // v6.123 — cancel the draw of the lots ("Анулирай жребия") and/or start a new draw at once ("Ново теглене"), without editing the competition.
+  // Cancelling clears the sector / box (and the round draw of a team competition) of every participant and the results typed against them - the
+  // sectors of the old draw no longer mean anything. A new draw is refused up front (nothing is deleted) when it cannot be made. A finished
+  // competition keeps its draw: its results and standings must not change after the end.
+  function isDrawnComp(compId) {
+    return regsFor(compId).some((r) => r.assigned_box != null && r.assigned_box !== "");
+  }
+  async function cancelDrawFor(comp, thenRedraw = false) {
+    if (competitionFinished(comp)) {
+      toast({ title: t("dc.finished"), variant: "destructive" });
+      return;
+    }
+    const allRegs = regsFor(comp.id);
+    if (!allRegs.some((r) => (r.assigned_box != null && r.assigned_box !== "") || (r.assigned_sector != null && r.assigned_sector !== ""))) return;
+    const sectors = parseSectorsConfig(comp.sectors_config);
+    const boxCount = totalBoxes(sectors);
+    const mainRegs = allRegs.filter((r) => r.slot_type !== "reserve");
+    if (thenRedraw) {
+      if (boxCount === 0) { toast({ title: t("wb.noBoxesConfigured"), variant: "destructive" }); return; }
+      if (mainRegs.length === 0) { toast({ title: t("wb.noMainParticipants"), variant: "destructive" }); return; }
+      if (mainRegs.length > boxCount) { toast({ title: t("wb.notEnoughBoxes"), description: `${mainRegs.length} / ${boxCount}`, variant: "destructive" }); return; }
+    }
+    if (!window.confirm(t(thenRedraw ? "dc.confirmRedo" : "dc.confirmCancel"))) return;
+    const startMs = comp.date ? new Date(comp.date).getTime() : NaN;
+    if (Number.isFinite(startMs) && startMs <= Date.now() && !window.confirm(t("dc.confirmStarted"))) return;
+    if (thenRedraw) {
+      // the new draw replaces the places and wipes the results itself (runDraw); if it fails the old draw stays as it was
+      await runDraw(comp, sectors, mainRegs);
+      return;
+    }
+    try {
+      await base44.entities.CompetitionRegistration.bulkUpdate(
+        allRegs.map((r) => ({
+          id: r.id, assigned_sector: null, assigned_box: null, box_manual: false,
+          catch_results: null, catch_results_scale: null,
+          ...(isTeamComp(comp) || r.round_draw ? { round_draw: null } : {}),
+        }))
+      );
+      if (participantsFor?.id === comp.id) {
+        const blank = Array.from({ length: Math.max(1, comp.rounds_count || 1) }, () => "");
+        setResultsDraft((d) => { const next = { ...d }; for (const r of allRegs) next[r.id] = blank.slice(); return next; });
+        setScaleDraft((d) => { const next = { ...d }; for (const r of allRegs) next[r.id] = blank.slice(); return next; });
+      }
+      toast({ title: t("dc.cancelled") });
+      await load();
+    } catch (err) {
+      toast({ title: t("common.couldNotLoad"), description: err.message, variant: "destructive" });
+    }
+  }
+
   // v6.026 — the draw itself (the button "Тегли жребий" and the automatic new draw after a change of the sectors).
   // Returns true when the draw was made.
   async function runDraw(comp, sectors, mainRegs) {
@@ -2390,6 +2441,16 @@ export default function WaterBodyManagement() {
                           <Button variant="outline" size="sm" onClick={() => drawLotsFor(c)} className="min-h-[36px] text-xs">
                             <Shuffle className="w-3.5 h-3.5 mr-1" /> {t("wb.drawLots")}
                           </Button>
+                          {isDrawnComp(c.id) && (
+                            <>
+                              <Button variant="outline" size="sm" onClick={() => cancelDrawFor(c, true)} className="min-h-[36px] text-xs" data-testid="redraw-btn">
+                                <RotateCcw className="w-3.5 h-3.5 mr-1" /> {t("dc.redo")}
+                              </Button>
+                              <Button variant="outline" size="sm" onClick={() => cancelDrawFor(c)} className="min-h-[36px] text-xs text-red-600 dark:text-red-400" data-testid="cancel-draw-btn">
+                                <X className="w-3.5 h-3.5 mr-1" /> {t("dc.cancel")}
+                              </Button>
+                            </>
+                          )}
                           <Button variant="outline" size="sm" onClick={() => openCloneCompForm(wb, c)} className="min-h-[36px] text-xs">
                             <Copy className="w-3.5 h-3.5 mr-1" /> {t("wb.cloneCompetition")}
                           </Button>
@@ -3414,6 +3475,16 @@ export default function WaterBodyManagement() {
               >
                 <Shuffle className="w-4 h-4 mr-1" /> {t("wb.drawLots")}
               </Button>
+            )}
+            {canDrawLots(participantsFor, leaguesList, user, hasRole(user, "admin")) && isDrawnComp(participantsFor.id) && (
+              <>
+                <Button variant="outline" onClick={() => cancelDrawFor(participantsFor, true)} className="min-h-[44px]" data-testid="redraw-btn-dlg">
+                  <RotateCcw className="w-4 h-4 mr-1" /> {t("dc.redo")}
+                </Button>
+                <Button variant="outline" onClick={() => cancelDrawFor(participantsFor)} className="min-h-[44px] text-red-600 dark:text-red-400" data-testid="cancel-draw-btn-dlg">
+                  <X className="w-4 h-4 mr-1" /> {t("dc.cancel")}
+                </Button>
+              </>
             )}
             <Button
               variant="outline"
