@@ -1,7 +1,7 @@
 // v6.003 — writes the live catch of Competition mode to the registration it is linked to
 // (see src/lib/competitionLink.js). The logic is here with its dependencies handed in, so it can be tested;
 // hooks/useCompetitionLiveSync.js runs it.
-import { computeLiveCatch, computeOwnCatch, sessionKey, liveSig, buildLiveJson, mergeLiveJson, refreshLink, parseRaceTimes, parsePause, parseNotice } from "./competitionLink";
+import { computeLiveCatch, computeOwnCatch, sessionKey, liveSig, buildLiveJson, mergeLiveJson, refreshLink, parseRaceTimes, parsePause, parseNotice, parseLiveCatch } from "./competitionLink";
 import { computeStanding } from "./competitionLive";
 import { flushAcks, pendingAcks, adoptServerAcks } from "./eventAck";
 import { parseMsgs, msgsFor, flushOut, pendingOut, outForLink } from "./compInbox";
@@ -56,6 +56,27 @@ export function captureOutbox(deps) {
   writeOutbox(deps, box);
 }
 
+// v6.118 - the organizer / the administrator deleted the catch of this registration (the live catch on the server carries the time "clr"): this
+// session forgets the fish it had landed up to then and starts from zero, and what waited in the outbox (older than the deletion) is dropped.
+// Returns true when something was adopted.
+export function adoptLiveClear(deps, row) {
+  const link = deps.store.getCompetition().link;
+  if (!link || !row || row.id !== link.regId) return false;
+  const live = parseLiveCatch(row.live_catch);
+  const clr = live && live.clr ? live.clr : 0;
+  if (!clr || clr <= (Number(link.clrSeen) || 0)) return false;
+  if (!deps.store.applyLiveClear) return false;
+  deps.store.applyLiveClear(clr);
+  const box = readOutbox(deps);
+  let changed = false;
+  for (const k of Object.keys(box)) {
+    if (box[k] && (box[k].regId || k.split("|")[0]) === link.regId) { delete box[k]; changed = true; }
+  }
+  if (changed) writeOutbox(deps, box);
+  captureOutbox(deps);
+  return true;
+}
+
 // is anything waiting for the server?
 export function hasPending(deps) {
   const box = readOutbox(deps);
@@ -81,6 +102,8 @@ export async function flushOutbox(deps) {
       let json = e.json;
       if (e.own && e.sid) {
         const cur0 = await api.get(regId);
+        // v6.118 - the catch was deleted by the organizer meanwhile: start from zero (the outbox is rebuilt), do not write the old fish back
+        if (mine && adoptLiveClear(deps, cur0)) continue;
         json = mergeLiveJson(cur0 && cur0.live_catch, e.sid, e.own, deps.now ? deps.now() : Date.now());
       }
       const row = await api.update(regId, { live_catch: json });
@@ -147,6 +170,8 @@ export async function refreshLinkOnce(deps) {
     if (pendingOut(deps).length > 0) flushOut(deps);
     const row = await api.get(link.regId);
     if (!row || row.id !== link.regId) return "none";
+    // v6.118 - the organizer deleted the catch of this registration: this session starts from zero
+    adoptLiveClear(deps, row);
     // v6.027 - a message the organizer marked as read in person (or confirmed on another device) is confirmed here too
     adoptServerAcks(deps, row.ack_state);
     // v6.023 - what the participant sent to the organizer and whether the organizer has got it (seen / done)

@@ -4,7 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/i18n";
-import { Radio, RefreshCw, Calendar, Users, Map as MapIcon, LayoutGrid, Scale, CheckCheck, Clock, Check, ArrowLeft } from "lucide-react";
+import { Radio, RefreshCw, Calendar, Users, Map as MapIcon, LayoutGrid, Scale, CheckCheck, Clock, Check, ArrowLeft, Trash2 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import BoxMapView from "@/components/BoxMapView";
 import CompetitionTimerCard from "@/components/CompetitionTimerCard";
@@ -22,7 +22,7 @@ import { scheduleBeeps, unlockAudioOnFirstTouch } from "@/lib/beep";
 import { hasAnyResult, combinedResults } from "@/lib/competitionResults";
 import { parseBoxMap, normLabel } from "@/lib/boxMap";
 import { hasRole } from "@/lib/roles";
-import { latestEvent, competitionEvents } from "@/lib/competitionLink";
+import { latestEvent, competitionEvents, clearedLiveJson } from "@/lib/competitionLink";
 import { markAckManual } from "@/lib/eventAck";
 import { canFollow, buildRows, isDrawn, isAssigned, groupBySector, byCatch, rowsByPin, fmtKg } from "@/lib/competitionLive";
 
@@ -58,8 +58,20 @@ function RoundChips({ row, t }) {
 
 // v6.011 — fish landed while the organizer had paused the race: counted, marked
 // v6.025 — the same for fish landed before the start / after the end of the race
+// v6.118 - for the organizer / the administrator: delete the catch the participant reported from his device (the official results are not touched)
+function ClearLive({ row, t }) {
+  const ctx = useContext(AckCtx);
+  if (!ctx || !ctx.clearLive || !row || !row.live || !(row.live.fish > 0)) return null;
+  const go = () => { if (window.confirm(`${row.name}: ${t("cl.clearLiveConfirm")}`)) ctx.clearLive(row); };
+  return (
+    <button type="button" onClick={go} disabled={ctx.clearBusy === row.id} className="mt-0.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] leading-none font-medium text-red-700 bg-red-50 hover:bg-red-100 dark:text-red-300 dark:bg-red-900/20 disabled:opacity-60" data-testid="clear-live">
+      <Trash2 className="w-3 h-3" />{t("cl.clearLive")}
+    </button>
+  );
+}
+
 function PauseNote({ row, t }) {
-  if (!row || !(row.pauseFish || row.beforeFish || row.afterFish)) return null;
+  if (!row || !(row.pauseFish || row.beforeFish || row.afterFish || (row.live && row.live.fish > 0))) return null;
   const line = (n, kg, key, id, cls) => (n ? (
     <p className={`text-[10px] leading-tight ${cls}`} data-testid={id}>
       {t(key)}: {n} {t("cmpl.fish")} · {fmtKg(kg)} {t("comp.kg")}
@@ -70,6 +82,7 @@ function PauseNote({ row, t }) {
       {line(row.pauseFish, row.pauseKg, "tm.fishInPause", "pause-note", "text-red-600 dark:text-red-400")}
       {line(row.beforeFish, row.beforeKg, "tm.fishBefore", "before-note", "text-amber-700 dark:text-amber-400")}
       {line(row.afterFish, row.afterKg, "tm.fishAfter", "after-note", "text-amber-700 dark:text-amber-400")}
+      <ClearLive row={row} t={t} />
     </>
   );
 }
@@ -315,7 +328,21 @@ export default function CompetitionLive() {
       setAckBusy("");
     }
   }, [inboxApi, load, toast, t]);
-  const ackCtx = useMemo(() => ({ markRead, busy: ackBusy }), [markRead, ackBusy]);
+  // v6.118 - the organizer / the administrator deletes the catch a participant reported from his device
+  const [clearBusy, setClearBusy] = useState("");
+  const clearLive = useCallback(async (row) => {
+    setClearBusy(row.id);
+    try {
+      await base44.entities.CompetitionRegistration.update(row.id, { live_catch: clearedLiveJson(Date.now()) });
+      toast({ title: t("cl.clearLiveDone") });
+      await load(true);
+    } catch (e) {
+      toast({ title: t("wb.errorSaving"), description: (e && e.message) || "", variant: "destructive" });
+    } finally {
+      setClearBusy("");
+    }
+  }, [load, toast, t]);
+  const ackCtx = useMemo(() => ({ markRead, busy: ackBusy, clearLive: canManage ? clearLive : null, clearBusy }), [markRead, ackBusy, canManage, clearLive, clearBusy]);
   // v6.023 - "Получих": the participant sees that the organizer has the message / the alert (also when he answers)
   const markSeen = async (it) => {
     setDoneBusy(it.id);
@@ -604,7 +631,10 @@ export default function CompetitionLive() {
                   <div className="divide-y divide-slate-100 dark:divide-border">
                     {unassigned.map((r) => (
                       <div key={r.id} className="flex items-center justify-between gap-2 px-3 py-1">
-                        <RowName row={r} t={t} />
+                        <div className="min-w-0">
+                          <RowName row={r} t={t} />
+                          <PauseNote row={r} t={t} />
+                        </div>
                         <TotalCell row={r} t={t} />
                       </div>
                     ))}

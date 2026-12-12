@@ -1301,6 +1301,17 @@ export function commitCompetitionFish({ weight, species, duration, scale } = {})
   setComp({ ...cur, casts, liveTotals, cd: clearedCd(cd) });
 }
 
+// v6.118 - the organizer deleted the catch reported by this registration (clr = the time of the deletion): the fish landed up to then are marked
+// (x) and no longer count in the live catch, the parts of the other sessions are dropped, and the totals start again from the fish after it.
+export function applyLiveClear(clr) {
+  const cur = getCompetition();
+  const t = Number(clr);
+  if (!cur.link || !(t > 0)) return;
+  const landed = (c) => (Number(c.t) || 0) + (Number(c.d) || 0) * 1000;
+  const casts = (cur.casts || []).map((c) => (c && c.r === 1 && !c.x && landed(c) <= t ? { ...c, x: true } : c));
+  setComp({ ...cur, casts, liveTotals: castTotals(casts), link: { ...cur.link, clrSeen: t, others: {}, syncedSig: "" } });
+}
+
 // "Празно": the cast in progress ends without a fish.
 export function markCompetitionEmpty() {
   const cur = getCompetition();

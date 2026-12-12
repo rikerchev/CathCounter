@@ -862,6 +862,26 @@ async function competitionInfo(competitionId: unknown): Promise<{ id: string; cr
   }
 }
 
+// v6.118 - live_catch (JSON text): the time of the deletion by the organizer ("clr", 0 = none) and the number of fish
+function liveClearedAt(text: unknown): number {
+  try {
+    const raw = typeof text === "string" ? JSON.parse(text) : text;
+    const n = raw && typeof raw === "object" ? Number((raw as Record<string, unknown>).clr) : 0;
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+function liveFishOf(text: unknown): number {
+  try {
+    const raw = typeof text === "string" ? JSON.parse(text) : text;
+    const n = raw && typeof raw === "object" ? Number((raw as Record<string, unknown>).fish) : 0;
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
 // the fields only the organizer / the administrator may write on a registration (results, place, payment, team, queue)
 const REGISTRATION_ORGANIZER_FIELDS = [
   "payment_status", "slot_type", "assigned_sector", "assigned_box", "box_manual", "catch_results", "catch_results_scale",
@@ -900,6 +920,19 @@ async function guardRegistration(op: "create" | "update", payload: Record<string
     for (const k of Object.keys(payload)) if (!REGISTRATION_PARTICIPANT_FIELDS.has(k)) delete payload[k];
     if ("status" in payload && payload.status !== "cancelled") delete payload.status;
     delete payload.competition_id;
+    // v6.118 - the catch deleted by the organizer stays deleted: a write that does not carry the mark of the deletion (an old copy of the app) is ignored
+    if (existing && "live_catch" in payload) {
+      const was = liveClearedAt(existing.live_catch);
+      if (was > 0 && liveClearedAt(payload.live_catch) < was) delete payload.live_catch;
+    }
+    // v6.118 - no catch for a competition that is more than a day and a half away (the app does not allow it; this is for an old copy of it)
+    if (existing && typeof payload.live_catch === "string" && liveFishOf(payload.live_catch) > liveFishOf(existing.live_catch)) {
+      try {
+        const rows = await sql<{ d: string | null }[]>`SELECT to_jsonb(c)->>'date' AS d FROM competitions c WHERE c.id::text = ${String(comp.id)}`;
+        const when = rows[0]?.d ? Date.parse(rows[0].d) : NaN;
+        if (Number.isFinite(when) && when - Date.now() > 36 * 3600 * 1000) delete payload.live_catch;
+      } catch { /* no date: nothing to compare */ }
+    }
     return null;
   }
   // v6.103 - a round of a league whose organizer has closed the registration: ordinary users cannot register (the organizer still can)

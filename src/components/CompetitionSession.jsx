@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/use-toast";
+import { beforeRaceStart } from "@/lib/competitionLink";
 import { Input } from "@/components/ui/input";
 import { Square, Ban, RotateCcw, Lightbulb, X, Check, Fish, Pencil } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
@@ -28,6 +30,7 @@ const kg = (n) => (n > 0 ? String(Math.round(n * 100) / 100) : "—");
 
 export default function CompetitionSession({ competition, rods, onLandFish, showAnalysis = false, onCloseAnalysis, onCloseAll, afterAnalysis = null, closeTick = 0, onShownChange }) {
   const { t } = useLanguage();
+  const { toast } = useToast();
   const cd = competition.cd;
   const casts = competition.casts;
   const running = !!cd.startTs;
@@ -111,6 +114,11 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
     setNow(Date.now());
   };
   const land = () => {
+    // v6.118 - a competition the session is linked to: no catch can be recorded before its start
+    if (beforeRaceStart(sessionStore.getCompetition(), Date.now())) {
+      toast({ title: t("cl.beforeStart"), variant: "destructive" });
+      return;
+    }
     const r = sessionStore.startCompetitionLanding();
     if (!r) return;
     const s = look(r.spot);

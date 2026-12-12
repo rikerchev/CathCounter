@@ -362,7 +362,8 @@ export function refreshLink(link, reg) {
 export function castTotals(casts) {
   const out = { keep: 0, scale: 0, fish: 0, big: 0, last: null, pf: 0, pw: 0, bf: 0, bw: 0, af: 0, aw: 0 };
   for (const c of casts || []) {
-    if (!c || c.r !== 1) continue;
+    // v6.118 - x = the organizer deleted the catch that was reported up to then: that fish no longer counts
+    if (!c || c.r !== 1 || c.x) continue;
     const w = Number(c.w) || 0;
     out.fish += 1;
     // v6.011 — a fish landed while the organizer had paused the race is counted and marked (pf = fish, pw = kg)
@@ -424,6 +425,20 @@ export function outsideRace(comp, now = Date.now()) {
   return null;
 }
 
+// v6.118 - the race has NOT started yet: no fish may be landed (and so none recorded) for the competition the session is linked to.
+// The start is the "start" time the organizer set (on the day of the competition); when there is none, the race has not started
+// until the day of the competition begins. Not linked / the link is invalid = false (the angler's own timers are not ours to judge).
+export function beforeRaceStart(comp, now = Date.now()) {
+  if (!comp || !comp.link || comp.link.invalid) return false;
+  const baseDay = comp.baseDay != null ? comp.baseDay : dayOfCompetition(comp.link.date);
+  if (baseDay == null) return false;
+  if (comp.link.timers) {
+    const ts = resolveTimes({ baseDay, hm: comp.link.timers });
+    if (ts.start != null) return now < ts.start;
+  }
+  return now < baseDay;
+}
+
 export function sumParts(parts) {
   const out = { keep: 0, scale: 0, fish: 0, big: 0, last: null, pf: 0, pw: 0, bf: 0, bw: 0, af: 0, aw: 0 };
   for (const p of Object.values(parts || {})) {
@@ -466,17 +481,27 @@ export function buildLiveJson(comp, now = Date.now()) {
   delete parts[sid];
   parts[sid] = { keep: own.keep, scale: own.scale, fish: own.fish, big: own.big, last: own.last, ...marksOf(own) };
   const sum = sumParts(parts);
-  return JSON.stringify({ v: 2, keep: sum.keep, scale: sum.scale, total: r2(sum.keep + sum.scale), fish: sum.fish, big: sum.big, last: sum.last, ...marksOf(sum), upd: now, parts });
+  const clr = comp && comp.link && comp.link.clrSeen ? comp.link.clrSeen : 0;
+  return JSON.stringify({ v: 2, keep: sum.keep, scale: sum.scale, total: r2(sum.keep + sum.scale), fish: sum.fish, big: sum.big, last: sum.last, ...marksOf(sum), upd: now, parts, ...(clr ? { clr } : {}) });
 }
 
 // the same, built on what the server has RIGHT NOW (another session / device may have written its part since the
 // link was made): the parts of the others are taken from the server value, this session's part replaces only its own
 export function mergeLiveJson(serverJson, sid, own, now = Date.now()) {
-  const parts = { ...partsOf(parseLiveCatch(serverJson)) };
+  const parsed = parseLiveCatch(serverJson);
+  const parts = { ...partsOf(parsed) };
   delete parts[sid];
-  parts[sid] = { keep: own.keep, scale: own.scale, fish: own.fish, big: own.big, last: own.last, ...marksOf(own) };
+  // v6.118 - after the organizer deleted the catch (clr = the time), what this session had before that time is not written back
+  const clr = parsed && parsed.clr ? parsed.clr : 0;
+  if (!(clr && (own.last == null || own.last <= clr))) parts[sid] = { keep: own.keep, scale: own.scale, fish: own.fish, big: own.big, last: own.last, ...marksOf(own) };
   const sum = sumParts(parts);
-  return JSON.stringify({ v: 2, keep: sum.keep, scale: sum.scale, total: r2(sum.keep + sum.scale), fish: sum.fish, big: sum.big, last: sum.last, ...marksOf(sum), upd: now, parts });
+  return JSON.stringify({ v: 2, keep: sum.keep, scale: sum.scale, total: r2(sum.keep + sum.scale), fish: sum.fish, big: sum.big, last: sum.last, ...marksOf(sum), upd: now, parts, ...(clr ? { clr } : {}) });
+}
+
+// v6.118 - the organizer / the administrator deletes the catch a participant reported from his device: the value is made empty and
+// marked with the time (clr). The devices see the mark and start from zero (src/lib/competitionLiveSync.js adoptLiveClear).
+export function clearedLiveJson(now = Date.now()) {
+  return JSON.stringify({ v: 2, keep: 0, scale: 0, total: 0, fish: 0, big: 0, last: null, pf: 0, pw: 0, bf: 0, bw: 0, af: 0, aw: 0, upd: now, parts: {}, clr: now });
 }
 
 // the part that tells whether the stored value is still current (the time of writing is not in it)
@@ -513,6 +538,7 @@ export function parseLiveCatch(json) {
       fish,
       big: num(raw.big),
       ...marksOf(raw),
+      clr: Number.isFinite(Number(raw.clr)) && Number(raw.clr) > 0 ? Number(raw.clr) : null,
       last: Number.isFinite(Number(raw.last)) && raw.last != null ? Number(raw.last) : null,
       upd: Number.isFinite(Number(raw.upd)) && raw.upd != null ? Number(raw.upd) : null,
     };
