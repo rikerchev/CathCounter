@@ -43,6 +43,8 @@ import { TimeField } from "@/components/CompetitionPanel";
 import { parseRaceTimes, stringifyRaceTimes } from "@/lib/competitionLink";
 import { COMP_KEYS } from "@/lib/competition";
 import { competitionFinished } from "@/lib/competitionOver";
+import PrepayEditor, { weekdayShort } from "@/components/PrepayEditor";
+import { parsePrepay, stringifyPrepay, emptyPrepay } from "@/lib/prepay";
 import FrenchSectorWarning, { frenchWarningLines } from "@/components/FrenchSectorWarning";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -185,6 +187,24 @@ function buildMonthGrid(year, month) {
 // own [date, end_date] range (padding from the month grid, or days before/
 // after the period within its own months) are dimmed and never
 // interactive — this is a read-only view, not a picker.
+// v6.124 - "Fri, Sat, Sun + 2 dates" / "all days" for the card of a period
+function prepaySummary(p, lang, t) {
+  if (p.mode === "always") return t("pp.allDays");
+  const days = [1, 2, 3, 4, 5, 6, 0].filter((n) => p.days.includes(n)).map((n) => weekdayShort(n, lang));
+  const parts = [];
+  if (days.length > 0) parts.push(days.join(", "));
+  if (p.dates.length > 0) parts.push(t("pp.nDates").replace("{n}", String(p.dates.length)));
+  return parts.join(" + ");
+}
+
+// v6.124 - the moment (ISO) as a short local date and time
+function formatWhen(iso, lang) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString(lang === "bg" ? "bg-BG" : lang || "en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
 function AvailabilityCalendar({ avail, reservations, t, lang }) {
   const startISO = avail.date;
   const endISO = avail.end_date || avail.date;
@@ -512,7 +532,7 @@ export default function WaterBodyManagement() {
   // uses (see EMPTY_SECTOR_ROW/compForm.sectors above), so a water body's
   // general reservation places can also be grouped into named sectors, not
   // just one flat list of boxes.
-  const [sectorForm, setSectorForm] = useState({ date: "", end_date: "", fee_per_person: "", working_hours: "", sectors: [EMPTY_SECTOR_ROW] });
+  const [sectorForm, setSectorForm] = useState({ date: "", end_date: "", fee_per_person: "", working_hours: "", prepay: emptyPrepay(), sectors: [EMPTY_SECTOR_ROW] });
   // v2.96 — scheme/layout reference photo, uploaded from the same sector
   // declaration dialog but saved straight onto the WaterBody itself (see
   // uploadSchemeImage below and the column comment in
@@ -849,6 +869,15 @@ export default function WaterBodyManagement() {
     }
   }
 
+  // v6.124 - the rule of prepayment must make sense: a schedule needs a day or a date, and there is nothing to prepay without a fee
+  function prepayProblem(form) {
+    const p = form.prepay || emptyPrepay();
+    if (p.mode === "none") return null;
+    if (!(Number(form.fee_per_person) > 0)) return "pp.needFee";
+    if (p.mode === "days" && p.days.length === 0 && p.dates.length === 0) return "pp.needDays";
+    return null;
+  }
+
   function openSectorForm(wb) {
     setEditingAvail(null);
     setSectorFor(wb);
@@ -884,6 +913,8 @@ export default function WaterBodyManagement() {
       // v3.06 — pre-filled from the water body's own working hours, editable
       // per period below.
       working_hours: wb.working_hours || "",
+      // v6.124 - the rule of prepayment used last time (past single dates are dropped)
+      prepay: (() => { const p = parsePrepay(wb.default_prepay_config); return { ...p, dates: p.dates.filter((d) => d >= RB.todayLocal()) }; })(),
       sectors,
     });
     setShowSectorForm(true);
@@ -964,8 +995,13 @@ export default function WaterBodyManagement() {
       toast({ title: t("wb.errorCreating"), description: t("rb.duplicate"), variant: "destructive" });
       return;
     }
+    const ppBad = prepayProblem(sectorForm);
+    if (ppBad) {
+      toast({ title: t("wb.errorCreating"), description: t(ppBad), variant: "destructive" });
+      return;
+    }
     try {
-      await base44.entities.SectorAvailability.create({
+      const createdAvail = await base44.entities.SectorAvailability.create({
         water_body_id: sectorFor.id,
         water_body_name: sectorFor.name,
         date: sectorForm.date,
@@ -974,8 +1010,13 @@ export default function WaterBodyManagement() {
         fee_per_person: sectorForm.fee_per_person ? Number(sectorForm.fee_per_person) : 0,
         sectors_config: stringifySectorsConfig(sectorForm.sectors),
         working_hours: sectorForm.working_hours || "",
+        prepay_config: stringifyPrepay(sectorForm.prepay),
         status: "open",
       });
+      // v6.124 - the column of the rule is added by the migration v6.124: without it the rule is not saved, and the owner is told
+      if (sectorForm.prepay.mode !== "none" && createdAvail && !("prepay_config" in createdAvail)) {
+        toast({ title: t("pp.notSaved"), variant: "destructive" });
+      }
       // v3.06 — best-effort: remember this layout on the water body itself
       // so the next time reservations are opened for it, openSectorForm
       // above pre-fills from it instead of resetting to a blank default.
@@ -989,12 +1030,14 @@ export default function WaterBodyManagement() {
           today: RB.todayLocal(),
           box_map: mapToSave(sectorFor, createdList, [], "", RB.todayLocal()),
           default_sectors_config: stringifySectorsConfig(sectorForm.sectors),
+          default_prepay_config: stringifyPrepay(sectorForm.prepay),
         });
       } catch (err) {
         console.error("Failed to save the map / sector layout on the water body:", err);
         try {
           await base44.entities.WaterBody.update(sectorFor.id, {
             default_sectors_config: stringifySectorsConfig(sectorForm.sectors),
+            default_prepay_config: stringifyPrepay(sectorForm.prepay),
           });
         } catch (err2) {
           console.error("Failed to remember sector layout on water body:", err2);
@@ -1030,6 +1073,7 @@ export default function WaterBodyManagement() {
       end_date: a.end_date || "",
       fee_per_person: a.fee_per_person ? String(a.fee_per_person) : "",
       working_hours: a.working_hours || "",
+      prepay: parsePrepay(a.prepay_config),
       // v6.063 — orig = the label every box has now (to tell renamed and removed boxes after the change), pos = its place on the map
       sectors: RB.rowsFromGroups(sectorGroupsFor(a), { markOrig: true, pinOf }),
     });
@@ -1052,6 +1096,11 @@ export default function WaterBodyManagement() {
       toast({ title: t("wb.errorSaving"), description: t("rb.duplicate"), variant: "destructive" });
       return;
     }
+    const ppBad = prepayProblem(sectorForm);
+    if (ppBad) {
+      toast({ title: t("wb.errorSaving"), description: t(ppBad), variant: "destructive" });
+      return;
+    }
     const cfg = stringifySectorsConfig(sectorForm.sectors);
     const flat = sectorForm.sectors.flatMap((s) => (s.boxes || []).map((b, i) => String(b ?? "").trim() || String(i + 1)));
     const patch = {
@@ -1063,6 +1112,7 @@ export default function WaterBodyManagement() {
       // unnamed boxes are kept as a flat label list (named sectors live in sectors_config)
       box_labels: cfg ? "" : stringifyBoxLabels(flat),
       working_hours: sectorForm.working_hours || "",
+      prepay_config: stringifyPrepay(sectorForm.prepay),
     };
     if (patch.end_date < patch.date) {
       toast({ title: t("wb.errorSaving"), description: t("wb.periodEndBeforeStart"), variant: "destructive" });
@@ -1128,7 +1178,9 @@ export default function WaterBodyManagement() {
         renames: ctx.diff.renames,
         reassign,
         box_map: mapToSave(sectorFor, ctx.diff.list, ctx.diff.oldLabels, editingAvail.id, ctx.today),
+        default_prepay_config: ctx.patch.prepay_config,
       });
+      if (sectorForm.prepay.mode !== "none" && res && res.prepay_saved === false) toast({ title: t("pp.notSaved"), variant: "destructive" });
       toast({
         title: t("wb.periodUpdated"),
         description: res && res.notified > 0 ? `${t("rb.notified")}: ${res.notified}` : undefined,
@@ -1216,6 +1268,17 @@ export default function WaterBodyManagement() {
       toast({ title: t("wb.errorSaving"), description: err.message, variant: "destructive" });
     } finally {
       setSavingRes(false);
+    }
+  }
+
+  // v6.124 - the owner marks that the person paid him (outside the app) - or takes the mark back
+  async function setReservationPaid(r, paid) {
+    try {
+      await base44.entities.SectorReservation.update(r.id, { payment_status: paid ? "paid" : "pending" });
+      toast({ title: t(paid ? "pp.paidSet" : "pp.unpaidSet") });
+      await load();
+    } catch (e) {
+      toast({ title: t("wb.errorSaving"), description: e.message, variant: "destructive" });
     }
   }
 
@@ -2556,6 +2619,12 @@ export default function WaterBodyManagement() {
                                   <Clock className="w-3 h-3" /> {a.working_hours}
                                 </div>
                               )}
+                              {/* v6.124 - the rule of prepayment of this period */}
+                              {parsePrepay(a.prepay_config).mode !== "none" && (
+                                <div className="flex items-center gap-1 mt-1 text-xs text-amber-700 dark:text-amber-400" data-testid="prepay-summary">
+                                  {t("pp.summary").replace("{what}", prepaySummary(parsePrepay(a.prepay_config), lang, t)).replace("{n}", String(parsePrepay(a.prepay_config).hours))}
+                                </div>
+                              )}
                             </div>
                             <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${
                               a.status === "open"
@@ -2606,6 +2675,16 @@ export default function WaterBodyManagement() {
                               {sRes.map((r) => (
                                 <span key={r.id} className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400 inline-flex items-center gap-1">
                                   {isMultiDay ? `${formatDateOnly(r.date, lang)} · ` : ""}{t("wb.sector")}.{r.sector_number} — {r.reserved_by_name}{r.reserved_by_phone ? ` · ${r.reserved_by_phone}` : ""}{r.arrival_time ? ` · 🕐 ${r.arrival_time}` : ""}{r.payment_status === "paid" ? " ✓" : " ⏳"}
+                                  {r.pay_required && (
+                                    <span className={r.payment_status === "paid" ? "text-emerald-700 dark:text-emerald-400 font-medium" : "text-amber-700 dark:text-amber-400 font-medium"} data-testid={`pay-state-${r.id}`}>
+                                      {r.payment_status === "paid" ? t("pp.paid") : t("pp.pendingUntil").replace("{when}", formatWhen(r.pay_due_at, lang))}
+                                    </span>
+                                  )}
+                                  {r.pay_required && (
+                                    <button type="button" onClick={() => setReservationPaid(r, r.payment_status !== "paid")} data-testid={`pay-toggle-${r.id}`} className="px-1.5 py-0.5 rounded border border-cyan-300 dark:border-cyan-700 hover:bg-cyan-200 dark:hover:bg-cyan-800/40">
+                                      {r.payment_status === "paid" ? t("pp.unmarkPaid") : t("pp.markPaid")}
+                                    </button>
+                                  )}
                                   <button type="button" onClick={() => openEditRes(r, a)} title={t("wb.edit")} className="ml-0.5 p-0.5 rounded hover:bg-cyan-200 dark:hover:bg-cyan-800/40">
                                     <Pencil className="w-3 h-3" />
                                   </button>
@@ -3033,6 +3112,8 @@ export default function WaterBodyManagement() {
                 className="min-h-[44px]"
               />
             </div>
+            {/* v6.124 - prepayment of the reservations of this period (none / always / by a schedule of days) */}
+            <PrepayEditor value={sectorForm.prepay} onChange={(p) => setSectorForm((f) => ({ ...f, prepay: p }))} feeMissing={sectorForm.prepay.mode !== "none" && !(Number(sectorForm.fee_per_person) > 0)} />
 
             {/* v3.04 — was a single flat count + flat label list; now the
                 same named-sectors editor the competition form uses (see

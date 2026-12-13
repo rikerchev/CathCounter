@@ -736,6 +736,8 @@ export const ENTITIES: Record<string, EntityDef> = {
       // different hours) — see WaterBodyManagement.jsx's
       // createSectorAvailability and SectorReservations.jsx.
       { name: "working_hours", type: "string", required: false },
+      // v6.124 — the rule of the prepayment of the reservations of this period (JSON, see server/lib/prepay.ts / src/lib/prepay.js)
+      { name: "prepay_config", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },
@@ -775,6 +777,11 @@ export const ENTITIES: Record<string, EntityDef> = {
       { name: "fee", type: "number", required: false },
       { name: "payment_status", type: "enum", required: false, enumValues: ["pending", "paid", "refunded"] },
       { name: "status", type: "enum", required: false, enumValues: ["active", "cancelled"] },
+      // v6.124 — prepayment: set by the server when the reservation is made (never taken from the client); the system cancels the
+      // reservation when it is not "paid" until pay_due_at (cancel_reason = "unpaid")
+      { name: "pay_required", type: "boolean", required: false },
+      { name: "pay_due_at", type: "string", required: false },
+      { name: "cancel_reason", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },
@@ -931,6 +938,8 @@ export const ENTITIES: Record<string, EntityDef> = {
       { name: "banner_bg", type: "string", required: false },
       // v6.001 -- the interactive map of the boxes of the water body (JSON text, see src/lib/boxMap.js)
       { name: "box_map", type: "string", required: false },
+      // v6.124 -- the last used rule of prepayment (pre-fills the next period, like default_sectors_config)
+      { name: "default_prepay_config", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },

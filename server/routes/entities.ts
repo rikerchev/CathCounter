@@ -13,6 +13,8 @@ import { tablesSecured, enableRls } from "../lib/rls.js";
 import { addColumns } from "../lib/columns.js";
 import { isLimited, recordEvent } from "../lib/rateLimit.js";
 import { checkPhone } from "../lib/phone.js"; // v6.083
+import { parsePrepay, prepayAppliesOn, prepayDueMs } from "../lib/prepay.js"; // v6.124
+import { expireUnpaidReservations, prepayColumnsReady } from "../lib/reservationExpiry.js"; // v6.124
 import { checkRequestBoxes, checkCompSetup, roundConflict, syncRoundBoxes, releaseRoundBoxes, heldCells, heldPeriod } from "../lib/leagueRoundBoxes.js"; // v6.084
 import { checkRequestFields, checkOfferFields, cleanNote, validParticipants, notifyLeagueRound, leagueMayCreateCompetition } from "../lib/leagueRound.js"; // v6.081
 import { parseMembers, isMember, matchesMember, heldForMembers, decideSlot, notifyRegistration, MAX_PENDING } from "../lib/registrationApproval.js"; // v6.091
@@ -1133,12 +1135,23 @@ async function guardSectorReservation(op: "create" | "update", payload: Record<s
     `;
     const av = avRows[0];
     if (!av) return "Period not found";
+    await expireUnpaidReservations(true); // v6.124 - an unpaid reservation that is out of time no longer holds its box
     payload.water_body_id = av.water_body_id;
     if (av.water_body_name) payload.water_body_name = av.water_body_name;
     payload.fee = av.fee_per_person ?? 0;
     payload.payment_status = "pending";
     payload.status = "active";
+    // v6.124 - prepayment: whether this day has to be paid beforehand and until when comes only from the rule of the period
+    delete payload.pay_required; delete payload.pay_due_at; delete payload.cancel_reason;
     const day = dayOf(payload.date);
+    if (Number(av.fee_per_person ?? 0) > 0 && (await prepayColumnsReady())) {
+      const pr = await sql<{ prepay_config: string | null }[]>`SELECT prepay_config FROM sector_availabilities WHERE id::text = ${av.id}`;
+      const cfg = parsePrepay(pr[0]?.prepay_config);
+      if (prepayAppliesOn(cfg, day)) {
+        payload.pay_required = true;
+        payload.pay_due_at = new Date(prepayDueMs(cfg, Date.now(), day)).toISOString();
+      }
+    }
     if (!day || (av.d && day < av.d) || day > (av.e || av.d || "9999-12-31")) return "The day is outside the period";
     // v6.083 — the phone is optional here, but when it is given it must look like a real one
     if (typeof payload.reserved_by_phone === "string" && payload.reserved_by_phone.trim()) {
@@ -1309,6 +1322,7 @@ export async function handleEntitiesRoute(
   if (req.method === "GET" && !sub) {
     if (!(await isAllowed(entity, "read", user))) return json({ error: "Forbidden" }, 403);
     if (entityName === "Competition") await sweepOrphanRounds(); // v6.096
+    if (entityName === "SectorReservation") await expireUnpaidReservations(); // v6.124
     const url = absoluteUrl(req);
     const sort = parseSort(url.searchParams.get("sort"));
     const limit = Math.min(Number(url.searchParams.get("limit")) || 200, 1000);

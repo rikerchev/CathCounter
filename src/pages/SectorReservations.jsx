@@ -19,6 +19,7 @@ import BoxMapView from "@/components/BoxMapView";
 import { parseBoxMap, normLabel, hasPin } from "@/lib/boxMap";
 import { competitionBlocks, blockedKeysOn, isLabelBlocked } from "@/lib/reservationBoxes";
 import { checkPhoneText, serverPhoneText } from "@/lib/phoneText";
+import { parsePrepay, prepayAppliesOn } from "@/lib/prepay";
 
 function formatDate(d, lang) {
   if (!d) return "—";
@@ -39,6 +40,14 @@ function formatDateRange(start, end, lang) {
 
 // v6.001 — the box(es) the user has reserved, shown on the interactive map of the water body
 // (drawn by the owner / administrator). Only shown when the water body has such a map.
+// v6.124 - the moment (ISO) as a short local date and time
+function formatWhen(iso, lang) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString(lang === "bg" ? "bg-BG" : lang || "en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
 function MyBoxMap({ wb, labels, t }) {
   const map = parseBoxMap(wb.box_map);
   const [open, setOpen] = useState(true);
@@ -289,7 +298,12 @@ export default function SectorReservations() {
         payment_status: "pending",
         status: "active",
       });
-      toast({ title: t("sr.reservationMade"), description: `${t("sr.sectorReserved")} — ${t("bm.yourBox")}: ${sectorLabel}` });
+      // v6.124 - a reservation that has to be paid beforehand: tell at once until when (the server sets the moment)
+      if (created && created.pay_required && created.pay_due_at) {
+        toast({ title: t("sr.reservationMade"), description: `${t("bm.yourBox")}: ${sectorLabel} — ${t("pp.payUntil").replace("{when}", formatWhen(created.pay_due_at, lang))}` });
+      } else {
+        toast({ title: t("sr.reservationMade"), description: `${t("sr.sectorReserved")} — ${t("bm.yourBox")}: ${sectorLabel}` });
+      }
       setReserveFor(null);
       await load();
       // v3.10 — immediate email to BOTH the water body's owner and the
@@ -455,6 +469,11 @@ export default function SectorReservations() {
                               <div key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-cyan-50 dark:bg-cyan-900/20 px-2.5 py-1.5">
                                 <span className="text-xs text-cyan-700 dark:text-cyan-400 font-medium">
                                   {t("sr.myReservation")}: {t("sr.sector")} {r.sector_number}{isMultiDay ? ` · ${formatDate(r.date, lang)}` : ""}{r.arrival_time ? ` · 🕐 ${r.arrival_time}` : ""}
+                                  {r.pay_required && (
+                                    <span className={`block mt-0.5 font-normal ${r.payment_status === "paid" ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`} data-testid={`my-pay-${r.id}`}>
+                                      {r.payment_status === "paid" ? t("pp.paid") : t("pp.payUntil").replace("{when}", formatWhen(r.pay_due_at, lang))}
+                                    </span>
+                                  )}
                                 </span>
                                 <Button
                                   type="button"
@@ -521,6 +540,18 @@ export default function SectorReservations() {
                   <p><span className="text-slate-500 dark:text-muted-foreground">{t("common.workingHours")}:</span> {reserveFor.avail.working_hours}</p>
                 )}
               </div>
+              {/* v6.124 - the owner wants this day to be paid beforehand: how, until when, otherwise the box is released */}
+              {reserveFor.avail.fee_per_person > 0 && resDate && prepayAppliesOn(reserveFor.avail.prepay_config, resDate) && (() => {
+                const pp = parsePrepay(reserveFor.avail.prepay_config);
+                return (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-700 p-3 text-sm space-y-1" data-testid="prepay-notice">
+                    <p className="font-medium text-amber-800 dark:text-amber-300">{t("pp.required")}</p>
+                    <p className="text-amber-800 dark:text-amber-300">{t("pp.deadline").replace("{n}", String(pp.hours))}</p>
+                    {reserveFor.wb && reserveFor.wb.iban && <p className="text-amber-900 dark:text-amber-200 break-all">{t("pp.iban")}: <span className="font-mono">{reserveFor.wb.iban}</span></p>}
+                    {pp.note && <p className="text-amber-900 dark:text-amber-200 whitespace-pre-line">{pp.note}</p>}
+                  </div>
+                );
+              })()}
               {/* v3.06 — was completely missing: the customer had no way to
                   say which day within a multi-day opening (date..end_date)
                   their reservation is for, so it was always silently booked

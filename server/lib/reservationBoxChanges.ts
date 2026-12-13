@@ -7,6 +7,8 @@ import type { AuthUser } from "../middleware/auth.js";
 import { isAdmin } from "../middleware/auth.js";
 import { createMessage } from "../routes/messages.js";
 import { changeText, fillText } from "./reservationChangeText.js";
+import { stringifyPrepay } from "./prepay.js"; // v6.124
+import { prepayColumnsReady } from "./reservationExpiry.js"; // v6.124
 
 // v6.063 — the owner of a water changes the boxes that can be reserved (adds, renames, moves on the map, removes them)
 // at any time. This function saves the period, brings the reservations in line and tells the people who reserved an
@@ -269,9 +271,11 @@ interface Body {
     sectors_config?: string;
     box_labels?: string;
     working_hours?: string;
+    prepay_config?: string;
   };
   box_map?: string | null;
   default_sectors_config?: string | null;
+  default_prepay_config?: string | null;
   renames?: { from: string; to: string }[];
   reassign?: { reservation_id: string; to: string | null }[];
 }
@@ -361,6 +365,11 @@ export async function handleSaveReservationPeriod(req: Request, user: AuthUser |
       });
     }
 
+    // v6.124 - the rule of the prepayment (only when its columns exist: the migration v6.124 was applied)
+    const prepayOk = await prepayColumnsReady();
+    const prepayPatch = prepayOk && patch && typeof patch.prepay_config === "string" ? stringifyPrepay(patch.prepay_config) : null;
+    const prepayDefault = prepayOk && typeof body.default_prepay_config === "string" ? stringifyPrepay(body.default_prepay_config) : null;
+
     // ---- save, all or nothing
     await sql.begin(async (tx) => {
       if (avail && patch && plan) {
@@ -373,12 +382,14 @@ export async function handleSaveReservationPeriod(req: Request, user: AuthUser |
             working_hours = ${String(patch.working_hours ?? "")}, updated_at = now()
           WHERE id = ${String(avail.id)}
         `;
+        if (prepayPatch !== null) await tx`UPDATE sector_availabilities SET prepay_config = ${prepayPatch} WHERE id = ${String(avail.id)}`;
         for (const u of plan.updates) {
           if (u.cancel) await tx`UPDATE sector_reservations SET status = 'cancelled', updated_at = now() WHERE id = ${u.id}`;
           else if (u.sector_number !== undefined) await tx`UPDATE sector_reservations SET sector_number = ${u.sector_number}, updated_at = now() WHERE id = ${u.id}`;
         }
       }
       if (mapProvided) await tx`UPDATE water_bodies SET box_map = ${newMap}, updated_at = now() WHERE id = ${wbId}`;
+      if (prepayDefault !== null) await tx`UPDATE water_bodies SET default_prepay_config = ${prepayDefault} WHERE id = ${wbId}`;
       if (typeof body.default_sectors_config === "string") {
         await tx`UPDATE water_bodies SET default_sectors_config = ${body.default_sectors_config.slice(0, 60000)}, updated_at = now() WHERE id = ${wbId}`;
       }
@@ -394,6 +405,8 @@ export async function handleSaveReservationPeriod(req: Request, user: AuthUser |
     return json({
       ok: true,
       notified: people.size,
+      // v6.124 - false when the owner asked for a rule of prepayment but the columns are not there yet (the migration v6.124)
+      prepay_saved: prepayOk,
       renamed: plan ? plan.updates.filter((u) => u.sector_number !== undefined).length - count("reassigned") : 0,
       reassigned: count("reassigned"),
       cancelled: count("cancelled"),

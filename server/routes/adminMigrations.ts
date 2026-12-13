@@ -641,6 +641,18 @@ const MIGRATIONS: Record<string, { label: string; run: () => Promise<void> }> = 
       `);
     },
   },
+  // v6.124 — prepayment of the reservations of a period (by days / always), set by the owner; the system cancels a reservation that is not marked
+  // "paid" in time. Nothing is changed for the existing periods and reservations.
+  "v6.124-reservation-prepay": {
+    label: "v6.124 — Резервации: предплащане по график (срок за плащане, автоматично освобождаване)",
+    run: async () => {
+      await sql.unsafe(`ALTER TABLE sector_availabilities ADD COLUMN IF NOT EXISTS prepay_config TEXT`);
+      await sql.unsafe(`ALTER TABLE water_bodies ADD COLUMN IF NOT EXISTS default_prepay_config TEXT`);
+      await sql.unsafe(`ALTER TABLE sector_reservations ADD COLUMN IF NOT EXISTS pay_required BOOLEAN`);
+      await sql.unsafe(`ALTER TABLE sector_reservations ADD COLUMN IF NOT EXISTS pay_due_at TIMESTAMPTZ`);
+      await sql.unsafe(`ALTER TABLE sector_reservations ADD COLUMN IF NOT EXISTS cancel_reason TEXT`);
+    },
+  },
   // v6.082 — a box can be reserved only once for a day (an active reservation): the database itself refuses a second one, so two requests
   // that arrive at the same moment cannot both pass the check of the code. Nothing is cancelled by this step: when there are already
   // double reservations it stops and says so (cancel the extra ones, then click again).
@@ -1022,6 +1034,17 @@ export async function handleAdminMigrationsRoute(
         } catch {
           applied = false; // role_key column doesn't exist yet
         }
+      }
+      if (id === "v6.124-reservation-prepay") {
+        const rows = await sql<{ n: number }[]>`
+          SELECT COUNT(*)::int AS n FROM information_schema.columns
+          WHERE table_schema = 'public' AND (
+            (table_name = 'sector_availabilities' AND column_name = 'prepay_config')
+            OR (table_name = 'water_bodies' AND column_name = 'default_prepay_config')
+            OR (table_name = 'sector_reservations' AND column_name IN ('pay_required', 'pay_due_at', 'cancel_reason'))
+          )
+        `;
+        applied = (rows[0]?.n ?? 0) >= 5;
       }
       if (id === "v6.082-unique-active-box") {
         const rows = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'ux_sector_reservations_active_box'`;

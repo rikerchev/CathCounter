@@ -17,6 +17,9 @@ export interface ChangeText {
   newResBody: string;
   cancelResTitle: string;
   cancelResBody: string;
+  expiredTitle: string;
+  expiredBody: string;
+  expiredOwnerBody: string;
 }
 
 export const CHANGE_TEXT: Record<string, ChangeText> = {
@@ -35,6 +38,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} резервира бокс {to} за {date}.",
     cancelResTitle: "Отказана резервация",
     cancelResBody: "{wb}: {name}{who} отказа резервацията си за бокс {to} ({date}). Боксът е свободен отново.",
+    expiredTitle: "Резервацията е отменена — неплатена",
+    expiredBody: "{wb}: вашата резервация за бокс {to} ({date}) е отменена, защото не е платена в срок. Боксът е свободен отново.",
+    expiredOwnerBody: "{wb}: резервацията на {name} за бокс {to} ({date}) е отменена автоматично — не е платена в срок. Боксът е свободен отново.",
   },
   en: {
     title: "Change to your reservation",
@@ -51,6 +57,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} reserved box {to} for {date}.",
     cancelResTitle: "Reservation cancelled",
     cancelResBody: "{wb}: {name}{who} cancelled the reservation for box {to} ({date}). The box is free again.",
+    expiredTitle: "Reservation cancelled — not paid",
+    expiredBody: "{wb}: your reservation for box {to} ({date}) was cancelled because it was not paid in time. The box is free again.",
+    expiredOwnerBody: "{wb}: the reservation of {name} for box {to} ({date}) was cancelled automatically — not paid in time. The box is free again.",
   },
   cs: {
     title: "Změna vaší rezervace",
@@ -67,6 +76,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} si rezervoval(a) box {to} na {date}.",
     cancelResTitle: "Zrušená rezervace",
     cancelResBody: "{wb}: {name}{who} zrušil(a) rezervaci boxu {to} ({date}). Box je opět volný.",
+    expiredTitle: "Rezervace zrušena — nezaplaceno",
+    expiredBody: "{wb}: vaše rezervace boxu {to} ({date}) byla zrušena, protože nebyla včas zaplacena. Box je opět volný.",
+    expiredOwnerBody: "{wb}: rezervace uživatele {name} na box {to} ({date}) byla automaticky zrušena — nezaplaceno včas. Box je opět volný.",
   },
   de: {
     title: "Änderung Ihrer Reservierung",
@@ -83,6 +95,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} hat Platz {to} für den {date} reserviert.",
     cancelResTitle: "Reservierung storniert",
     cancelResBody: "{wb}: {name}{who} hat die Reservierung für Platz {to} storniert ({date}). Der Platz ist wieder frei.",
+    expiredTitle: "Reservierung storniert — nicht bezahlt",
+    expiredBody: "{wb}: Ihre Reservierung für Box {to} ({date}) wurde storniert, weil sie nicht rechtzeitig bezahlt wurde. Die Box ist wieder frei.",
+    expiredOwnerBody: "{wb}: die Reservierung von {name} für Box {to} ({date}) wurde automatisch storniert — nicht rechtzeitig bezahlt. Die Box ist wieder frei.",
   },
   es: {
     title: "Cambio en su reserva",
@@ -99,6 +114,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} ha reservado el puesto {to} para el {date}.",
     cancelResTitle: "Reserva cancelada",
     cancelResBody: "{wb}: {name}{who} ha cancelado la reserva del puesto {to} ({date}). El puesto vuelve a estar libre.",
+    expiredTitle: "Reserva cancelada — sin pagar",
+    expiredBody: "{wb}: su reserva del puesto {to} ({date}) fue cancelada porque no se pagó a tiempo. El puesto vuelve a estar libre.",
+    expiredOwnerBody: "{wb}: la reserva de {name} del puesto {to} ({date}) se canceló automáticamente: no se pagó a tiempo. El puesto vuelve a estar libre.",
   },
   fr: {
     title: "Modification de votre réservation",
@@ -115,6 +133,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb} : {name}{who} a réservé le poste {to} pour le {date}.",
     cancelResTitle: "Réservation annulée",
     cancelResBody: "{wb} : {name}{who} a annulé la réservation du poste {to} ({date}). Le poste est de nouveau libre.",
+    expiredTitle: "Réservation annulée — non payée",
+    expiredBody: "{wb} : votre réservation du box {to} ({date}) a été annulée car elle n'a pas été payée à temps. Le box est de nouveau libre.",
+    expiredOwnerBody: "{wb} : la réservation de {name} pour le box {to} ({date}) a été annulée automatiquement — non payée à temps. Le box est de nouveau libre.",
   },
   hu: {
     title: "A foglalása megváltozott",
@@ -131,6 +152,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} lefoglalta a(z) {to} helyet {date} napjára.",
     cancelResTitle: "Lemondott foglalás",
     cancelResBody: "{wb}: {name}{who} lemondta a(z) {to} hely foglalását ({date}). A hely újra szabad.",
+    expiredTitle: "Foglalás törölve — nincs kifizetve",
+    expiredBody: "{wb}: a(z) {to} box foglalása ({date}) törlődött, mert nem fizették ki időben. A box újra szabad.",
+    expiredOwnerBody: "{wb}: {name} foglalása a(z) {to} boxra ({date}) automatikusan törlődött — nem fizették ki időben. A box újra szabad.",
   },
   it: {
     title: "Modifica della sua prenotazione",
@@ -147,6 +171,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} ha prenotato la postazione {to} per il {date}.",
     cancelResTitle: "Prenotazione annullata",
     cancelResBody: "{wb}: {name}{who} ha annullato la prenotazione della postazione {to} ({date}). La postazione è di nuovo libera.",
+    expiredTitle: "Prenotazione annullata — non pagata",
+    expiredBody: "{wb}: la tua prenotazione del box {to} ({date}) è stata annullata perché non pagata in tempo. Il box è di nuovo libero.",
+    expiredOwnerBody: "{wb}: la prenotazione di {name} per il box {to} ({date}) è stata annullata automaticamente — non pagata in tempo. Il box è di nuovo libero.",
   },
   mk: {
     title: "Промена на вашата резервација",
@@ -163,6 +190,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} резервираше бокс {to} за {date}.",
     cancelResTitle: "Откажана резервација",
     cancelResBody: "{wb}: {name}{who} ја откажа резервацијата за бокс {to} ({date}). Боксот е повторно слободен.",
+    expiredTitle: "Резервацијата е откажана — неплатена",
+    expiredBody: "{wb}: вашата резервација за боксот {to} ({date}) е откажана затоа што не е платена навреме. Боксот е повторно слободен.",
+    expiredOwnerBody: "{wb}: резервацијата на {name} за боксот {to} ({date}) е автоматски откажана — не е платена навреме. Боксот е повторно слободен.",
   },
   nl: {
     title: "Wijziging van uw reservering",
@@ -179,6 +209,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} heeft plek {to} gereserveerd voor {date}.",
     cancelResTitle: "Reservering geannuleerd",
     cancelResBody: "{wb}: {name}{who} heeft de reservering voor plek {to} geannuleerd ({date}). De plek is weer vrij.",
+    expiredTitle: "Reservering geannuleerd — niet betaald",
+    expiredBody: "{wb}: uw reservering voor box {to} ({date}) is geannuleerd omdat ze niet op tijd is betaald. De box is weer vrij.",
+    expiredOwnerBody: "{wb}: de reservering van {name} voor box {to} ({date}) is automatisch geannuleerd — niet op tijd betaald. De box is weer vrij.",
   },
   pl: {
     title: "Zmiana w Twojej rezerwacji",
@@ -195,6 +228,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} zarezerwował(a) stanowisko {to} na {date}.",
     cancelResTitle: "Rezerwacja anulowana",
     cancelResBody: "{wb}: {name}{who} anulował(a) rezerwację stanowiska {to} ({date}). Stanowisko jest znów wolne.",
+    expiredTitle: "Rezerwacja anulowana — nieopłacona",
+    expiredBody: "{wb}: Twoja rezerwacja stanowiska {to} ({date}) została anulowana, ponieważ nie została opłacona w terminie. Stanowisko jest znów wolne.",
+    expiredOwnerBody: "{wb}: rezerwacja użytkownika {name} na stanowisko {to} ({date}) została automatycznie anulowana — nieopłacona w terminie. Stanowisko jest znów wolne.",
   },
   ro: {
     title: "Modificare la rezervarea dvs.",
@@ -211,6 +247,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} a rezervat postul {to} pentru {date}.",
     cancelResTitle: "Rezervare anulată",
     cancelResBody: "{wb}: {name}{who} a anulat rezervarea postului {to} ({date}). Postul este din nou liber.",
+    expiredTitle: "Rezervare anulată — neplătită",
+    expiredBody: "{wb}: rezervarea ta pentru boxa {to} ({date}) a fost anulată deoarece nu a fost plătită la timp. Boxa este din nou liberă.",
+    expiredOwnerBody: "{wb}: rezervarea lui {name} pentru boxa {to} ({date}) a fost anulată automat — neplătită la timp. Boxa este din nou liberă.",
   },
   ru: {
     title: "Изменение вашей брони",
@@ -227,6 +266,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} забронировал(а) бокс {to} на {date}.",
     cancelResTitle: "Бронь отменена",
     cancelResBody: "{wb}: {name}{who} отменил(а) бронь бокса {to} ({date}). Бокс снова свободен.",
+    expiredTitle: "Бронь отменена — не оплачена",
+    expiredBody: "{wb}: ваша бронь места {to} ({date}) отменена, так как не была оплачена вовремя. Место снова свободно.",
+    expiredOwnerBody: "{wb}: бронь пользователя {name} на место {to} ({date}) автоматически отменена — не оплачена вовремя. Место снова свободно.",
   },
   sk: {
     title: "Zmena vašej rezervácie",
@@ -243,6 +285,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} si rezervoval(a) box {to} na {date}.",
     cancelResTitle: "Zrušená rezervácia",
     cancelResBody: "{wb}: {name}{who} zrušil(a) rezerváciu boxu {to} ({date}). Box je opäť voľný.",
+    expiredTitle: "Rezervácia zrušená — nezaplatená",
+    expiredBody: "{wb}: vaša rezervácia boxu {to} ({date}) bola zrušená, pretože nebola včas zaplatená. Box je opäť voľný.",
+    expiredOwnerBody: "{wb}: rezervácia používateľa {name} na box {to} ({date}) bola automaticky zrušená — nezaplatená včas. Box je opäť voľný.",
   },
   sr: {
     title: "Promena vaše rezervacije",
@@ -259,6 +304,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} je rezervisao/la boks {to} za {date}.",
     cancelResTitle: "Otkazana rezervacija",
     cancelResBody: "{wb}: {name}{who} je otkazao/la rezervaciju boksa {to} ({date}). Boks je ponovo slobodan.",
+    expiredTitle: "Rezervacija otkazana — neplaćena",
+    expiredBody: "{wb}: vaša rezervacija boksa {to} ({date}) je otkazana jer nije plaćena na vreme. Boks je ponovo slobodan.",
+    expiredOwnerBody: "{wb}: rezervacija korisnika {name} za boks {to} ({date}) je automatski otkazana — nije plaćena na vreme. Boks je ponovo slobodan.",
   },
   tr: {
     title: "Rezervasyonunuzda değişiklik",
@@ -275,6 +323,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} {date} için {to} numaralı yeri rezerve etti.",
     cancelResTitle: "Rezervasyon iptal edildi",
     cancelResBody: "{wb}: {name}{who} {to} numaralı yerin rezervasyonunu iptal etti ({date}). Yer yeniden boş.",
+    expiredTitle: "Rezervasyon iptal edildi — ödenmedi",
+    expiredBody: "{wb}: {to} numaralı kutu için rezervasyonunuz zamanında ödenmediği için iptal edildi ({date}). Kutu yeniden boş.",
+    expiredOwnerBody: "{wb}: {name} kişisinin {to} numaralı kutu rezervasyonu ({date}) zamanında ödenmediği için otomatik olarak iptal edildi. Kutu yeniden boş.",
   },
   uk: {
     title: "Зміна у вашому бронюванні",
@@ -291,6 +342,9 @@ export const CHANGE_TEXT: Record<string, ChangeText> = {
     newResBody: "{wb}: {name}{who} забронював(ла) бокс {to} на {date}.",
     cancelResTitle: "Бронювання скасовано",
     cancelResBody: "{wb}: {name}{who} скасував(ла) бронювання бокса {to} ({date}). Бокс знову вільний.",
+    expiredTitle: "Бронювання скасовано — не сплачено",
+    expiredBody: "{wb}: ваше бронювання місця {to} ({date}) скасовано, бо його не сплатили вчасно. Місце знову вільне.",
+    expiredOwnerBody: "{wb}: бронювання користувача {name} на місце {to} ({date}) автоматично скасовано — не сплачено вчасно. Місце знову вільне.",
   },
 };
 
