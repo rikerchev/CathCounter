@@ -38,16 +38,6 @@ function installMemoryLocalStorage() {
     return; // storage blocked: the app already copes with that
   }
   const mem = new Map([["token", "demo-token"]]);
-  // v5.002 — opened from a public page: that page's language (see enterDemoFromLink below)
-  try {
-    const l = sessionStorage.getItem(DEMO_LANG_KEY);
-    if (l) {
-      mem.set("appLang", l);
-      mem.set("appLangExplicit", "1");
-    }
-  } catch {
-    // ignore
-  }
   // v4.039 — the demo opens in the language the person already picked (or the
   // one detected from the country) on the sign-in screen, not always Bulgarian.
   for (const k of ["appLang", "appLangExplicit"]) {
@@ -57,6 +47,18 @@ function installMemoryLocalStorage() {
     } catch {
       // ignore
     }
+  }
+  // v6.128 — opened from a public page: the language of THAT page wins over the language remembered in
+  // this browser (before, the remembered one was copied last and overwrote it: the demo opened from the
+  // English page came up in Bulgarian for anyone who had used the app in Bulgarian before).
+  try {
+    const l = sessionStorage.getItem(DEMO_LANG_KEY);
+    if (l) {
+      mem.set("appLang", l);
+      mem.set("appLangExplicit", "1");
+    }
+  } catch {
+    // ignore
   }
   const P = Storage.prototype;
   const orig = {
