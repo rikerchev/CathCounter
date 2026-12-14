@@ -20,6 +20,8 @@ import { parseBoxMap, normLabel, hasPin } from "@/lib/boxMap";
 import { competitionBlocks, blockedKeysOn, isLabelBlocked } from "@/lib/reservationBoxes";
 import { checkPhoneText, serverPhoneText } from "@/lib/phoneText";
 import { parsePrepay, prepayAppliesOn } from "@/lib/prepay";
+import { usableCardFor } from "@/lib/cards";
+import WaterCardsSection from "@/components/WaterCardsSection";
 
 function formatDate(d, lang) {
   if (!d) return "—";
@@ -111,6 +113,10 @@ export default function SectorReservations() {
   // Optional — some customers genuinely don't know yet.
   const [arrivalTime, setArrivalTime] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // v6.125 - subscription cards: the kinds the owners offer and the cards of this user
+  const [cardTypes, setCardTypes] = useState([]);
+  const [myCards, setMyCards] = useState([]);
+  const [useCard, setUseCard] = useState(true);
 
   const load = useCallback(async () => {
     try {
@@ -123,6 +129,17 @@ export default function SectorReservations() {
 
       const allRes = await base44.entities.SectorReservation.list();
       setReservations((allRes || []).filter((r) => r.status === "active"));
+      // v6.125 - the cards are optional: a failure (the migration not applied yet) must never break the page
+      try {
+        setCardTypes((await base44.entities.ReservationCardType.list()) || []);
+      } catch (err) {
+        setCardTypes([]);
+      }
+      try {
+        setMyCards(user ? (await base44.entities.ReservationCard.list()) || [] : []);
+      } catch (err) {
+        setMyCards([]);
+      }
       try {
         setCompetitions((await base44.entities.Competition.list("-date", 200)) || []);
       } catch (err) {
@@ -133,7 +150,7 @@ export default function SectorReservations() {
     } finally {
       setLoading(false);
     }
-  }, [toast, t]);
+  }, [toast, t, user?.id]);
 
   useEffect(() => {
     load();
@@ -213,8 +230,14 @@ export default function SectorReservations() {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
+  // v6.125 - the card of this user that can be used for this period's water on this day (approved, valid, Monday to Friday, not used that day yet)
+  function cardForDay(avail, day) {
+    return usableCardFor(myCards, avail.water_body_id, day, reservations);
+  }
+
   function openReserve(avail, wb) {
     setReserveFor({ avail, wb });
+    setUseCard(true);
     setSectorLabel("");
     setResDate(avail.date > localToday() ? avail.date : localToday() > (avail.end_date || avail.date) ? avail.date : localToday());
     setName(user?.full_name || "");
@@ -294,7 +317,9 @@ export default function SectorReservations() {
         reserved_by_name: name,
         reserved_by_phone: phoneToSave,
         arrival_time: arrivalTime,
-        fee: avail.fee_per_person || 0,
+        // v6.125 - with a subscription card (checked again by the server) the box is free
+        fee: cardForDay(avail, resDate) && useCard ? 0 : avail.fee_per_person || 0,
+        ...(cardForDay(avail, resDate) && useCard ? { card_id: cardForDay(avail, resDate).id } : {}),
         payment_status: "pending",
         status: "active",
       });
@@ -402,6 +427,8 @@ export default function SectorReservations() {
                     </div>
                   </div>
                 </div>
+                {/* v6.125 - subscription cards of this water (working days Monday to Friday) */}
+                <WaterCardsSection wb={wb} types={cardTypes} myCards={myCards} user={user} onChanged={load} />
                 <div className="space-y-2">
                   {wbAvail.map((avail) => {
                     const free = freeCountFor(avail);
@@ -469,6 +496,7 @@ export default function SectorReservations() {
                               <div key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-cyan-50 dark:bg-cyan-900/20 px-2.5 py-1.5">
                                 <span className="text-xs text-cyan-700 dark:text-cyan-400 font-medium">
                                   {t("sr.myReservation")}: {t("sr.sector")} {r.sector_number}{isMultiDay ? ` · ${formatDate(r.date, lang)}` : ""}{r.arrival_time ? ` · 🕐 ${r.arrival_time}` : ""}
+                                  {r.card_id && <span className="block mt-0.5 font-normal text-emerald-700 dark:text-emerald-400" data-testid={`my-card-${r.id}`}>{t("cd.free")}</span>}
                                   {r.pay_required && (
                                     <span className={`block mt-0.5 font-normal ${r.payment_status === "paid" ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`} data-testid={`my-pay-${r.id}`}>
                                       {r.payment_status === "paid" ? t("pp.paid") : t("pp.payUntil").replace("{when}", formatWhen(r.pay_due_at, lang))}
@@ -540,8 +568,15 @@ export default function SectorReservations() {
                   <p><span className="text-slate-500 dark:text-muted-foreground">{t("common.workingHours")}:</span> {reserveFor.avail.working_hours}</p>
                 )}
               </div>
+              {/* v6.125 - a subscription card for this day: the box is free (Monday to Friday, valid card, once a day) */}
+              {resDate && cardForDay(reserveFor.avail, resDate) && (
+                <label className="flex items-start gap-2 rounded-xl border border-emerald-300 bg-emerald-50 dark:bg-emerald-900/20 dark:border-emerald-700 p-3 text-sm cursor-pointer" data-testid="use-card">
+                  <input type="checkbox" checked={useCard} onChange={(e) => setUseCard(e.target.checked)} className="mt-0.5" />
+                  <span className="text-emerald-800 dark:text-emerald-300">{t("cd.useCard").replace("{name}", cardForDay(reserveFor.avail, resDate).card_type_name || "")}</span>
+                </label>
+              )}
               {/* v6.124 - the owner wants this day to be paid beforehand: how, until when, otherwise the box is released */}
-              {reserveFor.avail.fee_per_person > 0 && resDate && prepayAppliesOn(reserveFor.avail.prepay_config, resDate) && (() => {
+              {!(resDate && cardForDay(reserveFor.avail, resDate) && useCard) && reserveFor.avail.fee_per_person > 0 && resDate && prepayAppliesOn(reserveFor.avail.prepay_config, resDate) && (() => {
                 const pp = parsePrepay(reserveFor.avail.prepay_config);
                 return (
                   <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-700 p-3 text-sm space-y-1" data-testid="prepay-notice">

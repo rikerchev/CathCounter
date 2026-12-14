@@ -782,12 +782,57 @@ export const ENTITIES: Record<string, EntityDef> = {
       { name: "pay_required", type: "boolean", required: false },
       { name: "pay_due_at", type: "string", required: false },
       { name: "cancel_reason", type: "string", required: false },
+      // v6.125 — the subscription card the box was reserved with (set by the server after it has checked the card; the box costs nothing)
+      { name: "card_id", type: "string", required: false },
     ],
     rules: {
       read: { kind: "public" },
       create: { kind: "authenticated" },
       update: { kind: "owner_or_relation", field: "created_by_id", fk: "water_body_id", table: "water_bodies" },
       delete: { kind: "owner", field: "created_by_id" },
+    },
+  },
+  // v6.125 — a kind of subscription card of a water, defined by its owner (name, price, days of validity). Read by everybody.
+  ReservationCardType: {
+    name: "ReservationCardType",
+    table: "reservation_card_types",
+    columns: [
+      { name: "water_body_id", type: "string", required: true },
+      { name: "name", type: "string", required: true },
+      { name: "description", type: "string", required: false },
+      { name: "price", type: "number", required: false },
+      { name: "valid_days", type: "integer", required: false },
+      { name: "status", type: "enum", required: false, enumValues: ["active", "archived"] },
+    ],
+    rules: {
+      read: { kind: "public" },
+      create: { kind: "relation_owner", fk: "water_body_id", table: "water_bodies" },
+      update: { kind: "owner", field: "created_by_id" },
+      delete: { kind: "owner", field: "created_by_id" },
+    },
+  },
+  // v6.125 — a subscription card of a user: asked by the user, approved by the owner of the water (valid Monday to Friday). Seen only by the
+  // holder, the owner of the water and the administrator (server/lib/cardGuard.ts: maskCards).
+  ReservationCard: {
+    name: "ReservationCard",
+    table: "reservation_cards",
+    columns: [
+      { name: "water_body_id", type: "string", required: false },
+      { name: "card_type_id", type: "string", required: true },
+      { name: "card_type_name", type: "string", required: false },
+      { name: "holder_name", type: "string", required: true },
+      { name: "price", type: "number", required: false },
+      { name: "valid_from", type: "string", required: false },
+      { name: "valid_to", type: "string", required: false },
+      { name: "status", type: "enum", required: false, enumValues: ["requested", "active", "rejected", "cancelled"] },
+      { name: "payment_status", type: "enum", required: false, enumValues: ["pending", "paid"] },
+      { name: "note", type: "string", required: false },
+    ],
+    rules: {
+      read: { kind: "public" },
+      create: { kind: "authenticated" },
+      update: { kind: "owner_or_relation", field: "created_by_id", fk: "water_body_id", table: "water_bodies" },
+      delete: { kind: "admin_only" },
     },
   },
   SessionSync: {

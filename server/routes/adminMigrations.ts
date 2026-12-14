@@ -653,6 +653,52 @@ const MIGRATIONS: Record<string, { label: string; run: () => Promise<void> }> = 
       await sql.unsafe(`ALTER TABLE sector_reservations ADD COLUMN IF NOT EXISTS cancel_reason TEXT`);
     },
   },
+  // v6.125 — subscription cards of a water (working days Monday to Friday): the kinds of cards the owner defines, the cards of the users and the
+  // card a reservation was made with. New tables and one new column; nothing existing is changed.
+  "v6.125-reservation-cards": {
+    label: "v6.125 — Резервации: абонаментни карти (делнични, пон–пет)",
+    run: async () => {
+      await sql.unsafe(`
+        CREATE TABLE IF NOT EXISTS reservation_card_types (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          water_body_id TEXT,
+          name TEXT,
+          description TEXT,
+          price DOUBLE PRECISION DEFAULT 0,
+          valid_days INTEGER DEFAULT 30,
+          status TEXT DEFAULT 'active',
+          created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await sql.unsafe(`
+        CREATE TABLE IF NOT EXISTS reservation_cards (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          water_body_id TEXT,
+          card_type_id TEXT,
+          card_type_name TEXT,
+          holder_name TEXT,
+          price DOUBLE PRECISION DEFAULT 0,
+          valid_from TEXT,
+          valid_to TEXT,
+          status TEXT DEFAULT 'requested',
+          payment_status TEXT DEFAULT 'pending',
+          note TEXT,
+          created_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_reservation_card_types_wb ON reservation_card_types(water_body_id)`);
+      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_reservation_cards_wb ON reservation_cards(water_body_id)`);
+      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_reservation_cards_user ON reservation_cards(created_by_id)`);
+      await sql.unsafe(`ALTER TABLE reservation_card_types ENABLE ROW LEVEL SECURITY`);
+      await sql.unsafe(`ALTER TABLE reservation_cards ENABLE ROW LEVEL SECURITY`);
+      await sql.unsafe(`ALTER TABLE sector_reservations ADD COLUMN IF NOT EXISTS card_id TEXT`);
+      await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_sector_reservations_card ON sector_reservations(card_id) WHERE card_id IS NOT NULL`);
+    },
+  },
   // v6.082 — a box can be reserved only once for a day (an active reservation): the database itself refuses a second one, so two requests
   // that arrive at the same moment cannot both pass the check of the code. Nothing is cancelled by this step: when there are already
   // double reservations it stops and says so (cancel the extra ones, then click again).
@@ -1045,6 +1091,14 @@ export async function handleAdminMigrationsRoute(
           )
         `;
         applied = (rows[0]?.n ?? 0) >= 5;
+      }
+      if (id === "v6.125-reservation-cards") {
+        const rows = await sql<{ n: number }[]>`
+          SELECT COUNT(*)::int AS n FROM information_schema.columns
+          WHERE table_schema = 'public' AND (table_name IN ('reservation_card_types', 'reservation_cards') OR (table_name = 'sector_reservations' AND column_name = 'card_id'))
+            AND column_name IN ('valid_days', 'holder_name', 'card_id')
+        `;
+        applied = (rows[0]?.n ?? 0) >= 3;
       }
       if (id === "v6.082-unique-active-box") {
         const rows = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'ux_sector_reservations_active_box'`;

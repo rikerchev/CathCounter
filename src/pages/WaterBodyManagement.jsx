@@ -5,7 +5,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/i18n";
 import { hasRole, effectiveRoles, highestRole } from "@/lib/roles";
-import { Waves, PlusCircle, Users, Medal, Settings2, CalendarCheck, ArrowLeft, Pencil, Landmark, ArrowRightLeft, Download, Loader2, ClipboardList, FileDown, Phone, Mail, Shuffle, Trash2, X, RotateCcw, Copy, Trophy, Scale, GripVertical, Upload, Image as ImageIcon, Send, Clock, Calendar as CalendarIcon, List as ListIcon, Map as MapIcon } from "lucide-react";
+import { Waves, PlusCircle, Users, Medal, Settings2, CalendarCheck, ArrowLeft, Pencil, Landmark, ArrowRightLeft, Download, Loader2, ClipboardList, FileDown, Phone, Mail, Shuffle, Trash2, X, RotateCcw, Copy, Trophy, Scale, GripVertical, Upload, Image as ImageIcon, Send, Clock, Calendar as CalendarIcon, List as ListIcon, Map as MapIcon, Ticket } from "lucide-react";
 import { maskEmail } from "@/lib/emailMask";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import { getMerchantBrochureLink } from "@/lib/referral";
@@ -44,6 +44,7 @@ import { parseRaceTimes, stringifyRaceTimes } from "@/lib/competitionLink";
 import { COMP_KEYS } from "@/lib/competition";
 import { competitionFinished } from "@/lib/competitionOver";
 import PrepayEditor, { weekdayShort } from "@/components/PrepayEditor";
+import CardsManager from "@/components/CardsManager";
 import { parsePrepay, stringifyPrepay, emptyPrepay } from "@/lib/prepay";
 import FrenchSectorWarning, { frenchWarningLines } from "@/components/FrenchSectorWarning";
 import { Button } from "@/components/ui/button";
@@ -543,6 +544,7 @@ export default function WaterBodyManagement() {
   const [editWb, setEditWb] = useState(null);
   // v6.001 — the water body whose map of the boxes is being edited
   const [boxMapFor, setBoxMapFor] = useState(null);
+  const [cardsFor, setCardsFor] = useState(null); // v6.125 - the water whose subscription cards are managed
   // v6.063 — the map of the boxes inside the dialog "Места": where it opens, the view to save, the reservations that need a decision
   const [mapView, setMapView] = useState(null);
   const [mapKey, setMapKey] = useState(0);
@@ -2368,6 +2370,9 @@ export default function WaterBodyManagement() {
                   <Button onClick={() => openSectorForm(wb)} size="sm" variant="outline" className="min-h-[40px]">
                     <CalendarCheck className="w-4 h-4 mr-1" /> {t("wb.sectors")}
                   </Button>
+                  <Button onClick={() => setCardsFor(wb)} size="sm" variant="outline" className="min-h-[40px]" data-testid={`cards-btn-${wb.id}`}>
+                    <Ticket className="w-4 h-4 mr-1" /> {t("cd.manage")}
+                  </Button>
                   <Button onClick={() => setBoxMapFor(wb)} size="sm" variant="outline" className="min-h-[40px]">
                     <MapIcon className="w-4 h-4 mr-1" /> {t("bm.open")}
                   </Button>
@@ -2675,6 +2680,7 @@ export default function WaterBodyManagement() {
                               {sRes.map((r) => (
                                 <span key={r.id} className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400 inline-flex items-center gap-1">
                                   {isMultiDay ? `${formatDateOnly(r.date, lang)} · ` : ""}{t("wb.sector")}.{r.sector_number} — {r.reserved_by_name}{r.reserved_by_phone ? ` · ${r.reserved_by_phone}` : ""}{r.arrival_time ? ` · 🕐 ${r.arrival_time}` : ""}{r.payment_status === "paid" ? " ✓" : " ⏳"}
+                                  {r.card_id && <span className="text-emerald-700 dark:text-emerald-400 font-medium" data-testid={`by-card-${r.id}`}>{t("cd.byCard")}</span>}
                                   {r.pay_required && (
                                     <span className={r.payment_status === "paid" ? "text-emerald-700 dark:text-emerald-400 font-medium" : "text-amber-700 dark:text-amber-400 font-medium"} data-testid={`pay-state-${r.id}`}>
                                       {r.payment_status === "paid" ? t("pp.paid") : t("pp.pendingUntil").replace("{when}", formatWhen(r.pay_due_at, lang))}
@@ -3048,6 +3054,9 @@ export default function WaterBodyManagement() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* v6.125 - subscription cards of the water: the kinds, the requests, the approval */}
+      {cardsFor && <CardsManager wb={cardsFor} onClose={() => { setCardsFor(null); load(); }} />}
 
       {/* v6.001 — the interactive map of the boxes (owner of the water body / administrator) */}
       <BoxMapEditorDialog

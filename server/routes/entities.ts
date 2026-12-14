@@ -15,6 +15,8 @@ import { isLimited, recordEvent } from "../lib/rateLimit.js";
 import { checkPhone } from "../lib/phone.js"; // v6.083
 import { parsePrepay, prepayAppliesOn, prepayDueMs } from "../lib/prepay.js"; // v6.124
 import { expireUnpaidReservations, prepayColumnsReady } from "../lib/reservationExpiry.js"; // v6.124
+import { cardsReady, isCardDay, cardCoversDay } from "../lib/cards.js"; // v6.125
+import { guardCardType, guardReservationCard, maskCards, notifyCard } from "../lib/cardGuard.js"; // v6.125
 import { checkRequestBoxes, checkCompSetup, roundConflict, syncRoundBoxes, releaseRoundBoxes, heldCells, heldPeriod } from "../lib/leagueRoundBoxes.js"; // v6.084
 import { checkRequestFields, checkOfferFields, cleanNote, validParticipants, notifyLeagueRound, leagueMayCreateCompetition } from "../lib/leagueRound.js"; // v6.081
 import { parseMembers, isMember, matchesMember, heldForMembers, decideSlot, notifyRegistration, MAX_PENDING } from "../lib/registrationApproval.js"; // v6.091
@@ -1153,6 +1155,28 @@ async function guardSectorReservation(op: "create" | "update", payload: Record<s
       }
     }
     if (!day || (av.d && day < av.d) || day > (av.e || av.d || "9999-12-31")) return "The day is outside the period";
+    // v6.125 - a reservation with a subscription card: the card must be the user's own, approved by the owner of this water, valid on this day,
+    // the day must be Monday to Friday (public holidays included) and the card is used once a day; then the box costs nothing
+    if (payload.card_id) {
+      const cid = String(payload.card_id);
+      const cr = await sql<{ water_body_id: string | null; created_by_id: string | null; status: string | null; valid_from: string | null; valid_to: string | null }[]>`
+        SELECT water_body_id::text AS water_body_id, created_by_id::text AS created_by_id, status, left(valid_from::text, 10) AS valid_from, left(valid_to::text, 10) AS valid_to
+        FROM reservation_cards WHERE id::text = ${cid}`;
+      const c = cr[0];
+      if (!c || c.created_by_id !== uid) return "Card not found";
+      if (c.water_body_id !== av.water_body_id) return "The card is for another water";
+      if (c.status !== "active") return "The card is not active";
+      if (!cardCoversDay(c, day)) return "The card is not valid on this day";
+      if (!isCardDay(day)) return "The card is for Monday to Friday";
+      const used = await sql<{ id: string }[]>`SELECT id::text AS id FROM sector_reservations WHERE card_id = ${cid} AND left(date::text, 10) = ${day} AND status = 'active' LIMIT 1`;
+      if (used.length > 0) return "The card is already used on this day";
+      payload.card_id = cid;
+      payload.fee = 0;
+      payload.payment_status = "paid";
+      delete payload.pay_required; delete payload.pay_due_at;
+    } else {
+      delete payload.card_id;
+    }
     // v6.083 — the phone is optional here, but when it is given it must look like a real one
     if (typeof payload.reserved_by_phone === "string" && payload.reserved_by_phone.trim()) {
       const pc = checkPhone(payload.reserved_by_phone);
@@ -1170,6 +1194,7 @@ async function guardSectorReservation(op: "create" | "update", payload: Record<s
   const owner = wbRows[0]?.created_by_id === uid;
   delete payload.water_body_id;
   delete payload.availability_id;
+  delete payload.card_id; // v6.125
   if (!owner) {
     for (const k of Object.keys(payload)) if (!["status", "reserved_by_name", "reserved_by_phone", "arrival_time"].includes(k)) delete payload[k];
     if ("status" in payload && payload.status !== "cancelled") delete payload.status;
@@ -1210,6 +1235,7 @@ const MASKED_COLUMNS: Record<string, string[]> = {
   WaterBody: ["contact_phone", "contact_email", "iban"],
 };
 async function maskRows<T extends Record<string, any>>(entityName: string, rows: T[], user: AuthUser | null | undefined): Promise<T[]> {
+  if (entityName === "ReservationCard") return maskCards(rows, user); // v6.125 - a card is seen only by the holder, the owner of the water and the administrator
   // v6.102 - a registration in a league that waits for the approval is seen only by the one who made it, the organizer of the league and the administrator:
   // no list of participants of other users is public before the organizer has confirmed them
   if (entityName === "LeagueMember") {
@@ -1409,9 +1435,21 @@ export async function handleEntitiesRoute(
   if (req.method === "POST" && !sub) {
     const body = await req.json().catch(() => ({}));
     if (!(await isAllowed(entity, "create", user, body)) && !(entityName === "Competition" && (await leagueMayCreateCompetition(user, body)))) return json({ error: "Forbidden" }, 403); // v6.081 - a league organizer creates the round on a water that confirmed his request
+    // v6.125 - the cards need the tables / the column of the migration v6.125: without them a card is refused, never silently dropped
+    if ((entityName === "ReservationCard" || entityName === "ReservationCardType" || (entityName === "SectorReservation" && body && (body as Record<string, unknown>).card_id)) && !(await cardsReady())) return json({ error: "cards_not_ready" }, 409);
     const payload = await stripMissingColumns(table, sanitizePayload(entity, body));
+    // v6.125 - the cache of the columns may be a minute older than the migration: the card is kept (the guard checks it) once cardsReady() has said the column is there
+    if (entityName === "SectorReservation" && body && (body as Record<string, unknown>).card_id) payload.card_id = String((body as Record<string, unknown>).card_id);
     payload.created_by_id = user?.id ?? null;
     await guardTeamFields(entityName, payload, payload.competition_id, user);
+    if (entityName === "ReservationCardType") {
+      const bad = guardCardType(payload, null, user); // v6.125
+      if (bad) return json({ error: bad }, 400);
+    }
+    if (entityName === "ReservationCard") {
+      const bad = await guardReservationCard("create", payload, null, user); // v6.125
+      if (bad) return json({ error: bad }, 409);
+    }
     if (entityName === "CompetitionRegistration") {
       const bad = await guardRegistration("create", payload, null, user); // v6.071
       if (bad) return guardAnswer(bad, 403);
@@ -1471,12 +1509,13 @@ export async function handleEntitiesRoute(
       if (String(r.status ?? "") === "pending") await notifyLeagueMember("pending", r, user?.id ?? null); // v6.102 - the organizer is told; it is in the history when approved
       else await logLeagueAudit(r.league_id, null, "member", user, { op: "added", kind: r.kind, name: r.name });
     }
+    if (entityName === "ReservationCard") notifyCard("requested", rows[0] as Record<string, any>); // v6.125 - the owner is told
     return json(rows[0], 201);
   }
 
   // ---- BULK CREATE: POST /api/entities/:name/bulk-create  (body = { records: [...] }) ----
   if (req.method === "POST" && sub === "bulk-create") {
-    if (entityName === "LeagueRound" || entityName === "LeagueMember" || entityName === "LeaguePayment") return json({ error: "Not supported" }, 405); // v6.049 - every round / member goes through its guard
+    if (entityName === "LeagueRound" || entityName === "LeagueMember" || entityName === "LeaguePayment" || entityName === "ReservationCard" || entityName === "ReservationCardType") return json({ error: "Not supported" }, 405); // v6.049 - every round / member goes through its guard
     if (entityName === "CompetitionRegistration" || entityName === "SectorReservation" || entityName === "RoleRequest" || entityName === "AdSlotRequest") return json({ error: "Not supported" }, 405); // v6.071 - one record at a time, through its guard
     const body = await req.json().catch(() => ({ records: [] }));
     const records = Array.isArray(body.records) ? body.records : [];
@@ -1515,6 +1554,14 @@ export async function handleEntitiesRoute(
     if (entityName === "SectorReservation") {
       const bad = await guardSectorReservation("update", payload, existing, user); // v6.071
       if (bad) return json({ error: bad }, 409);
+    }
+    if (entityName === "ReservationCardType") {
+      const bad = guardCardType(payload, existing, user); // v6.125
+      if (bad) return json({ error: bad }, 400);
+    }
+    if (entityName === "ReservationCard") {
+      const bad = await guardReservationCard("update", payload, existing, user); // v6.125
+      if (bad) return json({ error: bad }, 403);
     }
     if (entityName === "CustomAd" && !isAdmin(user)) for (const k of Object.keys(payload)) if (!AD_OWNER_FIELDS.has(k)) delete payload[k]; // v6.071
     if (entityName === "RoleRequest" || entityName === "AdSlotRequest") guardRequest(entityName, "update", payload, user); // v6.071
@@ -1591,6 +1638,11 @@ export async function handleEntitiesRoute(
       await rebalanceSafe(existing.competition_id, user?.id ?? null);
     }
     if (entityName === "CompetitionRegistration" && "approval" in payload) await noticeApproval(existing, rows[0] as Record<string, any>, user?.id ?? null); // v6.091
+    if (entityName === "ReservationCard" && String(existing.status ?? "") === "requested") { // v6.125 - the holder is told what the owner decided
+      const next = String((rows[0] as Record<string, any>).status ?? "");
+      if (next === "active") notifyCard("approved", rows[0] as Record<string, any>);
+      else if (next === "rejected") notifyCard("rejected", rows[0] as Record<string, any>);
+    }
     if (entityName === "LeagueMember" && String(existing.status ?? "") === "pending" && String((rows[0] as Record<string, any>).status ?? "") === "active") { // v6.102 - approved
       const r = rows[0] as Record<string, any>;
       await logLeagueAudit(r.league_id, null, "member", user, { op: "added", kind: r.kind, name: r.name });
@@ -1638,7 +1690,7 @@ export async function handleEntitiesRoute(
   // ---- BULK UPDATE: PUT /api/entities/:name/bulk-update (body = { records: [{id, ...}] }) ----
   if (req.method === "PUT" && sub === "bulk-update") {
     // v6.071 - League too: its rules are locked / versioned / written to the history only by the single update above
-    if (entityName === "LeagueRound" || entityName === "LeagueMember" || entityName === "LeaguePayment" || entityName === "League" || entityName === "SectorReservation" || entityName === "CustomAd" || entityName === "RoleRequest" || entityName === "AdSlotRequest") return json({ error: "Not supported" }, 405); // v6.049
+    if (entityName === "LeagueRound" || entityName === "LeagueMember" || entityName === "LeaguePayment" || entityName === "League" || entityName === "SectorReservation" || entityName === "CustomAd" || entityName === "RoleRequest" || entityName === "AdSlotRequest" || entityName === "ReservationCard" || entityName === "ReservationCardType") return json({ error: "Not supported" }, 405); // v6.049
     const body = await req.json().catch(() => ({ records: [] }));
     const records = Array.isArray(body.records) ? body.records : [];
     const updated = [];
