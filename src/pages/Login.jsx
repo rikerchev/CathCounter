@@ -13,6 +13,7 @@ import { translateAuthError } from "@/lib/authErrors";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { WifiOff, FlaskConical } from "lucide-react";
 import { isDemoLogin, startDemoMode } from "@/lib/demo/demoMode";
+import { takeLogoutReason } from "@/lib/authSession";
 
 const PUBLIC_LANGS = ["bg", "cs", "de", "en", "es", "fr", "hu", "it", "mk", "nl", "pl", "ro", "ru", "sk", "sr", "tr", "uk"];
 
@@ -33,6 +34,9 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // v6.130 - "Stay signed in" (on by default) and why the app signed the person out by itself (idle / replaced / expired), shown once
+  const [remember, setRemember] = useState(true);
+  const [endedReason] = useState(() => takeLogoutReason());
   // v3.60 — reused from AdBannerItem.jsx's same hook (syncEngine.js's
   // connectivity tracking is app-wide and initializes as soon as its
   // module loads, regardless of auth state, so this works fine on a
@@ -54,7 +58,7 @@ export default function Login() {
     }
     setLoading(true);
     try {
-      await base44.auth.loginViaEmailPassword(email, password);
+      await base44.auth.loginViaEmailPassword(email, password, remember);
       window.location.href = returnTo;
     } catch (err) {
       // v3.60 — a request that never reached the network at all (no
@@ -123,6 +127,12 @@ export default function Login() {
         </div>
       )}
 
+      {endedReason && !error && (
+        <div className="mb-4 p-3 rounded-lg bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200 text-sm" data-testid="login-ended">
+          {t(endedReason === "idle" ? "ss.endedIdle" : endedReason === "expired" ? "ss.endedExpired" : "ss.endedReplaced")}
+        </div>
+      )}
+
       {error && (
         <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
           {error}
@@ -167,6 +177,20 @@ export default function Login() {
               required
             />
           </div>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="remember" className="flex items-center gap-2 text-sm cursor-pointer select-none">
+            <input
+              id="remember"
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+              className="h-4 w-4 rounded border-border accent-primary"
+              data-testid="login-remember"
+            />
+            {t("ss.remember")}
+          </label>
+          <p className="text-xs text-muted-foreground pl-6">{t("ss.rememberHint")}</p>
         </div>
         <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
           {loading ? (

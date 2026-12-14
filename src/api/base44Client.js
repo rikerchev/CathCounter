@@ -89,7 +89,7 @@ async function apiFetch(path, opts = {}) {
   }
 }
 
-async function apiFetchOnce(path, { method = "GET", body, headers, raw, timeoutMs } = {}) {
+async function apiFetchOnce(path, { method = "GET", body, headers, raw, timeoutMs, noAuth } = {}) {
   // v4.035 — demo mode never touches the network for the account's own data.
   if (isDemoMode()) return demoFetch(path, { method, body, raw }, API_BASE);
   const token = getToken();
@@ -99,7 +99,8 @@ async function apiFetchOnce(path, { method = "GET", body, headers, raw, timeoutM
     finalHeaders["Content-Type"] = "application/json";
     finalBody = JSON.stringify(body);
   }
-  if (token) finalHeaders["Authorization"] = `Bearer ${token}`;
+  // v6.129 - noAuth: a public answer that the edge of Vercel may keep for everybody (no Authorization header on the request)
+  if (token && !noAuth) finalHeaders["Authorization"] = `Bearer ${token}`;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs ?? REQUEST_TIMEOUT_MS);
@@ -159,6 +160,11 @@ async function apiFetchOnce(path, { method = "GET", body, headers, raw, timeoutM
     const err = new Error((data && data.error) || res.statusText || "Request failed");
     err.status = res.status;
     err.data = data;
+    // v6.130 - the server no longer knows this sign-in (an hour without activity, a sign-in on another device, a changed password):
+    // AuthContext checks it once and signs the person out, so a device left open does not keep asking the server
+    if (res.status === 401 && token && typeof window !== "undefined" && !/^\/api\/auth\//.test(path)) {
+      try { window.dispatchEvent(new Event("cc-auth-401")); } catch { /* ignore */ }
+    }
     throw err;
   }
   return data;
@@ -230,9 +236,16 @@ export const base44 = {
     },
     me: () => apiFetch("/api/auth/me"),
     updateMe: (patch) => apiFetch("/api/auth/me", { method: "PUT", body: patch }),
-    loginViaEmailPassword: async (email, password) => {
-      const data = await apiFetch("/api/auth/login", { method: "POST", body: { email, password } });
+    // v6.130 - `remember` = "Stay signed in" (the default): a longer sign-in for an ordinary user (see lib/authSession.js)
+    loginViaEmailPassword: async (email, password, remember = true) => {
+      const data = await apiFetch("/api/auth/login", { method: "POST", body: { email, password, remember } });
       setToken(data.access_token);
+      return data;
+    },
+    // v6.130 - the same sign-in, a new lifetime (only while the person uses the app, see lib/authSession.js)
+    refreshSession: async () => {
+      const data = await apiFetch("/api/auth/refresh", { method: "POST", retry: false });
+      if (data && data.access_token) setToken(data.access_token);
       return data;
     },
     loginWithProvider: (provider, returnTo) => {
@@ -405,6 +418,9 @@ export const base44 = {
     // the slower 10-minute ad resync throttle. See
     // server/routes/publicSettings.ts's own comment on this route.
     getAdsVersion: () => apiFetch("/api/settings/ads-version"),
+    // v6.129 - the same for every visitor: all translation overrides + the active languages, kept 5 minutes at the edge of Vercel.
+    // `fresh` (after an admin edit) asks for a new copy.
+    getI18n: (fresh = false) => apiFetch("/api/settings/i18n" + (fresh ? `?fresh=${Date.now()}` : ""), { noAuth: true }),
   },
 
   // v2.90 — "assign this registration to a real system account" (organizer's

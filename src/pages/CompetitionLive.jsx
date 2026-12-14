@@ -24,6 +24,7 @@ import { parseBoxMap, normLabel } from "@/lib/boxMap";
 import { hasRole } from "@/lib/roles";
 import { latestEvent, competitionEvents, clearedLiveJson } from "@/lib/competitionLink";
 import { markAckManual } from "@/lib/eventAck";
+import { markActivity } from "@/lib/authSession";
 import { canFollow, buildRows, isDrawn, isAssigned, groupBySector, byCatch, rowsByPin, fmtKg } from "@/lib/competitionLive";
 
 // v6.001 — "Състезание в реално време": the results of the participants of an announced competition, live
@@ -250,7 +251,8 @@ export default function CompetitionLive() {
 
   // live: ask again every few seconds while the page is in front, and at once when it comes back
   useEffect(() => {
-    const tick = () => { if (!document.hidden) load(true); };
+    // v6.130 - an organizer who watches the live race without touching the screen is not signed out (see lib/authSession.js)
+    const tick = () => { if (!document.hidden) { markActivity(); load(true); } };
     const id = setInterval(tick, REFRESH_MS);
     document.addEventListener("visibilitychange", tick);
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", tick); };

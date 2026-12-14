@@ -6,12 +6,34 @@ import { Bell, Mail } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import { quietSubscribe } from "@/lib/compPush";
 import { localizeMessage } from "@/lib/inboxText";
+import * as sessionStore from "@/lib/sessionStore";
+import { raceIsFarAway } from "@/lib/competitionLink";
 
 // v3.197 — how often the bell asks the server while the app is open in front. It was 30 s: with many
 // users that alone is the biggest part of the free Vercel/Supabase request budget (about 120 requests an
 // hour per open app). 2 minutes is a quarter of it; the bell is also refreshed at once when the app comes
 // back to the front, so nothing feels stale.
 const NOTIFICATION_POLL_MS = 120000;
+// v6.129 / v6.130 - how often the bell asks. IN A RACE (the session is linked to a competition that is not far away, or the live screen of the
+// competition is open) every 30 seconds - the messages of the organizer (a pause, a resume, a change of the weather) must reach the
+// participants at once, and the slow rhythm below must never touch that. Otherwise: a phone that allowed notifications is told at once by Web
+// Push (the "cc-inbox-push" message below refreshes the bell), so it only needs a slow safety look: 4 minutes; without the permission 3 minutes.
+// The bell is also refreshed at once when the app comes back to the front.
+function bellPollMs() {
+  try {
+    if (typeof window !== "undefined" && /^\/competition-live/.test(window.location.pathname || "")) return 30000;
+    const c = sessionStore.getCompetition();
+    if (c && c.enabled && c.link && !c.link.invalid && !raceIsFarAway(c)) return 30000;
+  } catch {
+    // ignore
+  }
+  try {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") return 240000;
+  } catch {
+    // ignore
+  }
+  return 180000;
+}
 
 // v6.061 — the bell shows the messages of the inbox ("Съобщения", pages/Messages.jsx) together with the notifications and counts
 // both. A push notification (public/sw.js) refreshes it at once, and a tap on that notification opens the inbox.
@@ -65,10 +87,13 @@ export default function NotificationsBell() {
     // the bell count then anyway — and refresh immediately the moment it
     // becomes visible again, so nothing feels stale, it just isn't polled
     // while unwatched.
+    let lastAsk = Date.now();
     const interval = setInterval(() => {
       if (document.hidden) return;
+      if (Date.now() - lastAsk < bellPollMs() - 2000) return;
+      lastAsk = Date.now();
       loadNotifications();
-    }, NOTIFICATION_POLL_MS);
+    }, 30000);
     const onVisible = () => {
       if (!document.hidden) loadNotifications();
     };

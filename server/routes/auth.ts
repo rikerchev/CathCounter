@@ -2,7 +2,8 @@ import { sql } from "../db.js";
 import { absoluteUrl } from "../lib/url.js";
 import { env } from "../env.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
-import { passwordFingerprint, signToken } from "../lib/jwt.js";
+import { verifyToken } from "../lib/jwt.js";
+import { issueSession, renewSession } from "../lib/sessionPolicy.js";
 import { passwordProblem } from "../lib/passwordPolicy.js";
 import { checkPhone } from "../lib/phone.js";
 import { phoneAllowedOnline } from "../lib/phoneLookup.js";
@@ -97,7 +98,11 @@ async function isFirstUser(): Promise<boolean> {
   return (rows[0]?.count ?? 0) === 0;
 }
 
-function publicUser(u: AuthUser) {
+function publicUser(u0: AuthUser) {
+  // v6.130 - what the sign-in answer carries: never the password hash, the Google id or the single-device session id
+  // (the sign-in handlers pass the raw database row)
+  const { password_hash: _ph, google_id: _gi, session_sid: _ss, ...rest } = u0 as unknown as Record<string, unknown>; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const u = rest as unknown as AuthUser;
   // Never send password_hash/google_id to the client.
   // v3.05 — login (`SELECT *`) and insertNewUser's migration-not-applied
   // fallback both return a raw row that simply has no "phone" key at all
@@ -401,7 +406,7 @@ export async function handleAuthRoute(
 
     if (first) {
       await recordLogin(u.id, ipCountry(req));
-      const token = signToken({ sub: u.id, email: u.email, role: u.role, pv: passwordFingerprint((u as { password_hash?: string | null }).password_hash) });
+      const token = await issueSession(u as never);
       return json({ access_token: token, user: publicUser(u) });
     }
 
@@ -470,13 +475,13 @@ export async function handleAuthRoute(
     `;
     const u = userRows[0];
     await recordLogin(u.id, ipCountry(req));
-    const token = signToken({ sub: u.id, email: u.email, role: u.role, pv: passwordFingerprint((u as { password_hash?: string | null }).password_hash) });
+    const token = await issueSession(u as never);
     return json({ access_token: token });
   }
 
   // ---- POST /api/auth/login { email, password } -> { access_token } ----
   if (action === "login" && req.method === "POST") {
-    const { email, password } = await req.json();
+    const { email, password, remember } = await req.json();
     if (typeof email !== "string" || typeof password !== "string") return json({ error: "Грешен имейл или парола" }, 401);
     // v6.071 — 8 wrong passwords in 15 minutes for an e-mail from one address, 40 from one address in total
     const lk = `${normEmail(email)}|${clientIp(req)}`;
@@ -493,8 +498,20 @@ export async function handleAuthRoute(
     }
     await clearEvents("login_fail", lk);
     await recordLogin(u.id, ipCountry(req));
-    const token = signToken({ sub: u.id, email: u.email, role: u.role, pv: passwordFingerprint((u as { password_hash?: string | null }).password_hash) });
+    // v6.130 - "stay signed in" (default yes); who may have more than one device and for how long: lib/sessionPolicy.ts
+    const token = await issueSession(u as never, { remember: remember !== false });
     return json({ access_token: token, user: publicUser(u) });
+  }
+
+  // ---- POST /api/auth/refresh -> { access_token }  (v6.130: the same session, a new lifetime) ----
+  // The app calls it only while the person uses it (a click, a key, a touch), never from background polling, so a privileged
+  // account (administrator / merchant / advertiser) that is left alone for an hour is signed out by the token itself.
+  if (action === "refresh" && req.method === "POST") {
+    if (!user) return json({ error: "Not authenticated" }, 401);
+    const tok = ((req.headers.get("authorization") || "").match(/^Bearer (.+)$/) || [])[1] || "";
+    const old = verifyToken(tok);
+    if (!old) return json({ error: "Not authenticated" }, 401);
+    return json({ access_token: renewSession(user, old) });
   }
 
   // ---- GET /api/auth/google?returnTo=...&ref=...&merchant=... -> redirect to Google ----
@@ -583,7 +600,7 @@ export async function handleAuthRoute(
     }
     const u = rows[0];
     await recordLogin(u.id, ipCountry(req));
-    const token = signToken({ sub: u.id, email: u.email, role: u.role, pv: passwordFingerprint((u as { password_hash?: string | null }).password_hash) });
+    const token = await issueSession(u as never);
 
     // Full-page browser redirect back to the SPA; the frontend's base44Client
     // shim reads the token from the URL fragment and stores it (mirrors how

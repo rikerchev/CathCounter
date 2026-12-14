@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import * as sessionStore from "@/lib/sessionStore";
 import { quietSubscribe } from "@/lib/compPush";
+import { raceIsFarAway } from "@/lib/competitionLink";
 import { captureOutbox, flushOutbox, hasPending, refreshLinkOnce, resetStandingClock, refreshOutOnce, waitingForOrganizer } from "@/lib/competitionLiveSync";
 
 // v6.003 — every fish landed in Competition mode is reported by itself to the registration of the angler
@@ -15,6 +16,9 @@ const RETRY_MS = 30000;
 const REFRESH_MS = 20000;
 // v6.023 - while something the angler sent (a message, a scale fish) is not received by the organizer yet: every 6 s
 const OUT_MS = 6000;
+// v6.129 - while the race is far away (over, or more than an hour to the start) the sector / pause / ranking are read only every 5 minutes
+// instead of every 20 s (a linked session left open on a computer used to cost about 360 calls an hour for nothing)
+const FAR_REFRESH_MS = 300000;
 
 // v6.013 — also read by the page "Настройки и известия" (status of the live catch, "send now")
 export const liveSyncDeps = {
@@ -79,8 +83,13 @@ export function useCompetitionLiveSync() {
     if (sw) sw.addEventListener("message", onSwMessage);
     window.addEventListener("online", onBack);
     document.addEventListener("visibilitychange", onBack);
+    let lastRefreshAt = 0;
     const refreshId = setInterval(() => {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      let far = false;
+      try { far = raceIsFarAway(sessionStore.getCompetition()); } catch { far = false; }
+      if (far && Date.now() - lastRefreshAt < FAR_REFRESH_MS - 2000) return;
+      lastRefreshAt = Date.now();
       refreshLinkOnce(liveSyncDeps);
     }, REFRESH_MS);
     // v6.023 - the answer of the organizer ("received") reaches the participant within seconds

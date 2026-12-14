@@ -17,6 +17,7 @@ import {
 } from "@/lib/competition";
 import { dayOfCompetition, castTotals, inPause, outsideRace } from "@/lib/competitionLink";
 import { defaultKeepnet, normalizeKeepnet, clampKeepnetKg, saveKeepnetPref, roundKg } from "@/lib/keepnet";
+import { isSingleDeviceToken } from "@/lib/authSession";
 
 const STORAGE_KEY = "catchcount_session";
 const DEVICE_ID_KEY = "catchcount_device_id";
@@ -515,6 +516,58 @@ export async function resumeFromCloud(cloudSession) {
 // request entirely (see startCrossDeviceSync).
 const CROSS_DEVICE_POLL_MS = 15000;
 
+// v6.129 - most anglers have ONE device, and then asking the server every 15 s whether "another device" changed the session is a
+// request for nothing (it was the biggest steady part of the free Vercel request budget: about 4 a minute for every open app). The timer
+// still ticks every 15 s (no network), but the server is only asked every 60 s - UNLESS this account was seen on another device
+// lately (a row written by another device in the last 3 days; remembered in this browser), or the page has just been opened (the first
+// 90 s are always fast). A second device is found within a minute, and then the mirror is as quick as before.
+const CROSS_DEVICE_CALM_MS = 60000;
+const CROSS_DEVICE_WARM_MS = 90000;
+const OTHER_DEVICE_KEY = "catchcount_other_device_at";
+const OTHER_DEVICE_TTL_MS = 3 * 24 * 3600 * 1000;
+let crossDeviceStartedAt = 0;
+let lastPollStartedAt = 0;
+
+function otherDeviceSeenRecently() {
+  try {
+    const v = Number(localStorage.getItem(OTHER_DEVICE_KEY)) || 0;
+    return v > 0 && Date.now() - v < OTHER_DEVICE_TTL_MS;
+  } catch {
+    return true; // storage not available: keep the old (fast) behaviour
+  }
+}
+
+function noteOtherDevice(rows) {
+  try {
+    const me = getDeviceId();
+    const now = Date.now();
+    for (const r of rows || []) {
+      if (!r || !r.device_id || r.device_id === me) continue;
+      const at = Date.parse(rowStamp(r)) || 0;
+      if (at && now - at < OTHER_DEVICE_TTL_MS) {
+        localStorage.setItem(OTHER_DEVICE_KEY, String(now));
+        return;
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
+// v6.130 - an ordinary user has ONE device (the token carries a single-device session id): there is no other device to mirror, so after the
+// first 90 s the cloud copy is only looked at every 10 minutes (a sign-in on a new device reads it at start-up anyway).
+const CROSS_DEVICE_SINGLE_MS = 10 * 60 * 1000;
+
+function crossDevicePaceMs() {
+  if (Date.now() - crossDeviceStartedAt < CROSS_DEVICE_WARM_MS) return CROSS_DEVICE_POLL_MS;
+  try {
+    if (isSingleDeviceToken()) return CROSS_DEVICE_SINGLE_MS;
+  } catch {
+    // ignore
+  }
+  return otherDeviceSeenRecently() ? CROSS_DEVICE_POLL_MS : CROSS_DEVICE_CALM_MS;
+}
+
 //
 // v4.002 — lighter and calmer:
 //  - never two polls at once (a slow answer used to be followed by the next
@@ -556,6 +609,7 @@ async function pollCrossDeviceOnce() {
   if (pollRunning) return;
   if (Date.now() < pollBlockedUntil) return;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  lastPollStartedAt = Date.now();
   pollRunning = true;
   try {
     await pollCrossDeviceBody();
@@ -582,6 +636,7 @@ async function pollCrossDeviceBody() {
     await retryPendingClose();
     const rows = await fetchPollRows();
     if (!rows) return;
+    noteOtherDevice(rows);
     // Local changes made while the request was running win this round.
     if (cloudSyncTimer || unpushed) return;
     applyClosures(rows);
@@ -645,6 +700,7 @@ if (typeof window !== "undefined") {
 
 export function startCrossDeviceSync() {
   if (crossDevicePollTimer) return;
+  crossDeviceStartedAt = Date.now();
   crossDevicePollTimer = setInterval(() => {
     // Skip this round's network round-trip while the tab/app isn't visible
     // (phone locked, another app in front) — nobody is there to see a merged
@@ -652,6 +708,8 @@ export function startCrossDeviceSync() {
     // immediate poll the instant it becomes visible again, so nothing is
     // missed, it just isn't fetched while unwatched.
     if (typeof document !== "undefined" && document.hidden) return;
+    // v6.129 - a single-device account is asked only every 60 s (see crossDevicePaceMs above)
+    if (Date.now() - lastPollStartedAt < crossDevicePaceMs() - 2000) return;
     pollCrossDeviceOnce();
   }, CROSS_DEVICE_POLL_MS);
 

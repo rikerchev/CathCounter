@@ -85,5 +85,24 @@ export async function handlePublicSettingsRoute(req: Request, path: string[]): P
       headers: { "content-type": "application/json", "cache-control": "public, s-maxage=30, stale-while-revalidate=60" },
     });
   }
+  if (path[0] === "i18n") {
+    if (req.method !== "GET") return json({ error: "Not found" }, 404);
+    // v6.129 - everything the app needs to show translation overrides and the language list, in ONE public answer that is the same for
+    // every visitor (both tables are public to read already: Translation / AppLanguage read rule "public"). The edge of Vercel keeps it
+    // 5 minutes (and serves an older one for up to 10 more while it asks again), so opening the app no longer costs a call of the
+    // function and two reads of the database each time. An admin edit reaches the other devices within a few minutes; the admin
+    // pages ask for a fresh copy with ?fresh=<time>.
+    const translations = await sql<{ key: string; values: string | null }[]>`
+      SELECT "key", "values" FROM translations ORDER BY updated_at DESC LIMIT 500
+    `;
+    const languages = await sql<Record<string, unknown>[]>`
+      SELECT id, code, name, native_name, is_active, sort_order FROM app_languages
+      WHERE is_active = true ORDER BY sort_order ASC NULLS LAST LIMIT 50
+    `;
+    return new Response(JSON.stringify({ translations, languages }), {
+      status: 200,
+      headers: { "content-type": "application/json", "cache-control": "public, s-maxage=300, stale-while-revalidate=600" },
+    });
+  }
   return json({ error: "Not found" }, 404);
 }

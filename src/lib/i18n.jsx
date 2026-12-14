@@ -71,6 +71,7 @@ import { dc123Translations } from "./translations/dc123";
 import { pp124Translations } from "./translations/pp124";
 import { cd125Translations } from "./translations/cd125";
 import { cs126Translations } from "./translations/cs126";
+import { ss130Translations } from "./translations/ss130";
 
 const baseTranslations = {
   en,
@@ -81,7 +82,7 @@ const baseTranslations = {
 // v4.039 — the sign-up / password-recovery / demo strings ("auth.*", see
 // translations/authTranslations.js) are merged into every language here.
 export const translations = Object.fromEntries(
-  Object.entries(baseTranslations).map(([code, dict]) => [code, { ...dict, ...(authTranslations[code] || {}), ...(spots5Translations[code] || {}), ...(links5Translations[code] || {}), ...(inv7Translations[code] || {}), ...(keepnet8Translations[code] || {}), ...(scale9Translations[code] || {}), ...(map6Translations[code] || {}), ...(geo6Translations[code] || {}), ...(link6Translations[code] || {}), ...(pause6Translations[code] || {}), ...(notice6Translations[code] || {}), ...(ack6Translations[code] || {}), ...(msg6Translations[code] || {}), ...(seen6Translations[code] || {}), ...(final7Translations[code] || {}), ...(spots6Translations[code] || {}), ...(press48Translations[code] || {}), ...(fai10Translations[code] || {}), ...(vis11Translations[code] || {}), ...(sc12Translations[code] || {}), ...(cal13Translations[code] || {}), ...(team14Translations[code] || {}), ...(lg15Translations[code] || {}), ...(lg16Translations[code] || {}), ...(lg17Translations[code] || {}), ...(lg18Translations[code] || {}), ...(lg19Translations[code] || {}), ...(lg20Translations[code] || {}), ...(lg21Translations[code] || {}), ...(lg22Translations[code] || {}), ...(lg23Translations[code] || {}), ...(lg24Translations[code] || {}), ...(inb24Translations[code] || {}), ...(res63Translations[code] || {}), ...(res68Translations[code] || {}), ...(res70Translations[code] || {}), ...(terms77Translations[code] || {}), ...(lr81Translations[code] || {}), ...(ph83Translations[code] || {}), ...(lg90Translations[code] || {}), ...(ap91Translations[code] || {}), ...(lgd92Translations[code] || {}), ...(rr97Translations[code] || {}), ...(tm100Translations[code] || {}), ...(lm102Translations[code] || {}), ...(lm103Translations[code] || {}), ...(ap105Translations[code] || {}), ...(cl118Translations[code] || {}), ...(dc123Translations[code] || {}), ...(pp124Translations[code] || {}), ...(cd125Translations[code] || {}), ...(cs126Translations[code] || {}) }])
+  Object.entries(baseTranslations).map(([code, dict]) => [code, { ...dict, ...(authTranslations[code] || {}), ...(spots5Translations[code] || {}), ...(links5Translations[code] || {}), ...(inv7Translations[code] || {}), ...(keepnet8Translations[code] || {}), ...(scale9Translations[code] || {}), ...(map6Translations[code] || {}), ...(geo6Translations[code] || {}), ...(link6Translations[code] || {}), ...(pause6Translations[code] || {}), ...(notice6Translations[code] || {}), ...(ack6Translations[code] || {}), ...(msg6Translations[code] || {}), ...(seen6Translations[code] || {}), ...(final7Translations[code] || {}), ...(spots6Translations[code] || {}), ...(press48Translations[code] || {}), ...(fai10Translations[code] || {}), ...(vis11Translations[code] || {}), ...(sc12Translations[code] || {}), ...(cal13Translations[code] || {}), ...(team14Translations[code] || {}), ...(lg15Translations[code] || {}), ...(lg16Translations[code] || {}), ...(lg17Translations[code] || {}), ...(lg18Translations[code] || {}), ...(lg19Translations[code] || {}), ...(lg20Translations[code] || {}), ...(lg21Translations[code] || {}), ...(lg22Translations[code] || {}), ...(lg23Translations[code] || {}), ...(lg24Translations[code] || {}), ...(inb24Translations[code] || {}), ...(res63Translations[code] || {}), ...(res68Translations[code] || {}), ...(res70Translations[code] || {}), ...(terms77Translations[code] || {}), ...(lr81Translations[code] || {}), ...(ph83Translations[code] || {}), ...(lg90Translations[code] || {}), ...(ap91Translations[code] || {}), ...(lgd92Translations[code] || {}), ...(rr97Translations[code] || {}), ...(tm100Translations[code] || {}), ...(lm102Translations[code] || {}), ...(lm103Translations[code] || {}), ...(ap105Translations[code] || {}), ...(cl118Translations[code] || {}), ...(dc123Translations[code] || {}), ...(pp124Translations[code] || {}), ...(cd125Translations[code] || {}), ...(cs126Translations[code] || {}), ...(ss130Translations[code] || {}) }])
 );
 
 const LanguageContext = createContext();
@@ -185,19 +186,36 @@ export function LanguageProvider({ children }) {
     // the (cached) country pointlessly and fight with manual selection.
   }, []);
 
-  const reloadTranslations = async () => {
+  const applyOverrides = (records) => {
+    const overrides = {};
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i];
+      try {
+        overrides[r.key] = JSON.parse(r.values || "{}");
+      } catch {
+        overrides[r.key] = {};
+      }
+    }
+    setDbOverrides(overrides);
+  };
+
+  // v6.129 - the translations and the active languages are the same for everybody: ONE public answer (kept 5 minutes at the edge
+  // of Vercel) instead of two calls of the function + the database for every opening of the app. `fresh` (called after an admin
+  // edit) asks for a new copy. Anything unexpected falls back to the two entity calls as before.
+  const loadI18n = async (fresh) => {
+    try {
+      const pack = await base44.settings.getI18n(fresh);
+      if (pack && Array.isArray(pack.translations) && Array.isArray(pack.languages)) {
+        applyOverrides(pack.translations);
+        setAppLanguages(pack.languages);
+        return;
+      }
+    } catch {
+      // fall back below
+    }
     try {
       const records = await base44.entities.Translation.list("-updated_date", 500);
-      const overrides = {};
-      for (let i = 0; i < records.length; i++) {
-        const r = records[i];
-        try {
-          overrides[r.key] = JSON.parse(r.values || "{}");
-        } catch {
-          overrides[r.key] = {};
-        }
-      }
-      setDbOverrides(overrides);
+      applyOverrides(records);
     } catch {
       // DB not available yet — use static translations only
     }
@@ -209,8 +227,11 @@ export function LanguageProvider({ children }) {
     }
   };
 
+  // called by the admin pages after an edit: a fresh copy, not the cached one
+  const reloadTranslations = () => loadI18n(true);
+
   useEffect(() => {
-    reloadTranslations();
+    loadI18n(false);
   }, []);
 
   const t = (key) => {

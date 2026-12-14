@@ -707,6 +707,13 @@ const MIGRATIONS: Record<string, { label: string; run: () => Promise<void> }> = 
       await sql.unsafe(`ALTER TABLE reservation_cards ADD COLUMN IF NOT EXISTS season_year INTEGER`);
     },
   },
+  // v6.130 — one device for an ordinary user: the id of the current sign-in session of the account (the token carries it; a newer sign-in replaces it)
+  "v6.130-single-device": {
+    label: "v6.130 — Едно устройство за обикновените потребители (идентификатор на сесията)",
+    run: async () => {
+      await sql.unsafe(`ALTER TABLE users ADD COLUMN IF NOT EXISTS session_sid TEXT`);
+    },
+  },
   // v6.082 — a box can be reserved only once for a day (an active reservation): the database itself refuses a second one, so two requests
   // that arrive at the same moment cannot both pass the check of the code. Nothing is cancelled by this step: when there are already
   // double reservations it stops and says so (cancel the extra ones, then click again).
@@ -1114,6 +1121,13 @@ export async function handleAdminMigrationsRoute(
           WHERE table_schema = 'public' AND ((table_name = 'reservation_card_types' AND column_name = 'season') OR (table_name = 'reservation_cards' AND column_name = 'season_year'))
         `;
         applied = (rows[0]?.n ?? 0) >= 2;
+      }
+      if (id === "v6.130-single-device") {
+        const rows = await sql<{ n: number }[]>`
+          SELECT COUNT(*)::int AS n FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'session_sid'
+        `;
+        applied = (rows[0]?.n ?? 0) >= 1;
       }
       if (id === "v6.082-unique-active-box") {
         const rows = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'ux_sector_reservations_active_box'`;

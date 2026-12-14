@@ -1,6 +1,7 @@
 import { sql } from "../db.js";
 import { verifyToken } from "../lib/jwt.js";
 import { ensureNotifyColumn } from "../lib/competitionNotify.js";
+import { IDLE_LOGOUT_SECONDS, IDLE_TOKEN_SLACK_SECONDS, isPrivilegedUser } from "../lib/sessionPolicy.js";
 
 export interface AuthUser {
   id: string;
@@ -73,23 +74,28 @@ let notifyColumnTried = false;
 // v6.074 — the same value as lib/jwt.ts passwordFingerprint(): the first 16 hex characters of SHA-256 of the stored password hash
 const PASSWORD_FP_SQL = "left(encode(sha256(convert_to(coalesce(password_hash, ''), 'UTF8')), 'hex'), 16) AS pw_fp";
 
-async function selectUser(id: string, skip: OptionalUserColumn[]): Promise<{ user: AuthUser; fp: string } | null> {
-  const columns = [...BASE_USER_COLUMNS, ...OPTIONAL_USER_COLUMNS.filter((c) => !skip.includes(c)), PASSWORD_FP_SQL];
+// v6.130 — the single-device session id of an ordinary user (see lib/sessionPolicy.ts); the column exists after the migration v6.130-single-device
+const SESSION_SID_SQL = "session_sid AS sess_sid";
+
+async function selectUser(id: string, skip: OptionalUserColumn[], withSid = true): Promise<{ user: AuthUser; fp: string; sid: string | null } | null> {
+  const columns = [...BASE_USER_COLUMNS, ...OPTIONAL_USER_COLUMNS.filter((c) => !skip.includes(c)), PASSWORD_FP_SQL, ...(withSid ? [SESSION_SID_SQL] : [])];
   try {
-    const rows = await sql.unsafe<(AuthUser & { pw_fp?: string })[]>(
+    const rows = await sql.unsafe<(AuthUser & { pw_fp?: string; sess_sid?: string | null })[]>(
       `SELECT ${columns.join(", ")} FROM users WHERE id = $1`,
       [id],
     );
     const row = rows[0];
     if (!row) return null;
-    const { pw_fp, ...rest } = row;
+    const { pw_fp, sess_sid, ...rest } = row;
     const result = { ...rest } as AuthUser;
     for (const c of skip) {
       (result as unknown as Record<string, unknown>)[c] = defaultForMissing(c);
       if (c === "phone") result.phone_migration_pending = true;
     }
-    return { user: result, fp: String(pw_fp ?? "") };
+    return { user: result, fp: String(pw_fp ?? ""), sid: sess_sid ? String(sess_sid) : null };
   } catch (e) {
+    // v6.130 — the migration that adds users.session_sid is not applied yet: ask again without it
+    if (withSid && e instanceof Error && /session_sid/.test(e.message)) return selectUser(id, skip, false);
     // Postgres reports one missing column per error — recurse, dropping
     // exactly that column from the next attempt, until the select succeeds
     // or the error is something else entirely (rethrown as-is).
@@ -100,9 +106,9 @@ async function selectUser(id: string, skip: OptionalUserColumn[]): Promise<{ use
       // v3.165 — add the column once per server instance instead of failing
       // this probe (and retrying without it) on every single request.
       notifyColumnTried = true;
-      if (await ensureNotifyColumn()) return selectUser(id, skip);
+      if (await ensureNotifyColumn()) return selectUser(id, skip, withSid);
     }
-    if (missing) return selectUser(id, [...skip, missing]);
+    if (missing) return selectUser(id, [...skip, missing], withSid);
     throw e;
   }
 }
@@ -125,6 +131,16 @@ export async function getUserFromRequest(req: Request): Promise<AuthUser | null>
   // v6.074 — a token issued for a password that has since been changed (reset) is no longer valid. Tokens made before 6.074 carry
   // no fingerprint and are accepted until they expire (30 days) or JWT_SECRET is changed.
   if (payload.pv !== undefined && payload.pv !== found.fp) return null;
+  // v6.130 — administrators, merchants and advertisers: only the short (1 hour) tokens of the new sign-in; an older long token is not
+  // accepted any more (one new sign-in, then the token is renewed while the app is used). Everybody else: ONE device - a token whose
+  // session id is not the current one of the account was replaced by a newer sign-in (a token of before 6.130 has no session id and
+  // stops working as soon as the account signs in anywhere, after the migration).
+  if (isPrivilegedUser(found.user)) {
+    const life = (payload.exp ?? 0) - (payload.iat ?? 0);
+    if (!(life > 0 && life <= IDLE_LOGOUT_SECONDS + IDLE_TOKEN_SLACK_SECONDS)) return null;
+  } else if (found.sid) {
+    if (payload.sid !== found.sid) return null;
+  }
   return found.user;
 }
 

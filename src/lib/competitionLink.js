@@ -439,6 +439,20 @@ export function beforeRaceStart(comp, now = Date.now()) {
   return now < baseDay;
 }
 
+// v6.129 / v6.130 - the race is far away: it ended long ago, or it starts in more than an hour. The device then looks at the competition only
+// every few minutes. NEVER while the race is paused (a resume must reach everybody at once), and never right after the end: the organizer
+// can move the end of the race later (the pause does not move it, he sets it himself), so "after the end" counts only 3 hours later.
+// A session without times set by the organizer is never "far".
+export function raceIsFarAway(comp, now = Date.now(), beforeMs = 60 * 60 * 1000, afterMs = 3 * 60 * 60 * 1000) {
+  const o = outsideRace(comp, now);
+  if (!o) return false;
+  if (comp.link && comp.link.pause && comp.link.pause.paused) return false;
+  const baseDay = comp.baseDay != null ? comp.baseDay : dayOfCompetition(comp.link.date);
+  const ts = resolveTimes({ baseDay, hm: comp.link.timers });
+  if (o === "a") return ts.end != null && now - ts.end > afterMs;
+  return ts.start != null && ts.start - now > beforeMs;
+}
+
 export function sumParts(parts) {
   const out = { keep: 0, scale: 0, fish: 0, big: 0, last: null, pf: 0, pw: 0, bf: 0, bw: 0, af: 0, aw: 0 };
   for (const p of Object.values(parts || {})) {

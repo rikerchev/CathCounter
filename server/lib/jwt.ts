@@ -8,6 +8,12 @@ export interface AuthTokenPayload {
   role: string;
   // v6.074 — fingerprint of the password the token was issued for (see passwordFingerprint). Tokens without it are older than 6.074.
   pv?: string;
+  // v6.130 — the single-device session id of an ordinary user (users.session_sid) and whether "stay signed in" was chosen (1/0)
+  sid?: string;
+  rm?: 0 | 1;
+  // set by jsonwebtoken when it signs / verifies
+  iat?: number;
+  exp?: number;
 }
 
 const EXPIRES_IN = "30d";
@@ -21,8 +27,9 @@ export function passwordFingerprint(passwordHash: string | null | undefined): st
   return createHash("sha256").update(passwordHash ?? "", "utf8").digest("hex").slice(0, 16);
 }
 
-export function signToken(payload: AuthTokenPayload): string {
-  return jwt.sign(payload, env.JWT_SECRET, { expiresIn: EXPIRES_IN });
+// v6.130 — `expiresIn` (e.g. "3600s", "90d"): the lifetime depends on who signs in (see lib/sessionPolicy.ts)
+export function signToken(payload: AuthTokenPayload, expiresIn: string = EXPIRES_IN): string {
+  return jwt.sign(payload, env.JWT_SECRET, { expiresIn: expiresIn as never });
 }
 
 export function verifyToken(token: string): AuthTokenPayload | null {

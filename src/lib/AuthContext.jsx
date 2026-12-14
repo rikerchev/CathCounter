@@ -3,6 +3,7 @@ import { base44 } from '@/api/base44Client';
 import { getPendingReferralCode, clearPendingReferralCode, getPendingMerchantCode, clearPendingMerchantCode } from '@/lib/referral';
 import { clearAllLocalData } from '@/lib/localDb';
 import { isDemoMode, exitDemoMode } from '@/lib/demo/demoMode';
+import { startAuthKeepAlive, reasonForEnd, rememberLogoutReason, tokenInfo } from '@/lib/authSession';
 
 // v3.27 — the local-first IndexedDB store (src/lib/localDb.js) is keyed by
 // browser, not by account, so on a shared device where more than one
@@ -274,6 +275,13 @@ export const AuthProvider = ({ children }) => {
   }, [backgroundCheck, cancelRetry]);
 
   useEffect(() => {
+    // v6.130 - a token that has already run out (a day away, an hour without activity): say why on the sign-in page
+    try {
+      const info = tokenInfo();
+      if (info && Date.now() >= info.exp * 1000) rememberLogoutReason(info.short ? 'idle' : 'expired');
+    } catch {
+      // ignore
+    }
     checkUserAuth({ useCache: true });
   }, [checkUserAuth]);
 
@@ -296,6 +304,44 @@ export const AuthProvider = ({ children }) => {
       base44.auth.logout();
     }
   };
+
+  // v6.130 - while signed in: the token is renewed only while the app is used (and runs out after an hour without activity for an
+  // administrator / merchant / advertiser); a 401 from any request is checked once and ends the sign-in. See lib/authSession.js.
+  const logoutRef = useRef(logout);
+  logoutRef.current = logout;
+  const userRef = useRef(user);
+  userRef.current = user;
+  const endSession = useCallback((reason) => {
+    rememberLogoutReason(reason);
+    logoutRef.current(true);
+  }, []);
+  useEffect(() => {
+    if (!isAuthenticated || isDemoMode()) return undefined;
+    const stop = startAuthKeepAlive({
+      refresh: async () => {
+        await base44.auth.refreshSession();
+        // the cached copy of the user is tied to the token: keep it for the new one
+        if (userRef.current) writeCachedUser(userRef.current);
+      },
+      onExpired: (reason) => endSession(reason),
+    });
+    let lastCheck = 0;
+    const on401 = async () => {
+      const now = Date.now();
+      if (now - lastCheck < 15000) return;
+      lastCheck = now;
+      try {
+        await base44.auth.me();
+      } catch (e) {
+        if (e && e.status === 401) endSession(reasonForEnd());
+      }
+    };
+    window.addEventListener('cc-auth-401', on401);
+    return () => {
+      stop();
+      window.removeEventListener('cc-auth-401', on401);
+    };
+  }, [isAuthenticated, endSession]);
 
   const navigateToLogin = () => {
     base44.auth.redirectToLogin(window.location.href);
