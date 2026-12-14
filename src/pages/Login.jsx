@@ -129,7 +129,7 @@ export default function Login() {
 
       {endedReason && !error && (
         <div className="mb-4 p-3 rounded-lg bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200 text-sm" data-testid="login-ended">
-          {t(endedReason === "idle" ? "ss.endedIdle" : endedReason === "expired" ? "ss.endedExpired" : "ss.endedReplaced")}
+          {t("ss.endedExpired")}
         </div>
       )}
 
