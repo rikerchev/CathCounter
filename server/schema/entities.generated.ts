@@ -802,6 +802,8 @@ export const ENTITIES: Record<string, EntityDef> = {
       { name: "description", type: "string", required: false },
       { name: "price", type: "number", required: false },
       { name: "valid_days", type: "integer", required: false },
+      // v6.126 — a season card: valid for a calendar year (1 January - 31 December), valid_days is then 365 and only informative
+      { name: "season", type: "boolean", required: false },
       { name: "status", type: "enum", required: false, enumValues: ["active", "archived"] },
     ],
     rules: {
@@ -824,6 +826,8 @@ export const ENTITIES: Record<string, EntityDef> = {
       { name: "price", type: "number", required: false },
       { name: "valid_from", type: "string", required: false },
       { name: "valid_to", type: "string", required: false },
+      // v6.126 — the calendar year of a season card (set by the server; null for a card of days)
+      { name: "season_year", type: "integer", required: false },
       { name: "status", type: "enum", required: false, enumValues: ["requested", "active", "rejected", "cancelled"] },
       { name: "payment_status", type: "enum", required: false, enumValues: ["pending", "paid"] },
       { name: "note", type: "string", required: false },

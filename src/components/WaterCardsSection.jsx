@@ -7,26 +7,32 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import DialogSaveBar from "@/components/DialogSaveBar";
-import { fmtDay } from "@/lib/cards";
+import { fmtDay, seasonYears, schedulePeriodsIn } from "@/lib/cards";
 
 // v6.125 — the user's side of the subscription cards of a water: the kinds the owner offers (ask for one), and the user's own cards with their
 // state. The card is paid to the owner directly (terms, section 16) and works after the owner has approved it: Monday to Friday, no limit in
 // the working hours; a box is reserved with it free of charge (the reservation dialog offers it).
-export default function WaterCardsSection({ wb, types, myCards, user, onChanged }) {
+export default function WaterCardsSection({ wb, types, myCards, user, onChanged, periods = [] }) {
   const { t } = useLanguage();
   const { toast } = useToast();
   const [askFor, setAskFor] = useState(null);
   const [holder, setHolder] = useState("");
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
+  const [year, setYear] = useState(seasonYears()[0]);
   const today = new Date().toISOString().slice(0, 10);
   const kinds = (types || []).filter((ty) => String(ty.water_body_id) === String(wb.id) && (ty.status || "active") === "active");
   const mine = (myCards || []).filter((c) => String(c.water_body_id) === String(wb.id));
   if (kinds.length === 0 && mine.length === 0) return null;
-  const has = (ty) => mine.some((c) => c.card_type_id === ty.id && (c.status === "requested" || (c.status === "active" && String(c.valid_to) >= today)));
+  // a season card is asked for a year: it is "had" only for the years that are taken; a card of days while it is valid
+  const has = (ty) => (ty.season
+    ? seasonYears().every((y) => yearTaken(ty, y))
+    : mine.some((c) => c.card_type_id === ty.id && (c.status === "requested" || (c.status === "active" && String(c.valid_to) >= today))));
+  const yearTaken = (ty, y) => mine.some((c) => c.card_type_id === ty.id && Number(c.season_year) === y && (c.status === "requested" || c.status === "active"));
 
   function open(ty) {
     setAskFor(ty);
+    setYear(seasonYears().find((y) => !yearTaken(ty, y)) ?? seasonYears()[0]);
     setHolder(String(user?.full_name || ""));
     setNote("");
   }
@@ -39,7 +45,7 @@ export default function WaterCardsSection({ wb, types, myCards, user, onChanged 
     }
     setSending(true);
     try {
-      await base44.entities.ReservationCard.create({ card_type_id: askFor.id, holder_name: holder.trim(), note: note.trim() });
+      await base44.entities.ReservationCard.create({ card_type_id: askFor.id, holder_name: holder.trim(), note: note.trim(), ...(askFor.season ? { season_year: year } : {}) });
       toast({ title: t("cd.sent") });
       setAskFor(null);
       if (onChanged) await onChanged();
@@ -68,7 +74,7 @@ export default function WaterCardsSection({ wb, types, myCards, user, onChanged 
       {kinds.map((ty) => (
         <div key={ty.id} className="flex flex-wrap items-center justify-between gap-2 text-sm" data-testid={`offer-${ty.id}`}>
           <div className="min-w-0">
-            <p className="font-medium break-words">{ty.name} <span className="font-normal text-slate-500">· {Number(ty.price)} € · {t("cd.days").replace("{n}", String(ty.valid_days))}</span></p>
+            <p className="font-medium break-words">{ty.name} <span className="font-normal text-slate-500">· {Number(ty.price)} € · {ty.season ? t("cd.termSeason") : t("cd.days").replace("{n}", String(ty.valid_days))}</span></p>
             {ty.description && <p className="text-xs text-slate-500 break-words">{ty.description}</p>}
           </div>
           {user && (
@@ -82,7 +88,7 @@ export default function WaterCardsSection({ wb, types, myCards, user, onChanged 
           {mine.map((c) => (
             <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="break-words">
-                {c.card_type_name} · <span className={c.status === "active" ? "text-emerald-700 font-medium" : c.status === "requested" ? "text-amber-700 font-medium" : "text-slate-500"}>{t("cd.status." + c.status)}</span>
+                {c.card_type_name}{c.season_year ? ` ${c.season_year}` : ""} · <span className={c.status === "active" ? "text-emerald-700 font-medium" : c.status === "requested" ? "text-amber-700 font-medium" : "text-slate-500"}>{t("cd.status." + c.status)}</span>
                 {c.status === "active" && ` · ${fmtDay(c.valid_from)} – ${fmtDay(c.valid_to)}`}
               </span>
               {c.status === "requested" && <button type="button" onClick={() => withdraw(c)} className="text-red-600 underline">{t("cd.withdraw")}</button>}
@@ -95,8 +101,23 @@ export default function WaterCardsSection({ wb, types, myCards, user, onChanged 
           <DialogSaveBar title={<>{t("cd.buy")} — {askFor?.name}</>} onSave={send} onCancel={() => setAskFor(null)} saving={sending} saveLabel={t("cd.send")} />
           {askFor && (
             <div className="space-y-3">
-              <p className="text-sm">{askFor.name} · {Number(askFor.price)} € · {t("cd.days").replace("{n}", String(askFor.valid_days))}</p>
+              <p className="text-sm">{askFor.name} · {Number(askFor.price)} € · {askFor.season ? t("cd.termSeason") : t("cd.days").replace("{n}", String(askFor.valid_days))}</p>
               <p className="text-xs text-slate-500">{t("cd.askInfo")}</p>
+              {/* v6.126 - a season card: the calendar year, and whether the water has published its schedule for that year */}
+              {askFor.season && (
+                <div className="space-y-1.5" data-testid="season-pick">
+                  <Label>{t("cd.pickYear")}</Label>
+                  <div className="flex gap-1.5">
+                    {seasonYears().map((y) => (
+                      <button key={y} type="button" disabled={yearTaken(askFor, y)} onClick={() => setYear(y)} data-testid={`year-${y}`} className={`px-3 py-1 rounded-full border text-sm disabled:opacity-40 ${year === y ? "bg-cyan-600 text-white border-cyan-600" : "border-slate-300"}`}>{y}</button>
+                    ))}
+                  </div>
+                  <p className={`text-xs ${schedulePeriodsIn(periods, year) > 0 ? "text-emerald-700" : "text-amber-700"}`} data-testid="season-schedule">
+                    {schedulePeriodsIn(periods, year) > 0 ? t("cd.scheduleOk").replace("{year}", String(year)).replace("{n}", String(schedulePeriodsIn(periods, year))) : t("cd.scheduleNone").replace("{year}", String(year))}
+                  </p>
+                </div>
+              )}
+              <p className="text-xs text-slate-500">{t("cd.scheduleRule")}</p>
               {wb.iban && <p className="text-xs break-all">{t("pp.iban")}: <span className="font-mono">{wb.iban}</span></p>}
               <div className="space-y-1">
                 <Label>{t("cd.holderName")} *</Label>

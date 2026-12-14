@@ -699,6 +699,14 @@ const MIGRATIONS: Record<string, { label: string; run: () => Promise<void> }> = 
       await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_sector_reservations_card ON sector_reservations(card_id) WHERE card_id IS NOT NULL`);
     },
   },
+  // v6.126 — subscription cards: a season card (the calendar year). Two new columns; nothing existing is changed.
+  "v6.126-card-seasons": {
+    label: "v6.126 — Абонаментни карти: сезонна карта (календарна година)",
+    run: async () => {
+      await sql.unsafe(`ALTER TABLE reservation_card_types ADD COLUMN IF NOT EXISTS season BOOLEAN`);
+      await sql.unsafe(`ALTER TABLE reservation_cards ADD COLUMN IF NOT EXISTS season_year INTEGER`);
+    },
+  },
   // v6.082 — a box can be reserved only once for a day (an active reservation): the database itself refuses a second one, so two requests
   // that arrive at the same moment cannot both pass the check of the code. Nothing is cancelled by this step: when there are already
   // double reservations it stops and says so (cancel the extra ones, then click again).
@@ -1099,6 +1107,13 @@ export async function handleAdminMigrationsRoute(
             AND column_name IN ('valid_days', 'holder_name', 'card_id')
         `;
         applied = (rows[0]?.n ?? 0) >= 3;
+      }
+      if (id === "v6.126-card-seasons") {
+        const rows = await sql<{ n: number }[]>`
+          SELECT COUNT(*)::int AS n FROM information_schema.columns
+          WHERE table_schema = 'public' AND ((table_name = 'reservation_card_types' AND column_name = 'season') OR (table_name = 'reservation_cards' AND column_name = 'season_year'))
+        `;
+        applied = (rows[0]?.n ?? 0) >= 2;
       }
       if (id === "v6.082-unique-active-box") {
         const rows = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'ux_sector_reservations_active_box'`;

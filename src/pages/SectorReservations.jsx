@@ -428,7 +428,7 @@ export default function SectorReservations() {
                   </div>
                 </div>
                 {/* v6.125 - subscription cards of this water (working days Monday to Friday) */}
-                <WaterCardsSection wb={wb} types={cardTypes} myCards={myCards} user={user} onChanged={load} />
+                <WaterCardsSection wb={wb} types={cardTypes} myCards={myCards} user={user} onChanged={load} periods={availabilities.filter((a) => a.water_body_id === wb.id)} />
                 <div className="space-y-2">
                   {wbAvail.map((avail) => {
                     const free = freeCountFor(avail);

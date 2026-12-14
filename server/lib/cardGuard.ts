@@ -7,7 +7,7 @@ import { escapeHtml } from "./competitionMailText.js";
 import { createMessage } from "../routes/messages.js";
 import { fillText } from "./reservationChangeText.js";
 import { cardText } from "./cardText.js";
-import { cardValidTo, CARD_DAYS_MAX } from "./cards.js";
+import { cardValidTo, CARD_DAYS_MAX, seasonRange, seasonYears } from "./cards.js";
 
 // v6.125 — rules of the subscription cards of a water (see server/lib/cards.ts). The generic entity rules say who may write at all; here
 // is what each side may write: the one who asks for a card only asks (and may withdraw it), the owner of the water decides, the system sets
@@ -36,7 +36,12 @@ export function guardCardType(payload: Record<string, unknown>, existing: Record
     if (!Number.isFinite(price) || price < 0 || price > 100000) return "Wrong price";
     payload.price = Math.round(price * 100) / 100;
   }
-  if (!existing || "valid_days" in payload) {
+  // v6.126 - a season card: the calendar year, so the number of days does not matter (kept at 365 for the lists)
+  if ("season" in payload) payload.season = payload.season === true || payload.season === "true";
+  const season = "season" in payload ? payload.season === true : existing?.season === true;
+  if (season) {
+    payload.valid_days = 365;
+  } else if (!existing || "valid_days" in payload) {
     const d = Math.floor(Number(payload.valid_days));
     if (!Number.isFinite(d) || d < 1 || d > CARD_DAYS_MAX) return "Wrong number of days";
     payload.valid_days = d;
@@ -52,16 +57,27 @@ export async function guardReservationCard(op: "create" | "update", payload: Rec
   if (!uid) return "Forbidden";
   const admin = isAdmin(user ?? null);
   if (op === "create") {
-    const tr = await sql<{ id: string; water_body_id: string | null; name: string | null; price: number | null; status: string | null }[]>`
-      SELECT id::text AS id, water_body_id::text AS water_body_id, name, price, status FROM reservation_card_types WHERE id::text = ${String(payload.card_type_id ?? "")}`;
+    const tr = await sql<{ id: string; water_body_id: string | null; name: string | null; price: number | null; status: string | null; season: boolean | null }[]>`
+      SELECT id::text AS id, water_body_id::text AS water_body_id, name, price, status, season FROM reservation_card_types WHERE id::text = ${String(payload.card_type_id ?? "")}`;
     const ty = tr[0];
     if (!ty || (ty.status ?? "active") !== "active") return "Card type not found";
     const holder = clean(payload.holder_name, 120);
     if (!holder) return "Name is required";
-    const dup = await sql<{ id: string }[]>`
-      SELECT id::text AS id FROM reservation_cards
-      WHERE created_by_id::text = ${uid} AND card_type_id = ${ty.id}
-        AND (status = 'requested' OR (status = 'active' AND valid_to >= ${todayIso()})) LIMIT 1`;
+    // v6.126 - a season card is asked for a calendar year (this one or the next); a card of days has no year
+    let year: number | null = null;
+    if (ty.season === true) {
+      year = Math.floor(Number(payload.season_year));
+      if (!seasonYears().includes(year)) year = seasonYears()[0];
+    }
+    payload.season_year = year;
+    const dup = year !== null
+      ? await sql<{ id: string }[]>`
+          SELECT id::text AS id FROM reservation_cards
+          WHERE created_by_id::text = ${uid} AND card_type_id = ${ty.id} AND season_year = ${year} AND status IN ('requested', 'active') LIMIT 1`
+      : await sql<{ id: string }[]>`
+          SELECT id::text AS id FROM reservation_cards
+          WHERE created_by_id::text = ${uid} AND card_type_id = ${ty.id}
+            AND (status = 'requested' OR (status = 'active' AND valid_to >= ${todayIso()})) LIMIT 1`;
     if (dup.length > 0) return "You already have this card";
     payload.water_body_id = ty.water_body_id;
     payload.card_type_name = ty.name;
@@ -75,7 +91,7 @@ export async function guardReservationCard(op: "create" | "update", payload: Rec
   }
   const owner = admin || (await ownsWater(existing?.water_body_id, uid));
   const mine = String(existing?.created_by_id ?? "") === uid;
-  for (const k of ["water_body_id", "card_type_id", "card_type_name", "price", "holder_name", "created_by_id", "note"]) delete payload[k];
+  for (const k of ["water_body_id", "card_type_id", "card_type_name", "price", "holder_name", "created_by_id", "note", "season_year"]) delete payload[k];
   const cur = String(existing?.status ?? "requested");
   if (owner) {
     if ("status" in payload) {
@@ -84,11 +100,19 @@ export async function guardReservationCard(op: "create" | "update", payload: Rec
       if (!okMove) return "Wrong change of the status";
     }
     if (payload.status === "active" && cur === "requested") {
-      let from = String(payload.valid_from ?? "");
-      if (!DATE_RE.test(from)) from = todayIso();
-      const ty = await sql<{ valid_days: number | null }[]>`SELECT valid_days FROM reservation_card_types WHERE id::text = ${String(existing?.card_type_id ?? "")}`;
-      payload.valid_from = from;
-      payload.valid_to = cardValidTo(from, ty[0]?.valid_days ?? 30);
+      const sy = Number(existing?.season_year);
+      if (Number.isInteger(sy) && sy > 2000) {
+        // v6.126 - a season card is valid for the whole calendar year (it works only on the days of the published schedule of the water)
+        const r = seasonRange(sy);
+        payload.valid_from = r.from;
+        payload.valid_to = r.to;
+      } else {
+        let from = String(payload.valid_from ?? "");
+        if (!DATE_RE.test(from)) from = todayIso();
+        const ty = await sql<{ valid_days: number | null }[]>`SELECT valid_days FROM reservation_card_types WHERE id::text = ${String(existing?.card_type_id ?? "")}`;
+        payload.valid_from = from;
+        payload.valid_to = cardValidTo(from, ty[0]?.valid_days ?? 30);
+      }
     } else if (cur === "active" && "valid_to" in payload) {
       const to = String(payload.valid_to ?? "");
       if (!DATE_RE.test(to) || to < String(existing?.valid_from ?? "").slice(0, 10)) return "Wrong date";

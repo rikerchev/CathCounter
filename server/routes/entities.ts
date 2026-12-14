@@ -1168,6 +1168,9 @@ async function guardSectorReservation(op: "create" | "update", payload: Record<s
       if (c.status !== "active") return "The card is not active";
       if (!cardCoversDay(c, day)) return "The card is not valid on this day";
       if (!isCardDay(day)) return "The card is for Monday to Friday";
+      // v6.126 - the card works only on the days the water has an open schedule of reservations: a period that the owner closed (bad weather, frozen water) does not
+      const st = await sql<{ status: string | null }[]>`SELECT status FROM sector_availabilities WHERE id::text = ${av.id}`;
+      if ((st[0]?.status ?? "open") !== "open") return "The water does not work in this period";
       const used = await sql<{ id: string }[]>`SELECT id::text AS id FROM sector_reservations WHERE card_id = ${cid} AND left(date::text, 10) = ${day} AND status = 'active' LIMIT 1`;
       if (used.length > 0) return "The card is already used on this day";
       payload.card_id = cid;

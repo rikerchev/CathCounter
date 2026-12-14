@@ -24,6 +24,23 @@ export function cardValidTo(from, days) {
   return addDaysIso(from, n - 1);
 }
 
+/** A season card is valid for a calendar year: 1 January - 31 December (and still only on the days the water has a published schedule). */
+export function seasonRange(year) {
+  return { from: `${year}-01-01`, to: `${year}-12-31` };
+}
+
+/** The years a season card can be asked for: this year and the next one. */
+export function seasonYears(now = new Date()) {
+  const y = now.getUTCFullYear();
+  return [y, y + 1];
+}
+
+/** How many open periods (published schedule) the water has in the calendar year. */
+export function schedulePeriodsIn(periods, year) {
+  const from = `${year}-01-01`, to = `${year}-12-31`;
+  return (periods || []).filter((a) => a.status === "open" && String(a.date).slice(0, 10) <= to && String(a.end_date || a.date).slice(0, 10) >= from).length;
+}
+
 export function cardCoversDay(card, day) {
   const f = String((card && card.valid_from) ?? "").slice(0, 10);
   const t = String((card && card.valid_to) ?? "").slice(0, 10);

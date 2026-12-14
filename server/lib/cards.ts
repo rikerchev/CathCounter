@@ -27,14 +27,24 @@ export function cardValidTo(from: string, days: unknown): string {
   return addDaysIso(from, n - 1);
 }
 
+/** A season card: the calendar year (1 January - 31 December). It still works only on the days the water has a published schedule of reservations. */
+export function seasonRange(year: number): { from: string; to: string } {
+  return { from: `${year}-01-01`, to: `${year}-12-31` };
+}
+/** The years a season card can be asked for: this year and the next one. */
+export function seasonYears(nowMs = Date.now()): number[] {
+  const y = new Date(nowMs).getUTCFullYear();
+  return [y, y + 1];
+}
+
 export function cardCoversDay(card: { valid_from?: unknown; valid_to?: unknown }, day: string): boolean {
   const f = String(card.valid_from ?? "").slice(0, 10), t = String(card.valid_to ?? "").slice(0, 10);
   return !!f && !!t && day >= f && day <= t;
 }
 
 const NEEDED: Array<[string, string[]]> = [
-  ["reservation_card_types", ["water_body_id", "name", "price", "valid_days", "status"]],
-  ["reservation_cards", ["water_body_id", "card_type_id", "holder_name", "valid_from", "valid_to", "status", "payment_status"]],
+  ["reservation_card_types", ["water_body_id", "name", "price", "valid_days", "status", "season"]],
+  ["reservation_cards", ["water_body_id", "card_type_id", "holder_name", "valid_from", "valid_to", "status", "payment_status", "season_year"]],
   ["sector_reservations", ["card_id"]],
 ];
 let ready = { at: 0, ok: false };

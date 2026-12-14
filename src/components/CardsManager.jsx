@@ -19,7 +19,7 @@ export default function CardsManager({ wb, onClose }) {
   const [cards, setCards] = useState([]);
   const [ready, setReady] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ name: "", price: "", days: "30", description: "" });
+  const [form, setForm] = useState({ name: "", price: "", days: "30", description: "", season: false });
 
   const load = useCallback(async () => {
     if (!wb) return;
@@ -38,7 +38,7 @@ export default function CardsManager({ wb, onClose }) {
   }, [wb]);
 
   useEffect(() => {
-    setForm({ name: "", price: "", days: "30", description: "" });
+    setForm({ name: "", price: "", days: "30", description: "", season: false });
     load();
   }, [load]);
 
@@ -59,13 +59,13 @@ export default function CardsManager({ wb, onClose }) {
     e.preventDefault();
     const price = Number(String(form.price).replace(",", "."));
     const days = Math.floor(Number(form.days));
-    if (!form.name.trim() || !Number.isFinite(price) || price < 0 || !Number.isFinite(days) || days < 1 || days > CARD_DAYS_MAX) {
+    if (!form.name.trim() || !Number.isFinite(price) || price < 0 || (!form.season && (!Number.isFinite(days) || days < 1 || days > CARD_DAYS_MAX))) {
       toast({ title: t("cd.error"), description: t("cd.fillKind"), variant: "destructive" });
       return;
     }
     await run(async () => {
-      await base44.entities.ReservationCardType.create({ water_body_id: wb.id, name: form.name.trim(), price, valid_days: days, description: form.description.trim(), status: "active" });
-      setForm({ name: "", price: "", days: "30", description: "" });
+      await base44.entities.ReservationCardType.create({ water_body_id: wb.id, name: form.name.trim(), price, valid_days: form.season ? 365 : days, season: form.season, description: form.description.trim(), status: "active" });
+      setForm({ name: "", price: "", days: "30", description: "", season: false });
       toast({ title: t("cd.saved") });
     });
   }
@@ -90,6 +90,7 @@ export default function CardsManager({ wb, onClose }) {
         ) : (
           <div className="space-y-5">
             <p className="text-xs text-slate-500 dark:text-muted-foreground">{t("cd.rule")}</p>
+            <p className="text-xs text-slate-500 dark:text-muted-foreground" data-testid="schedule-rule">{t("cd.scheduleRule")}</p>
 
             <section className="space-y-2" data-testid="card-kinds">
               <h3 className="font-semibold text-sm">{t("cd.kinds")}</h3>
@@ -97,7 +98,7 @@ export default function CardsManager({ wb, onClose }) {
               {types.map((ty) => (
                 <div key={ty.id} className="rounded-lg border border-slate-200 dark:border-border p-2.5 text-sm flex flex-wrap items-center gap-2" data-testid={`kind-${ty.id}`}>
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium break-words">{ty.name} <span className="text-slate-500 font-normal">· {Number(ty.price)} € · {t("cd.days").replace("{n}", String(ty.valid_days))}</span></p>
+                    <p className="font-medium break-words">{ty.name} <span className="text-slate-500 font-normal">· {Number(ty.price)} € · {ty.season ? t("cd.termSeason") : t("cd.days").replace("{n}", String(ty.valid_days))}</span></p>
                     {ty.description && <p className="text-xs text-slate-500 break-words">{ty.description}</p>}
                     {ty.status === "archived" && <p className="text-xs text-amber-700">{t("cd.archived")}</p>}
                   </div>
@@ -112,21 +113,33 @@ export default function CardsManager({ wb, onClose }) {
                   <Label>{t("cd.kindName")}</Label>
                   <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={80} data-testid="kind-name" />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <Label>{t("cd.kindPrice")}</Label>
-                    <Input value={form.price} inputMode="decimal" onChange={(e) => setForm({ ...form, price: e.target.value })} data-testid="kind-price" />
-                  </div>
-                  <div className="space-y-1">
-                    <Label>{t("cd.kindDays")}</Label>
-                    <Input value={form.days} inputMode="numeric" onChange={(e) => setForm({ ...form, days: e.target.value.replace(/\D/g, "").slice(0, 3) })} data-testid="kind-days" />
+                <div className="space-y-1">
+                  <Label>{t("cd.kindPrice")}</Label>
+                  <Input value={form.price} inputMode="decimal" onChange={(e) => setForm({ ...form, price: e.target.value })} data-testid="kind-price" />
+                </div>
+                {/* v6.126 - the term of the card: a number of days, or a season (the calendar year) */}
+                <div className="space-y-1">
+                  <Label>{t("cd.kindTerm")}</Label>
+                  <div className="flex gap-1.5">
+                    <button type="button" onClick={() => setForm({ ...form, season: false })} className={`px-3 py-1 rounded-full border text-xs ${!form.season ? "bg-cyan-600 text-white border-cyan-600" : "border-slate-300"}`} data-testid="term-days">{t("cd.termDays")}</button>
+                    <button type="button" onClick={() => setForm({ ...form, season: true })} className={`px-3 py-1 rounded-full border text-xs ${form.season ? "bg-cyan-600 text-white border-cyan-600" : "border-slate-300"}`} data-testid="term-season">{t("cd.termSeason")}</button>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {CARD_DAYS_QUICK.map((n) => (
-                    <button key={n} type="button" onClick={() => setForm({ ...form, days: String(n) })} className={`px-2 py-0.5 rounded-full border text-xs ${String(form.days) === String(n) ? "bg-cyan-600 text-white border-cyan-600" : "border-slate-300"}`}>{n}</button>
-                  ))}
-                </div>
+                {form.season ? (
+                  <p className="text-xs text-slate-500" data-testid="season-info">{t("cd.seasonInfo")}</p>
+                ) : (
+                  <>
+                    <div className="space-y-1">
+                      <Label>{t("cd.kindDays")}</Label>
+                      <Input value={form.days} inputMode="numeric" onChange={(e) => setForm({ ...form, days: e.target.value.replace(/\D/g, "").slice(0, 3) })} data-testid="kind-days" />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {CARD_DAYS_QUICK.map((n) => (
+                        <button key={n} type="button" onClick={() => setForm({ ...form, days: String(n) })} className={`px-2 py-0.5 rounded-full border text-xs ${String(form.days) === String(n) ? "bg-cyan-600 text-white border-cyan-600" : "border-slate-300"}`}>{n}</button>
+                      ))}
+                    </div>
+                  </>
+                )}
                 <div className="space-y-1">
                   <Label>{t("cd.kindDesc")}</Label>
                   <Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={300} />
@@ -140,7 +153,7 @@ export default function CardsManager({ wb, onClose }) {
               {sorted.length === 0 && <p className="text-xs text-slate-400">{t("cd.noRequests")}</p>}
               {sorted.map((c) => (
                 <div key={c.id} className="rounded-lg border border-slate-200 dark:border-border p-2.5 text-sm space-y-1.5" data-testid={`card-${c.id}`}>
-                  <p className="font-medium break-words">{c.holder_name} <span className="text-slate-500 font-normal">· {c.card_type_name} · {Number(c.price)} €</span></p>
+                  <p className="font-medium break-words">{c.holder_name} <span className="text-slate-500 font-normal">· {c.card_type_name}{c.season_year ? ` · ${t("cd.seasonName").replace("{year}", String(c.season_year))}` : ""} · {Number(c.price)} €</span></p>
                   {c.note && <p className="text-xs text-slate-500 break-words">{c.note}</p>}
                   <p className="text-xs">
                     <span className={c.status === "active" ? "text-emerald-700 font-medium" : c.status === "requested" ? "text-amber-700 font-medium" : "text-slate-500"}>{t("cd.status." + c.status)}</span>
