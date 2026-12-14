@@ -62,6 +62,14 @@ export default function TermsContent() {
         </h2>
         {[1, 2, 3, 4, 5, 6].map((i) => (<p key={i}>{t(`terms.s16.p${i}`)}</p>))}
       </section>
+
+      {/* v6.133 — reservations, subscription cards and payment: the rules of the parties and who is responsible for the amount paid. */}
+      <section className="space-y-1.5" data-testid="terms-s17">
+        <h2 className="font-semibold text-slate-800 dark:text-foreground">
+          {t("terms.s17.title")}
+        </h2>
+        {[1, 2, 3, 4, 5, 6].map((i) => (<p key={i}>{t(`terms.s17.p${i}`)}</p>))}
+      </section>
     </>
   );
 }

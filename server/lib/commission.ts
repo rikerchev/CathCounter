@@ -3,12 +3,24 @@
 //  - the owner is NOT registered for VAT: there is no VAT in the price, the base is the whole price (r = 0)
 //  - no VAT rate is ever assumed: when the setting of the water body is missing the reservation is NOT charged (reason "no_vat_setting")
 //  - each reservation is rounded on its own, to a cent, half up
-// commission = 6 * price / (100 + r). Everything is done in whole cents (the rate in basis points), no floating point in the result.
+// commission = p * price / (100 + r)  (p = the percent of the water body, 6 by default). Everything is done in whole cents (the rate in basis points), no floating point in the result.
+// v6.133 — 6% is the DEFAULT: every water body can have its own percent (water_body_billing.commission_percent, set by the admin when the
+// water body is registered / approved). The percent is a number from 0 to 50 with at most two decimals; empty = the default.
 export const COMMISSION_PERCENT = 6;
+export const COMMISSION_MAX_PERCENT = 50;
+
+/** The percent of a water body: null/undefined/"" = the default 6; a usable number (0..50, two decimals) = itself; anything else = null (refused). */
+export function percentOf(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return COMMISSION_PERCENT;
+  if (typeof v !== "number" && typeof v !== "string") return null; // an array / object / boolean is never a percent
+  const n = typeof v === "number" ? v : Number(v.trim().replace(",", "."));
+  if (!Number.isFinite(n) || n < 0 || n > COMMISSION_MAX_PERCENT) return null;
+  return Math.round(n * 100) / 100;
+}
 
 export type CommissionResult =
   | { ok: true; cents: number; rate: number }
-  | { ok: false; reason: "no_vat_setting" | "bad_fee" };
+  | { ok: false; reason: "no_vat_setting" | "bad_fee" | "bad_percent" };
 
 /** A fee (euro, as stored in the database, a double) in whole cents; null when it is not a usable amount. */
 export function feeToCents(fee: unknown): number | null {
@@ -26,12 +38,14 @@ export function vatRateOf(vatRegistered: unknown, vatRate: unknown): number | nu
   return Math.round(r * 100) / 100;
 }
 
-export function commissionFor(feeCents: number, vatRegistered: unknown, vatRate: unknown): CommissionResult {
+export function commissionFor(feeCents: number, vatRegistered: unknown, vatRate: unknown, percent: unknown = COMMISSION_PERCENT): CommissionResult {
   if (!Number.isInteger(feeCents) || feeCents < 0) return { ok: false, reason: "bad_fee" };
   const r = vatRateOf(vatRegistered, vatRate);
   if (r === null) return { ok: false, reason: "no_vat_setting" };
+  const p = percentOf(percent);
+  if (p === null) return { ok: false, reason: "bad_percent" };
   const rateBp = Math.round(r * 100);
-  const num = feeCents * COMMISSION_PERCENT * 100; // cents x 6 x 100 (basis points)
+  const num = feeCents * Math.round(p * 100); // cents x percent in basis points (6% = 600)
   const den = 10000 + rateBp;
   // round half up: floor((2 num + den) / (2 den))
   const cents = Math.floor((2 * num + den) / (2 * den));

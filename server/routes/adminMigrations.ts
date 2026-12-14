@@ -777,6 +777,16 @@ const MIGRATIONS: Record<string, { label: string; run: () => Promise<void> }> = 
       await sql.unsafe(`ALTER TABLE paypercut_events ENABLE ROW LEVEL SECURITY`);
     },
   },
+  // v6.133 — the percent of the commission of CatchCount is set per water body (empty = 6%); a closed month keeps the percent it was closed with.
+  "v6.133-commission-percent": {
+    label: "v6.133 - Комисиона по водоем (процент за всеки водоем, по подразбиране 6%)",
+    run: async () => {
+      const t = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('water_body_billing', 'commission_reports')`;
+      if ((t[0]?.n ?? 0) < 2) throw new Error("Първо приложете обновлението „v6.132 — Комисиони и Paypercut“.");
+      await sql.unsafe(`ALTER TABLE water_body_billing ADD COLUMN IF NOT EXISTS commission_percent DOUBLE PRECISION`);
+      await sql.unsafe(`ALTER TABLE commission_reports ADD COLUMN IF NOT EXISTS commission_percent DOUBLE PRECISION`);
+    },
+  },
   // v6.082 — a box can be reserved only once for a day (an active reservation): the database itself refuses a second one, so two requests
   // that arrive at the same moment cannot both pass the check of the code. Nothing is cancelled by this step: when there are already
   // double reservations it stops and says so (cancel the extra ones, then click again).
@@ -1198,6 +1208,13 @@ export async function handleAdminMigrationsRoute(
           WHERE table_schema = 'public' AND table_name IN ('water_body_billing', 'commission_reports', 'paypercut_events')
         `;
         applied = (rows[0]?.n ?? 0) >= 3;
+      }
+      if (id === "v6.133-commission-percent") {
+        const rows = await sql<{ n: number }[]>`
+          SELECT COUNT(*)::int AS n FROM information_schema.columns
+          WHERE table_schema = 'public' AND column_name = 'commission_percent' AND table_name IN ('water_body_billing', 'commission_reports')
+        `;
+        applied = (rows[0]?.n ?? 0) >= 2;
       }
       if (id === "v6.082-unique-active-box") {
         const rows = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'ux_sector_reservations_active_box'`;

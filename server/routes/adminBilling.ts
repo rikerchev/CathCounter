@@ -5,10 +5,10 @@ import { absoluteUrl } from "../lib/url.js";
 import { getConfig } from "../lib/settings.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { isAdmin } from "../middleware/auth.js";
-import { COMMISSION_PERCENT, commissionFor, feeToCents, monthBounds, vatRateOf } from "../lib/commission.js";
+import { COMMISSION_PERCENT, commissionFor, feeToCents, monthBounds, percentOf, vatRateOf } from "../lib/commission.js";
 
 // v6.132 — the admin side of the commission of CatchCount and the test of Paypercut (the contract with an owner of a water body:
-// all payments go directly to the owner, CatchCount only gets a commission of 6% of the price without VAT, invoiced once a month).
+// all payments go directly to the owner, CatchCount only gets a commission (6% by default, own percent per water body since v6.133) of the price without VAT, invoiced once a month).
 //  - GET/PUT  /api/admin/billing/water-bodies[/:id]   the data of the owner of a water body (VAT status, VAT rate, Paypercut account ...)
 //  - GET      /api/admin/billing/report               the report of a month for a water body (live, or the frozen one when the month is closed)
 //  - GET      /api/admin/billing/overview             all water bodies of a month: reservations, commission, is something missing
@@ -42,6 +42,19 @@ async function tablesReady(): Promise<boolean> {
   }
 }
 
+/** v6.133: the columns of the own percent of a water body exist (migration v6.133-commission-percent). Before it everybody has the default 6%. */
+async function percentReady(): Promise<boolean> {
+  try {
+    const rows = await sql<{ n: number }[]>`
+      SELECT COUNT(*)::int AS n FROM information_schema.columns
+      WHERE table_schema = 'public' AND column_name = 'commission_percent' AND table_name IN ('water_body_billing', 'commission_reports')
+    `;
+    return (rows[0]?.n ?? 0) >= 2;
+  } catch {
+    return false;
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // the report of a month
 
@@ -64,6 +77,7 @@ export interface Report {
   vat_registered: boolean | null;
   vat_rate: number | null;
   vat_ok: boolean;
+  commission_percent: number;
   lines: ReportLine[];
   counted: number;
   fee_cents: number;
@@ -90,6 +104,7 @@ async function computeReport(wbId: string, month: string): Promise<Report | null
       vat_registered: (c.vat_registered as boolean | null) ?? null,
       vat_rate: (c.vat_rate as number | null) ?? null,
       vat_ok: true,
+      commission_percent: percentOf(c.commission_percent) ?? COMMISSION_PERCENT,
       lines,
       counted: Number(c.reservations) || 0,
       fee_cents: Number(c.fee_cents) || 0,
@@ -98,7 +113,8 @@ async function computeReport(wbId: string, month: string): Promise<Report | null
     };
   }
 
-  const bs = await sql<Row[]>`SELECT vat_registered, vat_rate FROM water_body_billing WHERE water_body_id = ${wbId}`;
+  const bs = await sql<Row[]>`SELECT * FROM water_body_billing WHERE water_body_id = ${wbId}`;
+  const percent = percentOf(bs[0]?.commission_percent) ?? COMMISSION_PERCENT; // no row / no column / empty = 6
   const vatRegistered = (bs[0]?.vat_registered as boolean | null | undefined) ?? null;
   const vatRate = (bs[0]?.vat_rate as number | null | undefined) ?? null;
   const vatOk = vatRateOf(vatRegistered, vatRate) !== null;
@@ -119,6 +135,7 @@ async function computeReport(wbId: string, month: string): Promise<Report | null
     vat_registered: vatRegistered,
     vat_rate: vatRate,
     vat_ok: vatOk,
+    commission_percent: percent,
     lines: [],
     counted: 0,
     fee_cents: 0,
@@ -131,7 +148,7 @@ async function computeReport(wbId: string, month: string): Promise<Report | null
     if (r.payment_status === "refunded") { out.not_charged.refunded++; continue; }
     const cents = feeToCents(r.fee);
     if (cents === null || cents === 0) { out.not_charged.free++; continue; }
-    const res = commissionFor(cents, vatRegistered, vatRate);
+    const res = commissionFor(cents, vatRegistered, vatRate, percent);
     const line: ReportLine = {
       id: String(r.id), date: String(r.d || ""), sector: String(r.sector || ""), name: String(r.name || ""),
       fee_cents: cents, commission_cents: res.ok ? res.cents : null, note: res.ok ? "" : res.reason,
@@ -253,13 +270,42 @@ export async function handleAdminBillingRoute(req: Request, path: string[], user
   // ---- owners ------------------------------------------------------------------------------------------------------------------
   if (path[0] === "water-bodies") {
     if (path.length === 1 && req.method === "GET") {
+      // to_jsonb(b): works before and after the migration of the own percent (a missing column is simply not in the row)
       const rows = await sql<Row[]>`
-        SELECT w.id::text AS id, w.name, w.country AS wb_country, b.legal_name, b.eik, b.address, b.country, b.contact_name, b.billing_email, b.phone,
-               b.vat_registered, b.vat_no, b.vat_rate, b.contract_no, b.contract_signed_at, b.online_pay_allowed, b.paypercut_account_id, b.notes
+        SELECT w.id::text AS id, w.name, w.country AS wb_country, w.status AS wb_status, to_jsonb(b) AS bj
         FROM water_bodies w LEFT JOIN water_body_billing b ON b.water_body_id = w.id::text
         ORDER BY w.name NULLS LAST
       `;
-      return json({ commission_percent: COMMISSION_PERCENT, water_bodies: rows });
+      const out = rows.map((r) => {
+        const b = (r.bj && typeof r.bj === "object" ? r.bj : {}) as Record<string, unknown>;
+        return {
+          id: r.id, name: r.name, wb_country: r.wb_country, wb_status: r.wb_status,
+          legal_name: b.legal_name ?? null, eik: b.eik ?? null, address: b.address ?? null, country: b.country ?? null, contact_name: b.contact_name ?? null,
+          billing_email: b.billing_email ?? null, phone: b.phone ?? null, vat_registered: b.vat_registered ?? null, vat_no: b.vat_no ?? null,
+          vat_rate: b.vat_rate ?? null, contract_no: b.contract_no ?? null, contract_signed_at: b.contract_signed_at ?? null,
+          online_pay_allowed: b.online_pay_allowed ?? false, paypercut_account_id: b.paypercut_account_id ?? null, notes: b.notes ?? null,
+          commission_percent: percentOf(b.commission_percent) ?? COMMISSION_PERCENT,
+        };
+      });
+      return json({ default_commission_percent: COMMISSION_PERCENT, percent_ready: await percentReady(), water_bodies: out });
+    }
+    // v6.133: only the percent of the commission of a water body (used when a water body is registered / approved); nothing else of the record changes
+    if (path.length === 3 && path[2] === "commission" && req.method === "PUT") {
+      const wbId = path[1];
+      const exists = await sql<{ id: string }[]>`SELECT id::text AS id FROM water_bodies WHERE id::text = ${wbId}`;
+      if (!exists[0]) return json({ error: "Водоемът не е намерен" }, 404);
+      const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      const pct = percentOf(b.commission_percent);
+      if (pct === null) return json({ error: "Комисионата трябва да е число от 0 до 50 (до два знака след запетаята). Празно поле = 6%." }, 400);
+      if (!(await percentReady())) {
+        if (pct === COMMISSION_PERCENT) return json({ success: true, commission_percent: pct, stored: false });
+        return json({ error: "migration_needed", message: "Приложете обновлението „v6.133 — Комисиона по водоем“ (Admin → Настройка → База данни), за да се запази процент различен от 6." }, 409);
+      }
+      await sql`
+        INSERT INTO water_body_billing (water_body_id, commission_percent, updated_at) VALUES (${wbId}, ${pct}, now())
+        ON CONFLICT (water_body_id) DO UPDATE SET commission_percent = EXCLUDED.commission_percent, updated_at = now()
+      `;
+      return json({ success: true, commission_percent: pct, stored: true });
     }
     if (path.length === 2 && req.method === "PUT") {
       const wbId = path[1];
@@ -279,6 +325,13 @@ export async function handleAdminBillingRoute(req: Request, path: string[], user
       if (signed && !/^\d{4}-\d{2}-\d{2}$/.test(signed)) return json({ error: "Датата на договора трябва да е ГГГГ-ММ-ДД." }, 400);
       const account = str(b.paypercut_account_id, 100);
       if (account && !/^[A-Za-z0-9_.:\-]{1,100}$/.test(account)) return json({ error: "Невалиден идентификатор на Paypercut акаунт." }, 400);
+      // the percent is touched only when it is sent (the other fields of this record are replaced as a whole)
+      const pct = b.commission_percent === undefined ? undefined : percentOf(b.commission_percent);
+      if (pct === null) return json({ error: "Комисионата трябва да е число от 0 до 50 (до два знака след запетаята). Празно поле = 6%." }, 400);
+      const pctReady = pct !== undefined ? await percentReady() : true;
+      if (pct !== undefined && !pctReady && pct !== COMMISSION_PERCENT) {
+        return json({ error: "migration_needed", message: "Приложете обновлението „v6.133 — Комисиона по водоем“ (Admin → Настройка → База данни), за да се запази процент различен от 6." }, 409);
+      }
       await sql`
         INSERT INTO water_body_billing (water_body_id, legal_name, eik, address, country, contact_name, billing_email, phone, vat_registered, vat_no, vat_rate,
                                          contract_no, contract_signed_at, online_pay_allowed, paypercut_account_id, notes, updated_at)
@@ -290,6 +343,9 @@ export async function handleAdminBillingRoute(req: Request, path: string[], user
           vat_rate = EXCLUDED.vat_rate, contract_no = EXCLUDED.contract_no, contract_signed_at = EXCLUDED.contract_signed_at,
           online_pay_allowed = EXCLUDED.online_pay_allowed, paypercut_account_id = EXCLUDED.paypercut_account_id, notes = EXCLUDED.notes, updated_at = now()
       `;
+      if (pct !== undefined && pctReady) {
+        await sql`UPDATE water_body_billing SET commission_percent = ${pct} WHERE water_body_id = ${wbId}`;
+      }
       return json({ success: true });
     }
     return json({ error: "Not found" }, 404);
@@ -299,7 +355,7 @@ export async function handleAdminBillingRoute(req: Request, path: string[], user
   if (path[0] === "report" && path.length === 1 && req.method === "GET") {
     const rep = await computeReport(url.searchParams.get("water_body_id") || "", url.searchParams.get("month") || "");
     if (!rep) return json({ error: "Невалиден водоем или месец (ГГГГ-ММ)." }, 400);
-    return json({ commission_percent: COMMISSION_PERCENT, report: rep });
+    return json({ default_commission_percent: COMMISSION_PERCENT, report: rep });
   }
   if (path[0] === "report" && path[1] === "close" && req.method === "POST") {
     const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -314,6 +370,9 @@ export async function handleAdminBillingRoute(req: Request, path: string[], user
       VALUES (${wbId}, ${month}, 'closed', ${str(b.invoice_no, 40)}, ${rep.vat_registered}, ${rep.vat_rate}, ${rep.counted}, ${rep.fee_cents}, ${rep.commission_cents},
               ${JSON.stringify(rep.lines)}::jsonb)
     `;
+    if (await percentReady()) {
+      await sql`UPDATE commission_reports SET commission_percent = ${rep.commission_percent} WHERE water_body_id = ${wbId} AND month = ${month}`;
+    }
     return json({ success: true });
   }
   if (path[0] === "report" && path[1] === "reopen" && req.method === "POST") {
@@ -330,13 +389,13 @@ export async function handleAdminBillingRoute(req: Request, path: string[], user
       WHERE water_body_id IS NOT NULL AND left(date::text, 10) >= ${bounds.from} AND left(date::text, 10) < ${bounds.to}
       UNION SELECT water_body_id FROM commission_reports WHERE month = ${month}
     `;
-    const out: Array<Pick<Report, "water_body_id" | "water_body_name" | "status" | "invoice_no" | "vat_ok" | "counted" | "fee_cents" | "commission_cents" | "not_charged">> = [];
+    const out: Array<Pick<Report, "water_body_id" | "water_body_name" | "status" | "invoice_no" | "vat_ok" | "commission_percent" | "counted" | "fee_cents" | "commission_cents" | "not_charged">> = [];
     for (const { id } of ids.slice(0, 200)) {
       const r = await computeReport(id, month);
-      if (r) out.push({ water_body_id: r.water_body_id, water_body_name: r.water_body_name, status: r.status, invoice_no: r.invoice_no, vat_ok: r.vat_ok, counted: r.counted, fee_cents: r.fee_cents, commission_cents: r.commission_cents, not_charged: r.not_charged });
+      if (r) out.push({ water_body_id: r.water_body_id, water_body_name: r.water_body_name, status: r.status, invoice_no: r.invoice_no, vat_ok: r.vat_ok, commission_percent: r.commission_percent, counted: r.counted, fee_cents: r.fee_cents, commission_cents: r.commission_cents, not_charged: r.not_charged });
     }
     out.sort((a, b) => a.water_body_name.localeCompare(b.water_body_name));
-    return json({ commission_percent: COMMISSION_PERCENT, month, water_bodies: out });
+    return json({ default_commission_percent: COMMISSION_PERCENT, month, water_bodies: out });
   }
 
   // ---- Paypercut (sandbox test, admin only) ---------------------------------------------------------------------------------------

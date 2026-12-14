@@ -1,23 +1,24 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
-import { Receipt, CreditCard, Loader2, Download, RefreshCw, AlertTriangle } from "lucide-react";
+import { Receipt, CreditCard, Loader2, Download, RefreshCw, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import DatePicker from "@/components/DatePicker";
 
 // v6.132 - admin only (a part of "Настройка"): the data of the owner of a water body (VAT status and VAT rate decide the base of the commission),
-// the monthly report of the commission of CatchCount (6% of the price without VAT, every reservation rounded on its own) and the sandbox test
+// the monthly report of the commission of CatchCount (6% by default, an own percent per water body since v6.133; of the price without VAT, every reservation rounded on its own) and the sandbox test
 // of Paypercut. End users cannot pay online yet: they only see that it is in development and test (SectorReservations.jsx).
 // Static Bulgarian text on purpose (admin-only, like the rest of AdminSetup.jsx).
 
 const EMPTY = {
   legal_name: "", eik: "", address: "", country: "", contact_name: "", billing_email: "", phone: "",
   vat_registered: null, vat_no: "", vat_rate: "", contract_no: "", contract_signed_at: "",
-  online_pay_allowed: false, paypercut_account_id: "", notes: "",
+  online_pay_allowed: false, paypercut_account_id: "", notes: "", commission_percent: "6",
 };
 
 const FIELD_CLS = "w-full min-h-[40px] rounded-md border border-input bg-background px-3 py-2 text-sm";
@@ -25,6 +26,14 @@ const FIELD_CLS = "w-full min-h-[40px] rounded-md border border-input bg-backgro
 function money(cents) {
   if (cents === null || cents === undefined) return "-";
   return (cents / 100).toFixed(2).replace(".", ",") + " €";
+}
+
+// the month of the report ("YYYY-MM") moved by n months
+function shiftMonth(month, n) {
+  const m = /^(\d{4})-(\d{2})$/.exec(month || "");
+  if (!m) return month;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function csvCell(v) {
@@ -42,6 +51,7 @@ function fromServer(row) {
     vat_no: row.vat_no || "", vat_rate: row.vat_rate === null || row.vat_rate === undefined ? "" : String(row.vat_rate),
     contract_no: row.contract_no || "", contract_signed_at: row.contract_signed_at || "",
     online_pay_allowed: row.online_pay_allowed === true, paypercut_account_id: row.paypercut_account_id || "", notes: row.notes || "",
+    commission_percent: row.commission_percent === null || row.commission_percent === undefined ? "6" : String(row.commission_percent),
   };
 }
 
@@ -97,7 +107,7 @@ export default function AdminBilling() {
     if (!wbId) return;
     setSaving(true);
     try {
-      await base44.billing.saveWaterBody(wbId, { ...form, vat_rate: form.vat_registered ? Number(String(form.vat_rate).replace(",", ".")) : null });
+      await base44.billing.saveWaterBody(wbId, { ...form, commission_percent: String(form.commission_percent).trim(), vat_rate: form.vat_registered ? Number(String(form.vat_rate).replace(",", ".")) : null });
       toast({ title: "Данните са запазени" });
       await loadWaterBodies();
     } catch (e) {
@@ -251,9 +261,9 @@ export default function AdminBilling() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base"><Receipt className="w-4 h-4 text-cyan-600" /> Собственици на водоеми и комисиона</CardTitle>
           <CardDescription>
-            Плащанията отиват директно при собственика на водоема. CatchCount получава комисиона 6% от цената БЕЗ ДДС, фактурирана веднъж месечно.
+            Плащанията отиват директно при собственика на водоема. CatchCount получава комисиона от цената БЕЗ ДДС (по подразбиране 6%, за всеки водоем може да се зададе друг процент), фактурирана веднъж месечно.
             Ако собственикът е регистриран по ДДС, цената се дели на (1 + ставката на ДДС в държавата му). Ако не е регистриран, в цената няма ДДС и
-            комисионата е 6% от цялата цена. Ставка не се предполага: без ДДС настройка резервациите не се начисляват. Всяка резервация се закръгля до цент поотделно.
+            комисионата е процентът от цялата цена. Ставка не се предполага: без ДДС настройка резервациите не се начисляват. Всяка резервация се закръгля до цент поотделно.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -286,7 +296,12 @@ export default function AdminBilling() {
               </div>
               <div className="space-y-1.5"><Label>ДДС номер</Label><Input value={form.vat_no} onChange={(e) => set("vat_no", e.target.value)} /></div>
               <div className="space-y-1.5"><Label>Номер на договор</Label><Input value={form.contract_no} onChange={(e) => set("contract_no", e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>Дата на договора</Label><Input type="date" value={form.contract_signed_at} onChange={(e) => set("contract_signed_at", e.target.value)} /></div>
+              <div className="space-y-1.5"><Label>Дата на договора</Label><DatePicker value={form.contract_signed_at} onChange={(v) => set("contract_signed_at", v)} testId="billing-contract-date" /></div>
+              <div className="space-y-1.5">
+                <Label>Комисиона на CatchCount (% от цената без ДДС)</Label>
+                <Input inputMode="decimal" placeholder="6" value={form.commission_percent} onChange={(e) => set("commission_percent", e.target.value)} data-testid="billing-commission-percent" />
+                <p className="text-xs text-slate-500">От 0 до 50. Празно поле = 6%. Влиза в сила за отчетите, които още не са затворени; затворените месеци не се променят.</p>
+              </div>
               <div className="space-y-1.5"><Label>Paypercut акаунт (ID, попълва се след регистрация)</Label><Input value={form.paypercut_account_id} onChange={(e) => set("paypercut_account_id", e.target.value)} placeholder="напр. acct_..." /></div>
               <div className="flex items-center gap-3 sm:col-span-2">
                 <Switch checked={form.online_pay_allowed} onCheckedChange={(v) => set("online_pay_allowed", v)} />
@@ -309,7 +324,15 @@ export default function AdminBilling() {
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-end gap-2">
-            <div className="space-y-1.5"><Label>Месец</Label><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" data-testid="billing-month" /></div>
+            <div className="space-y-1.5">
+              <Label>Месец (избира се ден от месеца)</Label>
+              <div className="flex items-center gap-1">
+                <Button type="button" variant="outline" size="icon" className="min-h-[44px] min-w-[44px]" aria-label="Предходен месец" onClick={() => setMonth((m) => shiftMonth(m, -1))}><ChevronLeft className="w-4 h-4" /></Button>
+                <div className="w-44"><DatePicker value={`${month}-01`} onChange={(v) => v && setMonth(v.slice(0, 7))} required testId="billing-month" /></div>
+                <Button type="button" variant="outline" size="icon" className="min-h-[44px] min-w-[44px]" aria-label="Следващ месец" onClick={() => setMonth((m) => shiftMonth(m, 1))}><ChevronRight className="w-4 h-4" /></Button>
+              </div>
+              <p className="text-xs text-slate-500">Отчетът е за целия месец: <strong data-testid="billing-month-label">{month}</strong></p>
+            </div>
             <Button onClick={showReport} disabled={!wbId || !month || busy !== ""} className="bg-cyan-600 hover:bg-cyan-700 min-h-[40px]">{busy === "report" ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}Отчет за избрания водоем</Button>
             <Button variant="outline" onClick={showOverview} disabled={!month || busy !== ""} className="min-h-[40px]">{busy === "overview" ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}Всички водоеми за месеца</Button>
           </div>
@@ -317,18 +340,19 @@ export default function AdminBilling() {
           {overview && (
             <div className="overflow-x-auto">
               <table className="w-full text-sm" data-testid="billing-overview">
-                <thead><tr className="text-left text-slate-500"><th className="py-1 pr-3">Водоем</th><th className="pr-3">Резервации</th><th className="pr-3">Оборот</th><th className="pr-3">Комисиона</th><th>Състояние</th></tr></thead>
+                <thead><tr className="text-left text-slate-500"><th className="py-1 pr-3">Водоем</th><th className="pr-3">Резервации</th><th className="pr-3">Оборот</th><th className="pr-3">%</th><th className="pr-3">Комисиона</th><th>Състояние</th></tr></thead>
                 <tbody>
                   {overview.water_bodies.map((o) => (
                     <tr key={o.water_body_id} className="border-t cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" onClick={() => setWbId(o.water_body_id)}>
                       <td className="py-1 pr-3">{o.water_body_name || o.water_body_id}</td>
                       <td className="pr-3">{o.counted}</td>
                       <td className="pr-3">{money(o.fee_cents)}</td>
+                      <td className="pr-3">{o.commission_percent}%</td>
                       <td className="pr-3 font-medium">{money(o.commission_cents)}</td>
                       <td>{o.status === "closed" ? <Badge variant="secondary">затворен{o.invoice_no ? ` (${o.invoice_no})` : ""}</Badge> : !o.vat_ok ? <Badge variant="destructive">няма ДДС настройка</Badge> : <Badge variant="outline">отворен</Badge>}</td>
                     </tr>
                   ))}
-                  {overview.water_bodies.length === 0 && <tr><td colSpan={5} className="py-2 text-slate-500">Няма резервации за този месец.</td></tr>}
+                  {overview.water_bodies.length === 0 && <tr><td colSpan={6} className="py-2 text-slate-500">Няма резервации за този месец.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -338,7 +362,7 @@ export default function AdminBilling() {
             <div className="space-y-2" data-testid="billing-report">
               <p className="text-sm">
                 <strong>{report.water_body_name}</strong>, {report.month} - {report.status === "closed" ? <Badge variant="secondary">затворен</Badge> : <Badge variant="outline">отворен</Badge>}{" "}
-                {report.vat_registered === true ? `ДДС ${report.vat_rate}%` : report.vat_registered === false ? "не е регистриран по ДДС (база = цялата цена)" : "няма ДДС настройка"}
+                комисиона {report.commission_percent}%, {report.vat_registered === true ? `ДДС ${report.vat_rate}%` : report.vat_registered === false ? "не е регистриран по ДДС (база = цялата цена)" : "няма ДДС настройка"}
               </p>
               {!report.vat_ok && <p className="text-sm text-amber-700 dark:text-amber-400 flex items-start gap-2"><AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" /> Попълнете ДДС настройката на водоема по-горе, за да се начислят резервациите.</p>}
               <div className="overflow-x-auto">

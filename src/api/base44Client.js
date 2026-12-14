@@ -429,6 +429,8 @@ export const base44 = {
   billing: {
     waterBodies: () => apiFetch("/api/admin/billing/water-bodies"),
     saveWaterBody: (id, data) => apiFetch(`/api/admin/billing/water-bodies/${encodeURIComponent(id)}`, { method: "PUT", body: data }),
+    // v6.133: only the percent of the commission of a water body (admin, at registration / approval); "" = the default 6
+    setCommission: (id, commission_percent) => apiFetch(`/api/admin/billing/water-bodies/${encodeURIComponent(id)}/commission`, { method: "PUT", body: { commission_percent } }),
     report: (waterBodyId, month) => apiFetch(`/api/admin/billing/report?water_body_id=${encodeURIComponent(waterBodyId)}&month=${encodeURIComponent(month)}`),
     overview: (month) => apiFetch(`/api/admin/billing/overview?month=${encodeURIComponent(month)}`),
     closeMonth: (body) => apiFetch("/api/admin/billing/report/close", { method: "POST", body }),
