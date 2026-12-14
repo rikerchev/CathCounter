@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { ALL_MENU_ITEMS } from "@/lib/menuItems";
 import { GROUP_DEFS, DEFAULT_MENU_ORDER, normalizeMenuOrder, cloneOrder } from "@/lib/menuOrder";
+import AdminBilling from "@/components/AdminBilling";
 import { downloadInviteBrochure, downloadInvitePoster, downloadFlyerA6 } from "@/lib/brochure";
 import BrochureContactDialog from "@/components/BrochureContactDialog";
 
@@ -70,6 +71,18 @@ const SECTIONS = [
       { key: "PAYMENT_BANK_IBAN", label: "Банкова сметка — IBAN", secret: false },
       { key: "PAYMENT_BANK_BIC", label: "Банкова сметка — BIC/SWIFT", secret: false },
       { key: "PAYMENT_INSTRUCTIONS_NOTE", label: "Допълнителна бележка (по избор)", secret: false, placeholder: "напр. В основанието посочете имейла си" },
+    ],
+  },
+  {
+    id: "paypercut",
+    title: "Paypercut (онлайн плащане - в тест)",
+    description: "Само за тест от администратора (вижте „Paypercut - тест“ по-долу). Потребителите още не могат да плащат онлайн.",
+    registerUrl: "https://dashboard.paypercut.io/developers/api-keys",
+    registerLabel: "Paypercut → Developers → API Keys",
+    note: "Създайте SANDBOX ключ (Sandbox Key) и го въведете тук - не въвеждайте Production ключ. Webhook секретът се получава, когато добавите адреса на webhook-а в Dashboard → Developers → Webhooks (адресът се показва в частта „Paypercut - тест“ по-долу). Ключовете се въвеждат само тук и никога не се показват отново.",
+    fields: [
+      { key: "PAYPERCUT_API_KEY", label: "API ключ (Sandbox)", secret: true },
+      { key: "PAYPERCUT_WEBHOOK_SECRET", label: "Webhook секрет", secret: true },
     ],
   },
   {
@@ -660,6 +673,8 @@ export default function AdminSetup() {
           </Card>
         );
       })}
+
+      <AdminBilling />
 
       <BrochureContactDialog
         open={showGenericBrochure}

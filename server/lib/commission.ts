@@ -1,0 +1,55 @@
+// v6.132 — the commission of CatchCount on a reservation (contract, section 4): 6% of the price WITHOUT VAT.
+//  - the owner is registered for VAT: the price includes VAT of the country of the owner (rate r, in percent), the base is price / (1 + r/100)
+//  - the owner is NOT registered for VAT: there is no VAT in the price, the base is the whole price (r = 0)
+//  - no VAT rate is ever assumed: when the setting of the water body is missing the reservation is NOT charged (reason "no_vat_setting")
+//  - each reservation is rounded on its own, to a cent, half up
+// commission = 6 * price / (100 + r). Everything is done in whole cents (the rate in basis points), no floating point in the result.
+export const COMMISSION_PERCENT = 6;
+
+export type CommissionResult =
+  | { ok: true; cents: number; rate: number }
+  | { ok: false; reason: "no_vat_setting" | "bad_fee" };
+
+/** A fee (euro, as stored in the database, a double) in whole cents; null when it is not a usable amount. */
+export function feeToCents(fee: unknown): number | null {
+  const n = typeof fee === "number" ? fee : Number(fee);
+  if (!Number.isFinite(n) || n < 0 || n > 1_000_000) return null;
+  return Math.round(n * 100 + 1e-9);
+}
+
+/** The VAT setting of a water body is usable: (registered and a rate above 0 up to 30) or (not registered). */
+export function vatRateOf(vatRegistered: unknown, vatRate: unknown): number | null {
+  if (vatRegistered === false) return 0;
+  if (vatRegistered !== true) return null;
+  const r = typeof vatRate === "number" ? vatRate : Number(vatRate);
+  if (!Number.isFinite(r) || r <= 0 || r > 30) return null;
+  return Math.round(r * 100) / 100;
+}
+
+export function commissionFor(feeCents: number, vatRegistered: unknown, vatRate: unknown): CommissionResult {
+  if (!Number.isInteger(feeCents) || feeCents < 0) return { ok: false, reason: "bad_fee" };
+  const r = vatRateOf(vatRegistered, vatRate);
+  if (r === null) return { ok: false, reason: "no_vat_setting" };
+  const rateBp = Math.round(r * 100);
+  const num = feeCents * COMMISSION_PERCENT * 100; // cents x 6 x 100 (basis points)
+  const den = 10000 + rateBp;
+  // round half up: floor((2 num + den) / (2 den))
+  const cents = Math.floor((2 * num + den) / (2 * den));
+  return { ok: true, cents, rate: r };
+}
+
+export function eur(cents: number): string {
+  const sign = cents < 0 ? "-" : "";
+  const a = Math.abs(cents);
+  return `${sign}${Math.floor(a / 100)}.${String(a % 100).padStart(2, "0")}`;
+}
+
+export function monthBounds(month: string): { from: string; to: string } | null {
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const ny = mo === 12 ? y + 1 : y;
+  const nm = mo === 12 ? 1 : mo + 1;
+  return { from: `${m[1]}-${m[2]}-01`, to: `${ny}-${String(nm).padStart(2, "0")}-01` };
+}

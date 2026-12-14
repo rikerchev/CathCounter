@@ -117,6 +117,8 @@ export default function SectorReservations() {
   const [cardTypes, setCardTypes] = useState([]);
   const [myCards, setMyCards] = useState([]);
   const [useCard, setUseCard] = useState(true);
+  // v6.132 - the water bodies whose owner allows online payment: it is in development and test, so only a notice is shown there
+  const [onlinePayIds, setOnlinePayIds] = useState([]);
 
   const load = useCallback(async () => {
     try {
@@ -155,6 +157,12 @@ export default function SectorReservations() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    base44.settings.getOnlinePay().then((d) => { if (alive && Array.isArray(d?.water_body_ids)) setOnlinePayIds(d.water_body_ids); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   function resForAvail(availId) {
     return reservations.filter((r) => r.availability_id === availId);
@@ -587,6 +595,12 @@ export default function SectorReservations() {
                   </div>
                 );
               })()}
+              {/* v6.132 - the owner allows online payment, but it is in development and test: nobody can pay online yet */}
+              {reserveFor.wb && onlinePayIds.includes(reserveFor.wb.id) && reserveFor.avail.fee_per_person > 0 && (
+                <div className="rounded-xl border border-slate-300 bg-slate-50 dark:bg-slate-800/40 dark:border-slate-600 p-3 text-sm text-slate-700 dark:text-slate-300" data-testid="online-pay-notice">
+                  {t("op.notice")}
+                </div>
+              )}
               {/* v3.06 — was completely missing: the customer had no way to
                   say which day within a multi-day opening (date..end_date)
                   their reservation is for, so it was always silently booked

@@ -17,6 +17,9 @@ export const SETTINGS_KEYS = [
   "EMAIL_FROM",
   "LLM_PROVIDER",
   "LLM_API_KEY",
+  // v6.132 - Paypercut (online payment, only a test of the admin for now): the sandbox API key and the secret that signs the webhooks
+  "PAYPERCUT_API_KEY",
+  "PAYPERCUT_WEBHOOK_SECRET",
   // How advertisers/renters actually pay the platform owner — surfaced
   // read-only to any user via GET /api/settings/payment (see
   // routes/publicSettings.ts), configured here via the Setup Wizard.
@@ -72,6 +75,8 @@ const SECRET_KEYS = new Set<SettingKey>([
   "GOOGLE_CLIENT_SECRET",
   "SMTP_PASSWORD",
   "LLM_API_KEY",
+  "PAYPERCUT_API_KEY",
+  "PAYPERCUT_WEBHOOK_SECRET",
   "S3_SECRET_ACCESS_KEY",
 ]);
 

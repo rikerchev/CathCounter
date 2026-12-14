@@ -421,6 +421,22 @@ export const base44 = {
     // v6.129 - the same for every visitor: all translation overrides + the active languages, kept 5 minutes at the edge of Vercel.
     // `fresh` (after an admin edit) asks for a new copy.
     getI18n: (fresh = false) => apiFetch("/api/settings/i18n" + (fresh ? `?fresh=${Date.now()}` : ""), { noAuth: true }),
+    // v6.132 - for which water bodies the owner allows online payment (it is in development and test: nobody can pay yet)
+    getOnlinePay: () => apiFetch("/api/settings/online-pay", { noAuth: true }),
+  },
+
+  // v6.132 - admin only: the data of the owners of the water bodies, the monthly report of the commission, the Paypercut test
+  billing: {
+    waterBodies: () => apiFetch("/api/admin/billing/water-bodies"),
+    saveWaterBody: (id, data) => apiFetch(`/api/admin/billing/water-bodies/${encodeURIComponent(id)}`, { method: "PUT", body: data }),
+    report: (waterBodyId, month) => apiFetch(`/api/admin/billing/report?water_body_id=${encodeURIComponent(waterBodyId)}&month=${encodeURIComponent(month)}`),
+    overview: (month) => apiFetch(`/api/admin/billing/overview?month=${encodeURIComponent(month)}`),
+    closeMonth: (body) => apiFetch("/api/admin/billing/report/close", { method: "POST", body }),
+    reopenMonth: (body) => apiFetch("/api/admin/billing/report/reopen", { method: "POST", body }),
+    paypercutStatus: () => apiFetch("/api/admin/billing/paypercut/status"),
+    paypercutEvents: () => apiFetch("/api/admin/billing/paypercut/events"),
+    paypercutTestCheckout: (body) => apiFetch("/api/admin/billing/paypercut/test-checkout", { method: "POST", body, timeoutMs: 25000 }),
+    paypercutCheckoutStatus: (body) => apiFetch("/api/admin/billing/paypercut/checkout-status", { method: "POST", body, timeoutMs: 25000 }),
   },
 
   // v2.90 — "assign this registration to a real system account" (organizer's

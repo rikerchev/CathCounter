@@ -11,6 +11,7 @@ import { handleAdminSettingsRoute } from "./routes/adminSettings.js";
 import { handleAdminBackupRoute } from "./routes/adminBackup.js";
 import { handleAdminMigrationsRoute } from "./routes/adminMigrations.js";
 import { handleAdminMerchantsRoute } from "./routes/adminMerchants.js";
+import { handleAdminBillingRoute, handlePaypercutWebhook } from "./routes/adminBilling.js";
 import { handleCompetitionRegistrationsRoute } from "./routes/competitionRegistrations.js";
 import { handlePublicSettingsRoute } from "./routes/publicSettings.js";
 import { handleReferralsRoute } from "./routes/referrals.js";
@@ -117,6 +118,13 @@ async function route(req: Request): Promise<Response> {
     }
     if (segments[1] === "admin" && segments[2] === "merchants") {
       return await handleAdminMerchantsRoute(req, segments.slice(3), user);
+    }
+    // v6.132 - the owners of the water bodies, the commission report and the Paypercut test (admin); the webhook of Paypercut (signature checked inside)
+    if (segments[1] === "admin" && segments[2] === "billing") {
+      return await handleAdminBillingRoute(req, segments.slice(3), user);
+    }
+    if (segments[1] === "paypercut" && segments[2] === "webhook") {
+      return await handlePaypercutWebhook(req);
     }
     if (segments[1] === "competition-registrations") {
       return await handleCompetitionRegistrationsRoute(req, segments.slice(2), user);

@@ -104,5 +104,21 @@ export async function handlePublicSettingsRoute(req: Request, path: string[]): P
       headers: { "content-type": "application/json", "cache-control": "public, s-maxage=300, stale-while-revalidate=600" },
     });
   }
+  if (path[0] === "online-pay") {
+    if (req.method !== "GET") return json({ error: "Not found" }, 404);
+    // v6.132 - online payment is in development and test: nobody can pay online yet. This only says for which water bodies the owner has allowed it,
+    // so the app can show "in development and test" there (ids only, nothing else; the same for every visitor, kept 5 minutes at the edge).
+    let ids: string[] = [];
+    try {
+      const rows = await sql<{ id: string }[]>`SELECT water_body_id AS id FROM water_body_billing WHERE online_pay_allowed = true`;
+      ids = rows.map((r) => r.id);
+    } catch {
+      ids = []; // the update of the database (v6.132) is not applied yet
+    }
+    return new Response(JSON.stringify({ status: "test", water_body_ids: ids }), {
+      status: 200,
+      headers: { "content-type": "application/json", "cache-control": "public, s-maxage=300, stale-while-revalidate=600" },
+    });
+  }
   return json({ error: "Not found" }, 404);
 }

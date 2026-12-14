@@ -714,6 +714,69 @@ const MIGRATIONS: Record<string, { label: string; run: () => Promise<void> }> = 
       await sql.unsafe(`ALTER TABLE users ADD COLUMN IF NOT EXISTS session_sid TEXT`);
     },
   },
+  // v6.132 - the data of the owner of a water body (VAT status and rate), the frozen monthly reports of the commission, the events of Paypercut.
+  // Separate tables on purpose: water_bodies is readable by every user, these are read only through the admin routes.
+  "v6.132-billing": {
+    label: "v6.132 - Комисиони и Paypercut: данни на собствениците, месечни отчети, събития",
+    run: async () => {
+      await sql.unsafe(`
+        CREATE TABLE IF NOT EXISTS water_body_billing (
+          water_body_id TEXT PRIMARY KEY,
+          legal_name TEXT,
+          eik TEXT,
+          address TEXT,
+          country TEXT,
+          contact_name TEXT,
+          billing_email TEXT,
+          phone TEXT,
+          vat_registered BOOLEAN,
+          vat_no TEXT,
+          vat_rate DOUBLE PRECISION,
+          contract_no TEXT,
+          contract_signed_at TEXT,
+          online_pay_allowed BOOLEAN NOT NULL DEFAULT false,
+          paypercut_account_id TEXT,
+          notes TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await sql.unsafe(`
+        CREATE TABLE IF NOT EXISTS commission_reports (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          water_body_id TEXT NOT NULL,
+          month TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'closed',
+          invoice_no TEXT,
+          vat_registered BOOLEAN,
+          vat_rate DOUBLE PRECISION,
+          reservations INTEGER NOT NULL DEFAULT 0,
+          fee_cents BIGINT NOT NULL DEFAULT 0,
+          commission_cents BIGINT NOT NULL DEFAULT 0,
+          lines JSONB NOT NULL DEFAULT '[]'::jsonb,
+          closed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          UNIQUE (water_body_id, month)
+        )
+      `);
+      await sql.unsafe(`
+        CREATE TABLE IF NOT EXISTS paypercut_events (
+          id BIGSERIAL PRIMARY KEY,
+          event_id TEXT,
+          delivery_id TEXT,
+          type TEXT,
+          account TEXT,
+          livemode BOOLEAN,
+          verified BOOLEAN NOT NULL DEFAULT false,
+          payload JSONB,
+          received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await sql.unsafe(`CREATE UNIQUE INDEX IF NOT EXISTS ux_paypercut_events_event ON paypercut_events (event_id) WHERE event_id IS NOT NULL`);
+      await sql.unsafe(`ALTER TABLE water_body_billing ENABLE ROW LEVEL SECURITY`);
+      await sql.unsafe(`ALTER TABLE commission_reports ENABLE ROW LEVEL SECURITY`);
+      await sql.unsafe(`ALTER TABLE paypercut_events ENABLE ROW LEVEL SECURITY`);
+    },
+  },
   // v6.082 — a box can be reserved only once for a day (an active reservation): the database itself refuses a second one, so two requests
   // that arrive at the same moment cannot both pass the check of the code. Nothing is cancelled by this step: when there are already
   // double reservations it stops and says so (cancel the extra ones, then click again).
@@ -1128,6 +1191,13 @@ export async function handleAdminMigrationsRoute(
           WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'session_sid'
         `;
         applied = (rows[0]?.n ?? 0) >= 1;
+      }
+      if (id === "v6.132-billing") {
+        const rows = await sql<{ n: number }[]>`
+          SELECT COUNT(*)::int AS n FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name IN ('water_body_billing', 'commission_reports', 'paypercut_events')
+        `;
+        applied = (rows[0]?.n ?? 0) >= 3;
       }
       if (id === "v6.082-unique-active-box") {
         const rows = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'ux_sector_reservations_active_box'`;
