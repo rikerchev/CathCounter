@@ -278,7 +278,7 @@ export const AuthProvider = ({ children }) => {
     // v6.130 - a token that has already run out (a day away, an hour without activity): say why on the sign-in page
     try {
       const info = tokenInfo();
-      if (info && Date.now() >= info.exp * 1000) rememberLogoutReason(info.short ? 'idle' : 'expired');
+      if (info && Date.now() >= info.exp * 1000) rememberLogoutReason(info.short ? (info.daily ? 'daily' : 'idle') : 'expired');
     } catch {
       // ignore
     }
