@@ -1,7 +1,7 @@
 import { sql } from "../db.js";
 import { verifyToken } from "../lib/jwt.js";
 import { ensureNotifyColumn } from "../lib/competitionNotify.js";
-import { IDLE_LOGOUT_SECONDS, IDLE_TOKEN_SLACK_SECONDS, isPrivilegedUser } from "../lib/sessionPolicy.js";
+import { LEGACY_PRIVILEGED_MAX_SECONDS, PRIVILEGED_MAX_SECONDS, isPrivilegedUser } from "../lib/sessionPolicy.js";
 
 export interface AuthUser {
   id: string;
@@ -131,13 +131,14 @@ export async function getUserFromRequest(req: Request): Promise<AuthUser | null>
   // v6.074 — a token issued for a password that has since been changed (reset) is no longer valid. Tokens made before 6.074 carry
   // no fingerprint and are accepted until they expire (30 days) or JWT_SECRET is changed.
   if (payload.pv !== undefined && payload.pv !== found.fp) return null;
-  // v6.130 — administrators, merchants and advertisers: only the short (1 hour) tokens of the new sign-in; an older long token is not
-  // accepted any more (one new sign-in, then the token is renewed while the app is used). Everybody else: ONE device - a token whose
+  // v6.130 — administrators, merchants and advertisers: only the tokens of the new kind; an older long token is not accepted any more.
+  // v6.135 - that kind is the token that lives until 24:00 (dl = 1, at most PRIVILEGED_MAX_SECONDS); a 1-hour token of 6.130-6.134 still
+  // works until it runs out. Everybody else: ONE device - a token whose
   // session id is not the current one of the account was replaced by a newer sign-in (a token of before 6.130 has no session id and
   // stops working as soon as the account signs in anywhere, after the migration).
   if (isPrivilegedUser(found.user)) {
     const life = (payload.exp ?? 0) - (payload.iat ?? 0);
-    if (!(life > 0 && life <= IDLE_LOGOUT_SECONDS + IDLE_TOKEN_SLACK_SECONDS)) return null;
+    if (!(life > 0 && life <= (payload.dl === 1 ? PRIVILEGED_MAX_SECONDS : LEGACY_PRIVILEGED_MAX_SECONDS))) return null;
   } else if (found.sid) {
     if (payload.sid !== found.sid) return null;
   }

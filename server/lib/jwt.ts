@@ -11,7 +11,7 @@ export interface AuthTokenPayload {
   // v6.130 — the single-device session id of an ordinary user (users.session_sid) and whether "stay signed in" was chosen (1/0)
   sid?: string;
   rm?: 0 | 1;
-  // v6.134 — 1 when the lifetime of a privileged token was cut short by the end of the day (24:00), see lib/sessionPolicy.ts
+  // v6.134/6.135 — 1 on every token of an administrator / merchant / advertiser: it lives until the next 24:00, see lib/sessionPolicy.ts
   dl?: 1;
   // set by jsonwebtoken when it signs / verifies
   iat?: number;
