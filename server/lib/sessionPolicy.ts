@@ -7,15 +7,19 @@ import { passwordFingerprint, signToken, type AuthTokenPayload } from "./jwt.js"
 //  * An ordinary user (anyone who is not an administrator, a merchant or an advertiser) has ONE device: every sign-in makes a new
 //    session id (users.session_sid) that the token carries; an older token of the same account stops working at once
 //    ("the newest sign-in wins"). Needs the migration v6.130-single-device; until it is applied nothing changes for these users.
-//  * An administrator / merchant ("water_owner") / advertiser may be signed in on several devices. v6.135: there is NO idle logout any more;
-//    the only rule is the end of the day: a token lives until the next 24:00 (Europe/Sofia) and never beyond it, so whoever signs in
-//    at 08:00 works until midnight and then signs in again. Such a token always carries dl = 1 (the app signs out at its end by itself;
-//    there is nothing to renew). Before 6.135 (6.130-6.134) these tokens lived 1 hour and were renewed while the app was used: a token
-//    like that, issued before the deploy, still works until it runs out (at most an hour).
+//  * An administrator / merchant ("water_owner") / advertiser may be signed in on several devices. v6.136: no idle logout in the day; the
+//    only automatic sign-out is at 24:00 (Europe/Sofia), and only for who did NOT use the platform in the last hour of the day
+//    (23:00-24:00). A token lives until the next 24:00; a sign-in or a renewal (POST /api/auth/refresh, which the app asks for on the
+//    first activity of the person in the last hour) made in that last hour lives until the 24:00 AFTER it, so whoever is active
+//    stays signed in and is checked again the next midnight. Such a token always carries dl = 1.
+//    Before 6.135 these tokens lived 1 hour and were renewed while the app was used: a token like that, issued before the deploy,
+//    still works until it runs out (at most an hour).
 //  * "Stay signed in" (the default at sign-in): an ordinary user's token lasts REMEMBER_DAYS and is renewed while the app is used;
 //    without it NO_REMEMBER_HOURS.
-// the longest lifetime the server accepts for a privileged token: 25 h (a day when the clocks go back) + a margin
-export const PRIVILEGED_MAX_SECONDS = 26 * 3600;
+// the last hour of the day: a sign-in / renewal made in it carries the session over the midnight
+export const LAST_HOUR_SECONDS = 3600;
+// the longest lifetime the server accepts for a privileged token: the last hour + a whole day (25 h when the clocks go back) = 26 h, + a margin
+export const PRIVILEGED_MAX_SECONDS = 27 * 3600;
 // a token of 6.130-6.134 (1 hour, no dl claim) is still accepted until it runs out
 export const LEGACY_PRIVILEGED_MAX_SECONDS = 3600 + 120;
 export const REMEMBER_DAYS = 90;
@@ -48,9 +52,15 @@ export function nextMidnightMs(nowMs: number = Date.now(), tz: string = DAY_END_
   return wall - zoneOffsetMs(guess, tz); // the offset at midnight itself (a change of the clocks at midnight would be seen here)
 }
 
-/** How long a new / renewed token of a privileged account lives: until the next 24:00 (never longer). */
-export function privilegedLifetime(nowMs: number = Date.now()): { seconds: number } {
-  return { seconds: Math.max(1, Math.floor((nextMidnightMs(nowMs) - nowMs) / 1000)) };
+/**
+ * How long a new / renewed token of a privileged account lives: until the next 24:00; when it is made in the last hour of the day (the person
+ * is using the platform right now) - until the 24:00 after that one.
+ */
+export function privilegedLifetime(nowMs: number = Date.now()): { seconds: number; carried: boolean } {
+  const end = nextMidnightMs(nowMs);
+  const carried = end - nowMs <= LAST_HOUR_SECONDS * 1000;
+  const target = carried ? nextMidnightMs(end) : end;
+  return { seconds: Math.max(1, Math.floor((target - nowMs) / 1000)), carried };
 }
 
 function privilegedToken(base: AuthTokenPayload): string {

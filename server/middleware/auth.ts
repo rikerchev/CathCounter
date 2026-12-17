@@ -132,8 +132,8 @@ export async function getUserFromRequest(req: Request): Promise<AuthUser | null>
   // no fingerprint and are accepted until they expire (30 days) or JWT_SECRET is changed.
   if (payload.pv !== undefined && payload.pv !== found.fp) return null;
   // v6.130 — administrators, merchants and advertisers: only the tokens of the new kind; an older long token is not accepted any more.
-  // v6.135 - that kind is the token that lives until 24:00 (dl = 1, at most PRIVILEGED_MAX_SECONDS); a 1-hour token of 6.130-6.134 still
-  // works until it runs out. Everybody else: ONE device - a token whose
+  // v6.135/6.136 - that kind is the token that lives until a 24:00 (dl = 1, at most PRIVILEGED_MAX_SECONDS); a 1-hour token of 6.130-6.134
+  // still works until it runs out. Everybody else: ONE device - a token whose
   // session id is not the current one of the account was replaced by a newer sign-in (a token of before 6.130 has no session id and
   // stops working as soon as the account signs in anywhere, after the migration).
   if (isPrivilegedUser(found.user)) {

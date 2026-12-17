@@ -17,7 +17,7 @@ import {
 } from "@/lib/competition";
 import { dayOfCompetition, castTotals, inPause, outsideRace } from "@/lib/competitionLink";
 import { defaultKeepnet, normalizeKeepnet, clampKeepnetKg, saveKeepnetPref, roundKg } from "@/lib/keepnet";
-import { isSingleDeviceToken } from "@/lib/authSession";
+import { isSingleDeviceToken, setBusyProbe } from "@/lib/authSession";
 
 const STORAGE_KEY = "catchcount_session";
 const DEVICE_ID_KEY = "catchcount_device_id";
@@ -876,6 +876,10 @@ export function getSessionElapsed() {
 export function isSessionActive() {
   return state.sessionStartTime != null;
 }
+
+// v6.136 - a running fishing session counts as activity for the sign-in of an administrator / merchant / advertiser (lib/authSession.js):
+// it is not signed out at midnight while a session is running
+setBusyProbe(isSessionActive);
 
 export function closeSession(endTime) {
   const closedStart = state.sessionStartTime;
