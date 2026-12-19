@@ -102,6 +102,31 @@ function Chip({ on, onClick, children }) {
   );
 }
 
+const REASON_TEXT = { noEmail: "без имейл", optedOut: "отписан", unverified: "непотвърден имейл", cooldown: "получил е такова писмо наскоро" };
+const STATUS_TEXT = { sent: "изпратено", failed: "неуспешно", sending: "неясно (не се изпраща повторно)" };
+
+function LogPanel({ log }) {
+  if (!log) return null;
+  if (log.loading) return <div className="p-3"><Loader2 className="w-4 h-4 animate-spin text-slate-400" /></div>;
+  if (!log.items.length) return <p className="p-3 text-xs text-slate-400">Още няма изпратени писма в тази кампания.</p>;
+  return (
+    <div className="rounded-xl border border-slate-200 dark:border-border overflow-hidden mt-1.5">
+      <div className="max-h-72 overflow-auto divide-y divide-slate-100 dark:divide-border">
+        {log.items.map((r) => (
+          <div key={r.user_id} className="px-3 py-1.5 text-xs flex flex-wrap gap-x-3 text-slate-600 dark:text-slate-300">
+            <span className="font-medium text-slate-800 dark:text-slate-100">{r.email}</span>
+            <span>{r.full_name || "без име"}</span>
+            <span className={r.status === "sent" ? "text-emerald-600" : r.status === "failed" ? "text-red-600" : "text-amber-600"}>{STATUS_TEXT[r.status] || r.status}</span>
+            <span className="text-slate-400">{r.version === "both" ? "двуезично" : r.version === "bg" ? "на български" : "на английски"}</span>
+            {r.error && <span className="text-red-600">{r.error}</span>}
+          </div>
+        ))}
+      </div>
+      <p className="px-3 py-1.5 text-xs text-slate-500 bg-slate-50 dark:bg-slate-900/40">Общо в списъка: {log.items.length}.</p>
+    </div>
+  );
+}
+
 const TABS = [
   { id: "bg", label: "Български", subject: "subject_bg", body: "body_bg" },
   { id: "en", label: "English", subject: "subject_en", body: "body_en" },
@@ -126,7 +151,10 @@ export default function AdminEmails() {
   const [picked, setPicked] = useState([]);
   const [q, setQ] = useState("");
   const [found, setFound] = useState([]);
-  const [showList, setShowList] = useState(false);
+  const [showList, setShowList] = useState(true);
+  const [showExcluded, setShowExcluded] = useState(false);
+  const [exList, setExList] = useState({ items: [], total: 0, loading: false });
+  const [openLog, setOpenLog] = useState(null); // { id, items, loading }
   const [list, setList] = useState({ items: [], total: 0, loading: false });
   const [counts, setCounts] = useState(null);
   const [countsErr, setCountsErr] = useState("");
@@ -198,6 +226,21 @@ export default function AdminEmails() {
     return () => { cancelled = true; clearTimeout(h); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cfg, showList, audienceKey]);
+
+  // the people the filters mean but who are left out (with the reason), only while it is open
+  useEffect(() => {
+    if (!cfg || !showExcluded) return undefined;
+    if (noPeople) { setExList({ items: [], total: 0, loading: false }); return undefined; }
+    let cancelled = false;
+    setExList((p) => ({ ...p, loading: true }));
+    const h = setTimeout(() => {
+      base44.adminEmails.recipients({ ...audienceBody(), excluded: true })
+        .then((r) => { if (!cancelled) setExList({ items: r.items || [], total: r.total || 0, loading: false }); })
+        .catch(() => { if (!cancelled) setExList({ items: [], total: 0, loading: false }); });
+    }, 600);
+    return () => { cancelled = true; clearTimeout(h); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cfg, showExcluded, audienceKey]);
 
   // the search of people for the individual choice
   useEffect(() => {
@@ -299,6 +342,18 @@ export default function AdminEmails() {
     }
   };
 
+  // who got a campaign (a click on its row in the history, or the button under the progress)
+  const showLog = async (id, forceOpen = false) => {
+    if (!forceOpen && openLog && openLog.id === id) { setOpenLog(null); return; }
+    setOpenLog({ id, items: [], loading: true });
+    try {
+      const r = await base44.adminEmails.log(id);
+      setOpenLog({ id, items: r?.items || [], loading: false });
+    } catch {
+      setOpenLog({ id, items: [], loading: false });
+    }
+  };
+
   // sends the next batches until the campaign is done, stopped or something fails
   const loop = async (id) => {
     stopRef.current = false;
@@ -317,8 +372,8 @@ export default function AdminEmails() {
         status: stopRef.current ? "stopped" : (r.done ? "done" : "running"),
         error: r.errors && r.errors.length ? r.errors[0] : p.error,
       }));
-      if (stopRef.current) { loadHistory(); return; }
-      if (r.done) { loadHistory(); return; }
+      if (stopRef.current) { loadHistory(); showLog(id, true); return; }
+      if (r.done) { loadHistory(); showLog(id, true); return; }
     }
   };
 
@@ -344,6 +399,7 @@ export default function AdminEmails() {
     try { await base44.adminEmails.stop(run.id); } catch { /* the page stops anyway */ }
     setRun((p) => ({ ...p, status: "stopped" }));
     loadHistory();
+    setTimeout(() => showLog(run.id, true), 1500); // after the batch that was already on its way has ended
   };
 
   const pct = run && run.total > 0 ? Math.min(100, Math.round(((run.sent + run.failed + run.unknown) / run.total) * 100)) : 0;
@@ -484,39 +540,92 @@ export default function AdminEmails() {
         </label>
         <div className="rounded-xl bg-slate-50 dark:bg-slate-900/40 p-3 text-sm text-slate-700 dark:text-slate-200">
           {countsErr ? <span className="text-red-600">{countsErr}</span> : !counts ? <Loader2 className="w-4 h-4 animate-spin text-slate-400" /> : (
-            <div className="space-y-1">
-              <div><b>{counts.total}</b> получатели отговарят на условията{counts.total > (opts.limit || 0) ? ` (ще се изпратят първите ${opts.limit})` : ""}.</div>
+            <div className="space-y-2">
+              <div><b>{counts.total}</b> получатели отговарят на условията{counts.total > (opts.limit || 0) ? ` – ще се изпратят първите ${opts.limit} (лимитът на това изпращане; виж по-горе)` : ""}.</div>
+              {counts.breakdown && !noPeople && (
+                <div className="text-xs text-slate-600 dark:text-slate-300 space-y-0.5">
+                  <div>Всички потребители в платформата: {counts.breakdown.allUsers}.</div>
+                  <div>По избраните от теб филтри: {counts.breakdown.base}.</div>
+                  {counts.breakdown.noEmail > 0 && <div>– без имейл адрес: {counts.breakdown.noEmail}.</div>}
+                  {counts.breakdown.optedOut > 0 && <div>– отписани от такива писма: {counts.breakdown.optedOut} (никога не им се пише).</div>}
+                  {counts.breakdown.unverified > 0 && <div>– с непотвърден имейл: {counts.breakdown.unverified} (за да ги включиш, махни отметката „Само потвърдени имейл адреси“).</div>}
+                  {counts.breakdown.cooldown > 0 && <div>– вече получили такова писмо през последните {opts.cooldownDays === "" ? 0 : opts.cooldownDays} дни: {counts.breakdown.cooldown} (намали дните или въведи 0).</div>}
+                  <div className="font-medium">= {counts.breakdown.eligible} получатели.</div>
+                </div>
+              )}
               <div className="text-xs text-slate-500">
                 {opts.bilingual
                   ? `Двуезично писмо: ${counts.both}.`
                   : `На български: ${counts.bg} · на английски: ${counts.en} · двуезично (непознат език): ${counts.both}.`}
-                {" "}Без записан език: {counts.unknownLanguage}. Отписани от такива писма (сред същите хора): {counts.optedOut}.
+                {" "}Без записан език: {counts.unknownLanguage}.
               </div>
             </div>
           )}
         </div>
-        <button type="button" onClick={() => setShowList((v) => !v)} className="text-xs text-sky-700 dark:text-sky-300 hover:underline">
-          {showList ? "Скрий списъка на получателите" : "Покажи кои точно са получателите"}
-        </button>
+        <p className="text-xs text-slate-500">
+          „Най-много писма в това изпращане“ е само предпазна граница срещу случайно масово изпращане и срещу дневния лимит на пощенския ти доставчик
+          (по подразбиране 200, до 5000). Не е правило на платформата. Писмата тръгват на порции по 10, но това е техническа стъпка, не ограничение.
+          Ако получателите са повече от лимита, увеличи го или изпрати отново: следващото изпращане взема само онези, които още не са получили писмо.
+        </p>
+
+        <div>
+          <button type="button" onClick={() => setShowList((v) => !v)} className="text-xs text-sky-700 dark:text-sky-300 hover:underline">
+            {showList ? "Скрий списъка на получателите" : "Покажи кои точно са получателите"}
+          </button>
+        </div>
         {showList && (
           <div className="rounded-xl border border-slate-200 dark:border-border overflow-hidden">
             {list.loading ? <div className="p-3"><Loader2 className="w-4 h-4 animate-spin text-slate-400" /></div> : list.items.length === 0 ? (
               <p className="p-3 text-xs text-slate-400">Няма получатели.</p>
             ) : (
               <>
-                <div className="max-h-72 overflow-auto divide-y divide-slate-100 dark:divide-border">
-                  {list.items.map((r) => (
+                <p className="px-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-900/40 text-slate-600 dark:text-slate-300">
+                  В реда, в който ще бъдат изпратени. Ще получат: <b>{Math.min(list.total, opts.limit || 0)}</b> от {list.total}.
+                </p>
+                <div className="max-h-80 overflow-auto divide-y divide-slate-100 dark:divide-border">
+                  {list.items.map((r, i) => {
+                    const over = i >= (opts.limit || 0);
+                    return (
+                      <div key={r.id} className={`px-3 py-1.5 text-xs flex flex-wrap gap-x-3 ${over ? "opacity-50" : ""} text-slate-600 dark:text-slate-300`}>
+                        <span className="text-slate-400 w-7">{i + 1}.</span>
+                        <span className="font-medium text-slate-800 dark:text-slate-100">{r.email}</span>
+                        <span>{r.full_name || "без име"}</span>
+                        <span>{r.language ? langName(String(r.language).slice(0, 2).toLowerCase()) : "без език"}</span>
+                        <span>{r.country || "-"}</span>
+                        <span>активен: {fmtDay(r.last_active)}</span>
+                        <span className="text-slate-400">{r.version === "both" ? "двуезично" : r.version === "bg" ? "на български" : "на английски"}</span>
+                        {over && <span className="text-amber-600">над лимита</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+                {list.total > list.items.length && <p className="px-3 py-1.5 text-xs text-slate-500 bg-slate-50 dark:bg-slate-900/40">Показани са първите {list.items.length} от {list.total}.</p>}
+              </>
+            )}
+          </div>
+        )}
+
+        <div>
+          <button type="button" onClick={() => setShowExcluded((v) => !v)} className="text-xs text-sky-700 dark:text-sky-300 hover:underline">
+            {showExcluded ? "Скрий изключените" : "Покажи кои са изключени и защо"}
+          </button>
+        </div>
+        {showExcluded && (
+          <div className="rounded-xl border border-slate-200 dark:border-border overflow-hidden">
+            {exList.loading ? <div className="p-3"><Loader2 className="w-4 h-4 animate-spin text-slate-400" /></div> : exList.items.length === 0 ? (
+              <p className="p-3 text-xs text-slate-400">Никой от избраните по филтрите не е изключен.</p>
+            ) : (
+              <>
+                <div className="max-h-64 overflow-auto divide-y divide-slate-100 dark:divide-border">
+                  {exList.items.map((r) => (
                     <div key={r.id} className="px-3 py-1.5 text-xs flex flex-wrap gap-x-3 text-slate-600 dark:text-slate-300">
-                      <span className="font-medium text-slate-800 dark:text-slate-100">{r.email}</span>
+                      <span className="font-medium text-slate-800 dark:text-slate-100">{r.email || "(без имейл)"}</span>
                       <span>{r.full_name || "без име"}</span>
-                      <span>{r.language ? langName(String(r.language).slice(0, 2).toLowerCase()) : "без език"}</span>
-                      <span>{r.country || "-"}</span>
-                      <span>активен: {fmtDay(r.last_active)}</span>
-                      <span className="text-slate-400">{r.version === "both" ? "двуезично" : r.version === "bg" ? "на български" : "на английски"}</span>
+                      <span className="text-amber-600">{REASON_TEXT[r.reason] || r.reason}</span>
                     </div>
                   ))}
                 </div>
-                {list.total > list.items.length && <p className="px-3 py-1.5 text-xs text-slate-500 bg-slate-50 dark:bg-slate-900/40">Показани са първите {list.items.length} от {list.total}.</p>}
+                {exList.total > exList.items.length && <p className="px-3 py-1.5 text-xs text-slate-500 bg-slate-50 dark:bg-slate-900/40">Показани са първите {exList.items.length} от {exList.total}.</p>}
               </>
             )}
           </div>
@@ -650,7 +759,9 @@ export default function AdminEmails() {
                 </button>
               )}
               {running && <Loader2 className="w-4 h-4 animate-spin text-slate-400 self-center" />}
+              {run.id && !running && <button type="button" onClick={() => showLog(run.id)} className="text-xs text-sky-700 dark:text-sky-300 hover:underline">{openLog && openLog.id === run.id ? "Скрий кои получиха писмото" : "Покажи кои получиха писмото"}</button>}
             </div>
+            {openLog && openLog.id === run.id && <LogPanel log={openLog} />}
           </div>
         )}
       </Card>
@@ -659,16 +770,20 @@ export default function AdminEmails() {
         {history.length === 0 ? <p className="text-xs text-slate-400">Още няма изпращания.</p> : (
           <div className="space-y-1">
             {history.map((h) => (
-              <div key={h.id} className="flex flex-wrap gap-x-3 text-xs text-slate-600 dark:text-slate-300 border-b border-slate-100 dark:border-border py-1.5">
-                <span className="font-medium">{new Date(h.created_at).toLocaleString("bg-BG")}</span>
-                <span>неактивни &gt; {h.days} дни</span>
-                <span>{h.bilingual ? "двуезично" : "по език"}</span>
-                {h.kind === "owners" && <span>текст за собственици</span>}
-                {filtersText(h.filters) && <span className="text-slate-500">{filtersText(h.filters)}</span>}
-                <span className="text-emerald-600">изпратени {h.sent}</span>
-                {h.failed > 0 && <span className="text-red-600">неуспешни {h.failed}</span>}
-                {h.unknown > 0 && <span className="text-amber-600">неясни {h.unknown}</span>}
-                <span className="text-slate-400">{h.status === "running" ? "започнато" : h.status === "done" ? "готово" : "спряно"}</span>
+              <div key={h.id} className="border-b border-slate-100 dark:border-border py-1.5">
+                <button type="button" onClick={() => showLog(h.id)} className="w-full text-left flex flex-wrap gap-x-3 text-xs text-slate-600 dark:text-slate-300">
+                  <span className="font-medium">{new Date(h.created_at).toLocaleString("bg-BG")}</span>
+                  <span>неактивни &gt; {h.days} дни</span>
+                  <span>{h.bilingual ? "двуезично" : "по език"}</span>
+                  {h.kind === "owners" && <span>текст за собственици</span>}
+                  {filtersText(h.filters) && <span className="text-slate-500">{filtersText(h.filters)}</span>}
+                  <span className="text-emerald-600">изпратени {h.sent}</span>
+                  {h.failed > 0 && <span className="text-red-600">неуспешни {h.failed}</span>}
+                  {h.unknown > 0 && <span className="text-amber-600">неясни {h.unknown}</span>}
+                  <span className="text-slate-400">{h.status === "running" ? "започнато" : h.status === "done" ? "готово" : "спряно"}</span>
+                  <span className="text-sky-700 dark:text-sky-300">{openLog && openLog.id === h.id ? "скрий получателите" : "виж получателите"}</span>
+                </button>
+                {openLog && openLog.id === h.id && <LogPanel log={openLog} />}
               </div>
             ))}
           </div>

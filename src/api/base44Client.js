@@ -299,6 +299,7 @@ export const base44 = {
     saveDraft: (template, preset) => apiFetch("/api/admin/emails/draft", { method: "PUT", body: { template, preset } }),
     facets: () => apiFetch("/api/admin/emails/facets"),
     users: (q) => apiFetch("/api/admin/emails/users", { method: "POST", body: { q } }),
+    log: (id) => apiFetch("/api/admin/emails/log", { method: "POST", body: { id }, timeoutMs: 25000 }),
     recipients: (body) => apiFetch("/api/admin/emails/recipients", { method: "POST", body, timeoutMs: 25000 }),
     audience: (body) => apiFetch("/api/admin/emails/audience", { method: "POST", body, timeoutMs: 25000 }),
     preview: (template, version) => apiFetch("/api/admin/emails/preview", { method: "POST", body: { template, version } }),

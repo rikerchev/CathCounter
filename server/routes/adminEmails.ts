@@ -5,7 +5,7 @@ import { absoluteUrl } from "../lib/url.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { isAdmin } from "../middleware/auth.js";
 import {
-  PRESETS, cleanFilters, clampCooldown, clampDays, clampLimit, countAudience, ensureCampaignTables, ensureNewsColumns, facets, firstName,
+  PRESETS, audienceBreakdown, cleanFilters, clampCooldown, clampDays, clampLimit, countAudience, ensureCampaignTables, ensureNewsColumns, facets, firstName,
   newsUnsubscribeUrl, nextRecipients, presetOf, renderMail, searchUsers, versionFor,
   type AudienceOpts,
   type Template, type Version,
@@ -18,7 +18,8 @@ import {
 // GET  /api/admin/emails/facets            -> the languages and countries of the users (for the filters)
 // POST /api/admin/emails/users             -> { q } search of people by e-mail / name (the individual choice)
 // POST /api/admin/emails/audience          -> { days, verifiedOnly, cooldownDays, bilingual, filters } the counts of the people who would get it
-// POST /api/admin/emails/recipients        -> the same options -> the first 100 people (so the admin sees who exactly)
+// POST /api/admin/emails/recipients        -> the same options -> the first 500 people in the order of sending (with `excluded: true`: the people the filters mean but who are left out, with the reason)
+// POST /api/admin/emails/log               -> { id } who got a campaign (status per address)
 // POST /api/admin/emails/preview           -> { template, version } the finished HTML (the admin sees the e-mail before he sends it)
 // POST /api/admin/emails/test              -> { to, version, template } one e-mail to each of the given addresses (several: separated by a comma; at most 10; subject starts with [ТЕСТ])
 // POST /api/admin/emails/start             -> { days, verifiedOnly, cooldownDays, bilingual, limit, filters, template } creates the campaign -> { id }
@@ -71,6 +72,7 @@ function optsFrom(body: Record<string, unknown>): AudienceOpts {
 }
 
 const MAX_TEST_ADDRESSES = 10;
+const MAX_LIST = 500; // the list of recipients on the page
 /** "a@x.bg, b@y.bg; c@z.bg" -> ["a@x.bg", "b@y.bg", "c@z.bg"] (no empty parts, no repeats) */
 function parseAddresses(v: unknown): string[] {
   if (typeof v !== "string") return [];
@@ -119,11 +121,29 @@ export async function handleAdminEmailsRoute(req: Request, path: string[], user:
     if (action === "users" && req.method === "POST") return json({ items: await searchUsers(typeof body.q === "string" ? body.q : "") });
 
     // ---- audience ----
-    if (action === "audience" && req.method === "POST") return json(await countAudience(optsFrom(body), body.bilingual !== false));
+    if (action === "audience" && req.method === "POST") {
+      const o = optsFrom(body);
+      const [counts, why] = await Promise.all([countAudience(o, body.bilingual !== false), audienceBreakdown(o)]);
+      return json({ ...counts, breakdown: why.counts });
+    }
     if (action === "recipients" && req.method === "POST") {
       const o = optsFrom(body);
-      const [items, counts] = await Promise.all([nextRecipients(o, 100), countAudience(o, body.bilingual !== false)]);
-      return json({ items: items.map((r) => ({ ...r, version: versionFor(r.language, body.bilingual !== false) })), total: counts.total });
+      const bilingual = body.bilingual !== false;
+      if (body.excluded === true) {
+        const why = await audienceBreakdown(o, 200);
+        return json({ items: why.excluded, total: why.counts.base - why.counts.eligible });
+      }
+      const [items, counts] = await Promise.all([nextRecipients(o, MAX_LIST), countAudience(o, bilingual)]);
+      return json({ items: items.map((r) => ({ ...r, version: versionFor(r.language, bilingual) })), total: counts.total });
+    }
+    // the log of a campaign: who got it (and who did not)
+    if (action === "log" && req.method === "POST") {
+      const id = String(body.id || "");
+      const rows = await sql`
+        SELECT l.user_id, l.email, l.version, l.status, l.error, l.sent_at, u.full_name
+          FROM email_campaign_log l LEFT JOIN users u ON u.id = l.user_id
+         WHERE l.campaign_id::text = ${id} ORDER BY l.sent_at, l.email LIMIT 5000`;
+      return json({ items: rows });
     }
 
     // ---- preview / test ----

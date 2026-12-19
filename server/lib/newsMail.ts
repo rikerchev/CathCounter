@@ -195,7 +195,7 @@ export function cleanFilters(v: unknown, days = 1): Filters {
   };
 }
 
-type Mode = "send" | "optedOut";
+type Mode = "send" | "optedOut" | "base";
 
 function audienceWhere(o: AudienceOpts, mode: Mode = "send"): { where: string; params: unknown[] } {
   const f = o.filters || NO_FILTERS;
@@ -204,8 +204,10 @@ function audienceWhere(o: AudienceOpts, mode: Mode = "send"): { where: string; p
   const list = (arr: string[]) => `ARRAY(SELECT jsonb_array_elements_text(${add(JSON.stringify(arr))}::text::jsonb))`;
 
   // $1..$3 are always mentioned (a parameter that is not used in the text cannot get its type from the server)
-  let where = `$1::int IS NOT NULL AND $2::int IS NOT NULL AND $3::text IS NOT NULL AND email IS NOT NULL AND email <> ''`;
-  where += mode === "send" ? " AND notify_news IS NOT FALSE" : " AND notify_news IS FALSE";
+  let where = `$1::int IS NOT NULL AND $2::int IS NOT NULL AND $3::text IS NOT NULL`;
+  // "base" = only the choices of the filters (who the administrator MEANT); the reasons to leave somebody out are counted on top of it
+  if (mode !== "base") where += ` AND email IS NOT NULL AND email <> ''`;
+  if (mode !== "base") where += mode === "send" ? " AND notify_news IS NOT FALSE" : " AND notify_news IS FALSE";
   if (mode === "send") {
     where += `
     AND NOT EXISTS (
@@ -214,7 +216,7 @@ function audienceWhere(o: AudienceOpts, mode: Mode = "send"): { where: string; p
          AND l.sent_at > now() - ($2::int * interval '1 day')
     )`;
   }
-  if (o.verifiedOnly) where += " AND email_verified IS TRUE";
+  if (o.verifiedOnly && mode !== "base") where += " AND email_verified IS TRUE";
 
   if (f.userIds.length > 0) {
     where += ` AND id::text = ANY(${list(f.userIds)})`;
@@ -270,6 +272,42 @@ export async function nextRecipients(o: AudienceOpts, n: number): Promise<Recipi
     `SELECT id, email, full_name, language, ${ACTIVITY_SQL} AS last_active, ${COUNTRY_SQL} AS country FROM users WHERE ${where} ORDER BY created_at, id LIMIT $${params.length}::int`,
     params as never[],
   );
+}
+
+
+export type ExcludeReason = "noEmail" | "optedOut" | "unverified" | "cooldown";
+export interface Breakdown { allUsers: number; base: number; noEmail: number; optedOut: number; unverified: number; cooldown: number; eligible: number }
+
+/**
+ * WHY the audience is as big as it is: how many people the filters mean, and how many of them are left out for each reason
+ * (in this order: no e-mail, unsubscribed, e-mail not verified, got this kind of e-mail within the cooldown). `eligible` = who would get it.
+ * `excluded` (up to `n` people) is filled only when asked for.
+ */
+export async function audienceBreakdown(o: AudienceOpts, n = 0): Promise<{ counts: Breakdown; excluded: (Recipient & { reason: ExcludeReason })[] }> {
+  await ensureNewsColumns();
+  await ensureCampaignTables();
+  const { where, params } = audienceWhere(o, "base");
+  const rows = await sql.unsafe<(Recipient & { notify_news: boolean | null; email_verified: boolean | null; cooled: boolean })[]>(
+    `SELECT id, email, full_name, language, notify_news, email_verified, ${ACTIVITY_SQL} AS last_active, ${COUNTRY_SQL} AS country,
+            EXISTS (SELECT 1 FROM email_campaign_log l JOIN email_campaigns c ON c.id = l.campaign_id
+                     WHERE l.user_id = users.id AND l.status = 'sent' AND c.kind = $3 AND l.sent_at > now() - ($2::int * interval '1 day')) AS cooled
+       FROM users WHERE ${where} ORDER BY created_at, id`,
+    params as never[],
+  );
+  const all = await sql.unsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM users`);
+  const counts: Breakdown = { allUsers: all[0]?.n ?? 0, base: rows.length, noEmail: 0, optedOut: 0, unverified: 0, cooldown: 0, eligible: 0 };
+  const excluded: (Recipient & { reason: ExcludeReason })[] = [];
+  for (const r of rows) {
+    let reason: ExcludeReason | null = null;
+    if (!r.email || !String(r.email).trim()) reason = "noEmail";
+    else if (r.notify_news === false) reason = "optedOut";
+    else if (o.verifiedOnly && r.email_verified !== true) reason = "unverified";
+    else if (r.cooled) reason = "cooldown";
+    if (!reason) { counts.eligible++; continue; }
+    counts[reason]++;
+    if (excluded.length < n) excluded.push({ id: r.id, email: r.email, full_name: r.full_name, language: r.language, last_active: r.last_active, country: r.country, reason });
+  }
+  return { counts, excluded };
 }
 
 /** What the filters can offer: the languages and countries that exist among the users, with the number of people. */
