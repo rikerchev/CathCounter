@@ -20,7 +20,7 @@ import {
 // POST /api/admin/emails/audience          -> { days, verifiedOnly, cooldownDays, bilingual, filters } the counts of the people who would get it
 // POST /api/admin/emails/recipients        -> the same options -> the first 100 people (so the admin sees who exactly)
 // POST /api/admin/emails/preview           -> { template, version } the finished HTML (the admin sees the e-mail before he sends it)
-// POST /api/admin/emails/test              -> { to, version, template } ONE e-mail to the given address (subject starts with [ТЕСТ])
+// POST /api/admin/emails/test              -> { to, version, template } one e-mail to each of the given addresses (several: separated by a comma; at most 10; subject starts with [ТЕСТ])
 // POST /api/admin/emails/start             -> { days, verifiedOnly, cooldownDays, bilingual, limit, filters, template } creates the campaign -> { id }
 // POST /api/admin/emails/send-batch        -> { id } sends the next few (the page calls it again and again until done) -> { sent, failed, remaining, ... }
 // POST /api/admin/emails/stop              -> { id }
@@ -68,6 +68,18 @@ function needsFor(bilingual: boolean): Version[] {
 function optsFrom(body: Record<string, unknown>): AudienceOpts {
   const days = clampDays(body.days);
   return { days, verifiedOnly: body.verifiedOnly !== false, cooldownDays: clampCooldown(body.cooldownDays), kind: presetOf(body.preset).id, filters: cleanFilters(body.filters, days) };
+}
+
+const MAX_TEST_ADDRESSES = 10;
+/** "a@x.bg, b@y.bg; c@z.bg" -> ["a@x.bg", "b@y.bg", "c@z.bg"] (no empty parts, no repeats) */
+function parseAddresses(v: unknown): string[] {
+  if (typeof v !== "string") return [];
+  const out: string[] = [];
+  for (const part of v.split(/[,;\s]+/)) {
+    const a = part.trim();
+    if (a && !out.some((x) => x.toLowerCase() === a.toLowerCase())) out.push(a);
+  }
+  return out;
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -125,14 +137,30 @@ export async function handleAdminEmailsRoute(req: Request, path: string[], user:
       const mail = renderMail(t, version, firstName(user.full_name) || "Приятелю", unsub);
       if (action === "preview") return json({ subject: mail.subject, html: mail.html });
 
-      const to = typeof body.to === "string" ? body.to.trim() : "";
-      if (!EMAIL_RE.test(to)) return json({ error: "Невалиден имейл адрес" }, 400);
+      // one or several addresses, separated by a comma (a semicolon or a space also works); each gets its own e-mail
+      const list = parseAddresses(body.to);
+      if (list.length === 0) return json({ error: "Въведи имейл адрес." }, 400);
+      if (list.length > MAX_TEST_ADDRESSES) return json({ error: `Най-много ${MAX_TEST_ADDRESSES} адреса наведнъж.` }, 400);
+      const bad = list.filter((a) => !EMAIL_RE.test(a));
+      if (bad.length) return json({ error: `Невалиден имейл адрес: ${bad.slice(0, 3).join(", ")}` }, 400);
       if (!(await getConfig("SMTP_HOST"))) return json({ error: "SMTP не е настроен (Администрация → Настройка)." }, 400);
-      await sendEmail({
-        to, subject: `[ТЕСТ] ${mail.subject}`, html: mail.html, text: mail.text,
-        headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-      });
-      return json({ success: true });
+      const sent: string[] = [];
+      const failed: { to: string; error: string }[] = [];
+      // in parallel: a serverless request lives 20 s, and every connection can take up to 8 s when the server is slow
+      await Promise.all(list.map(async (to) => {
+        try {
+          await sendEmail({
+            to, subject: `[ТЕСТ] ${mail.subject}`, html: mail.html, text: mail.text,
+            headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+          });
+          sent.push(to);
+        } catch (e) {
+          failed.push({ to, error: (e instanceof Error ? e.message : String(e)).slice(0, 200) });
+        }
+      }));
+      sent.sort((a, b) => list.indexOf(a) - list.indexOf(b));
+      if (sent.length === 0) return json({ error: `Не се изпрати до ${failed[0].to}: ${failed[0].error}`, sent, failed }, 502);
+      return json({ success: true, sent, failed });
     }
 
     // ---- start of a campaign ----

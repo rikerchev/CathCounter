@@ -283,8 +283,15 @@ export default function AdminEmails() {
     setTesting(true);
     setTestMsg({ ok: true, text: "" });
     try {
-      await base44.adminEmails.test(tpl, tab, testTo.trim());
-      setTestMsg({ ok: true, text: `Тестовото писмо е изпратено до ${testTo.trim()}.` });
+      const r = await base44.adminEmails.test(tpl, tab, testTo.trim());
+      const sent = r?.sent || [];
+      const failed = r?.failed || [];
+      setTestMsg({
+        ok: failed.length === 0,
+        text: failed.length === 0
+          ? (sent.length > 1 ? `Тестовото писмо е изпратено до ${sent.length} адреса: ${sent.join(", ")}.` : `Тестовото писмо е изпратено до ${sent[0] || testTo.trim()}.`)
+          : `Изпратено до: ${sent.join(", ") || "никой"}. Неуспешно: ${failed.map((f) => `${f.to} (${f.error})`).join("; ")}.`,
+      });
     } catch (e) {
       setTestMsg({ ok: false, text: e?.message || "Неуспешно изпращане" });
     } finally {
@@ -575,9 +582,9 @@ export default function AdminEmails() {
         )}
       </Card>
 
-      <Card title="4. Тест" hint="Изпраща едно писмо (с тема, започваща с [ТЕСТ]) до посочения адрес, във версията от избрания по-горе раздел.">
+      <Card title="4. Тест" hint="Изпраща писмо (с тема, започваща с [ТЕСТ]) до посочения адрес, във версията от избрания по-горе раздел. За няколко адреса ги раздели със запетая (най-много 10); всеки получава свое писмо.">
         <div className="flex gap-2 flex-wrap">
-          <input value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="имейл за тест" className={`${inputCls} flex-1 min-w-[200px]`} />
+          <input value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="имейл за тест (няколко - със запетая)" className={`${inputCls} flex-1 min-w-[200px]`} />
           <button
             onClick={sendTest}
             disabled={testing || !testTo.trim() || !cfg.smtp}
