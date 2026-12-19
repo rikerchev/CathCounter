@@ -5,7 +5,7 @@ import { absoluteUrl } from "../lib/url.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { isAdmin } from "../middleware/auth.js";
 import {
-  PRESETS, audienceBreakdown, cleanFilters, clampCooldown, clampDays, clampLimit, countAudience, ensureCampaignTables, ensureNewsColumns, facets, firstName,
+  PRESETS, audienceBreakdown, cleanFilters, cleanReplyTo, senderInfo, clampCooldown, clampDays, clampLimit, countAudience, ensureCampaignTables, ensureNewsColumns, facets, firstName,
   newsUnsubscribeUrl, nextRecipients, presetOf, renderMail, searchUsers, versionFor,
   type AudienceOpts,
   type Template, type Version,
@@ -14,6 +14,7 @@ import {
 // v7.008 — Администрация → Имейли: e-mails of the administrator to the users who have not opened the app for a while.
 //
 // GET  /api/admin/emails/config?preset=    -> { preset, presets, template (the saved draft or the default of that preset), defaults, smtp, from }
+// PUT  /api/admin/emails/settings          -> { replyTo } the address the answers go to ("" = none)
 // PUT  /api/admin/emails/draft             -> { template, preset } saves the draft of the texts of that preset
 // GET  /api/admin/emails/facets            -> the languages and countries of the users (for the filters)
 // POST /api/admin/emails/users             -> { q } search of people by e-mail / name (the individual choice)
@@ -71,6 +72,12 @@ function optsFrom(body: Record<string, unknown>): AudienceOpts {
   return { days, verifiedOnly: body.verifiedOnly !== false, cooldownDays: clampCooldown(body.cooldownDays), kind: presetOf(body.preset).id, filters: cleanFilters(body.filters, days) };
 }
 
+const SETTINGS_ID = "settings";
+async function savedReplyTo(): Promise<string> {
+  const rows = await sql<{ data: string }[]>`SELECT data FROM email_drafts WHERE id = ${SETTINGS_ID}`;
+  try { return rows[0] ? cleanReplyTo(JSON.parse(rows[0].data).replyTo) || "" : ""; } catch { return ""; }
+}
+
 const MAX_TEST_ADDRESSES = 10;
 const MAX_LIST = 500; // the list of recipients on the page
 /** "a@x.bg, b@y.bg; c@z.bg" -> ["a@x.bg", "b@y.bg", "c@z.bg"] (no empty parts, no repeats) */
@@ -106,6 +113,7 @@ export async function handleAdminEmailsRoute(req: Request, path: string[], user:
       return json({
         preset: preset.id, presets: PRESETS.map((p) => ({ id: p.id, label: p.label, roles: p.roles })),
         template: saved || preset.template, defaults: preset.template, smtp: Boolean(host), from: from || "", myEmail: user.email,
+        replyTo: await savedReplyTo(), sender: senderInfo(from || ""),
       });
     }
     if (action === "draft" && req.method === "PUT") {
@@ -114,6 +122,14 @@ export async function handleAdminEmailsRoute(req: Request, path: string[], user:
       await sql`INSERT INTO email_drafts (id, data, updated_at) VALUES (${presetOf(body.preset).id}, ${JSON.stringify(t)}, now())
                 ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`;
       return json({ success: true });
+    }
+
+    if (action === "settings" && req.method === "PUT") {
+      const rt = cleanReplyTo(body.replyTo);
+      if (rt === null) return json({ error: "Невалиден адрес за отговори" }, 400);
+      await sql`INSERT INTO email_drafts (id, data, updated_at) VALUES (${SETTINGS_ID}, ${JSON.stringify({ replyTo: rt })}, now())
+                ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`;
+      return json({ success: true, replyTo: rt });
     }
 
     // ---- filters ----
@@ -164,13 +180,16 @@ export async function handleAdminEmailsRoute(req: Request, path: string[], user:
       const bad = list.filter((a) => !EMAIL_RE.test(a));
       if (bad.length) return json({ error: `Невалиден имейл адрес: ${bad.slice(0, 3).join(", ")}` }, 400);
       if (!(await getConfig("SMTP_HOST"))) return json({ error: "SMTP не е настроен (Администрация → Настройка)." }, 400);
+      const rtRaw = cleanReplyTo(body.replyTo);
+      if (rtRaw === null) return json({ error: "Невалиден адрес за отговори" }, 400);
+      const replyTo = rtRaw || undefined;
       const sent: string[] = [];
       const failed: { to: string; error: string }[] = [];
       // in parallel: a serverless request lives 20 s, and every connection can take up to 8 s when the server is slow
       await Promise.all(list.map(async (to) => {
         try {
           await sendEmail({
-            to, subject: `[ТЕСТ] ${mail.subject}`, html: mail.html, text: mail.text,
+            to, subject: `[ТЕСТ] ${mail.subject}`, html: mail.html, text: mail.text, replyTo,
             headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
           });
           sent.push(to);
@@ -193,10 +212,13 @@ export async function handleAdminEmailsRoute(req: Request, path: string[], user:
         if (miss) return json({ error: miss }, 400);
       }
       if (!(await getConfig("SMTP_HOST"))) return json({ error: "SMTP не е настроен (Администрация → Настройка)." }, 400);
+      const startRt = cleanReplyTo(body.replyTo);
+      if (startRt === null) return json({ error: "Невалиден адрес за отговори" }, 400);
+      const startReplyTo = startRt;
       const rows = await sql<{ id: string }[]>`
-        INSERT INTO email_campaigns (created_by, kind, days, bilingual, verified_only, cooldown_days, recipient_limit, subject_bg, body_bg, subject_en, body_en, subject_both, filters)
+        INSERT INTO email_campaigns (created_by, kind, days, bilingual, verified_only, cooldown_days, recipient_limit, subject_bg, body_bg, subject_en, body_en, subject_both, filters, reply_to)
         VALUES (${user.id}, ${presetOf(body.preset).id}, ${clampDays(body.days)}, ${bilingual}, ${body.verifiedOnly !== false}, ${clampCooldown(body.cooldownDays)}, ${clampLimit(body.limit)},
-                ${t.subject_bg}, ${t.body_bg}, ${t.subject_en}, ${t.body_en}, ${t.subject_both}, ${JSON.stringify(cleanFilters(body.filters, clampDays(body.days)))})
+                ${t.subject_bg}, ${t.body_bg}, ${t.subject_en}, ${t.body_en}, ${t.subject_both}, ${JSON.stringify(cleanFilters(body.filters, clampDays(body.days)))}, ${startReplyTo || null})
         RETURNING id`;
       return json({ id: rows[0].id });
     }
@@ -242,7 +264,7 @@ export async function handleAdminEmailsRoute(req: Request, path: string[], user:
             const unsub = newsUnsubscribeUrl(r.id, version === "en" ? "en" : "bg");
             const mail = renderMail(t, version, firstName(r.full_name), unsub);
             await sendEmail({
-              to: r.email, subject: mail.subject, html: mail.html, text: mail.text,
+              to: r.email, subject: mail.subject, html: mail.html, text: mail.text, replyTo: camp.reply_to || undefined,
               headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
             });
             await sql`UPDATE email_campaign_log SET status = 'sent', sent_at = now() WHERE campaign_id = ${camp.id} AND user_id = ${r.id}`;

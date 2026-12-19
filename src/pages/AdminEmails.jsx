@@ -159,6 +159,9 @@ export default function AdminEmails() {
   const [counts, setCounts] = useState(null);
   const [countsErr, setCountsErr] = useState("");
   const [preview, setPreview] = useState({ subject: "", html: "", error: "" });
+  const [replyTo, setReplyTo] = useState("");
+  const [replyMsg, setReplyMsg] = useState({ ok: true, text: "" });
+  const loadedReply = useRef("");
   const [testTo, setTestTo] = useState("");
   const [testMsg, setTestMsg] = useState({ ok: true, text: "" });
   const [testing, setTesting] = useState(false);
@@ -183,6 +186,8 @@ export default function AdminEmails() {
         setTpl(c.template);
         loadedTpl.current = JSON.stringify(c.template);
         setTestTo(c.myEmail || "");
+        setReplyTo(c.replyTo || "");
+        loadedReply.current = c.replyTo || "";
       })
       .catch((e) => setLoadErr(e?.message || "Грешка при зареждане"));
     base44.adminEmails.facets().then(setFacets).catch(() => {});
@@ -264,6 +269,20 @@ export default function AdminEmails() {
     return () => clearTimeout(h);
   }, [tpl, preset]);
 
+  // the address the answers go to: saved on the server a moment after the last keystroke
+  useEffect(() => {
+    if (!cfg || replyTo.trim() === loadedReply.current) return undefined;
+    const v = replyTo.trim();
+    if (v !== "" && !/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(v)) { setReplyMsg({ ok: false, text: "Това не е валиден имейл адрес." }); return undefined; }
+    setReplyMsg({ ok: true, text: "…" });
+    const h = setTimeout(() => {
+      base44.adminEmails.saveSettings({ replyTo: v })
+        .then(() => { loadedReply.current = v; setReplyMsg({ ok: true, text: v ? "Запазено." : "Запазено: писмата няма да имат адрес за отговори." }); })
+        .catch((e) => setReplyMsg({ ok: false, text: e?.message || "Не е запазено." }));
+    }, 900);
+    return () => clearTimeout(h);
+  }, [replyTo, cfg]);
+
   // the preview: the finished e-mail as the recipient sees it
   useEffect(() => {
     if (!tpl) return undefined;
@@ -326,7 +345,7 @@ export default function AdminEmails() {
     setTesting(true);
     setTestMsg({ ok: true, text: "" });
     try {
-      const r = await base44.adminEmails.test(tpl, tab, testTo.trim());
+      const r = await base44.adminEmails.test(tpl, tab, testTo.trim(), replyTo.trim());
       const sent = r?.sent || [];
       const failed = r?.failed || [];
       setTestMsg({
@@ -381,7 +400,7 @@ export default function AdminEmails() {
     setConfirming(false);
     setRun({ id: null, sent: 0, failed: 0, unknown: 0, total: planned, status: "running", error: "" });
     try {
-      const { id } = await base44.adminEmails.start({ ...audienceBody(), limit: opts.limit || 1, template: tpl });
+      const { id } = await base44.adminEmails.start({ ...audienceBody(), limit: opts.limit || 1, template: tpl, replyTo: replyTo.trim() });
       setRun((p) => ({ ...p, id }));
       await loop(id);
     } catch (e) {
@@ -689,6 +708,32 @@ export default function AdminEmails() {
             <iframe title="Преглед на писмото" srcDoc={preview.html} sandbox="" className="w-full h-[560px] rounded-xl border border-slate-200 dark:border-border bg-white" />
           </>
         )}
+      </Card>
+
+      <Card title="Подател и отговори">
+        <p className="text-sm text-slate-700 dark:text-slate-200">
+          Писмата тръгват от: <b>{cfg.from || "(не е зададен изпращач)"}</b>
+        </p>
+        {cfg.sender?.free && (
+          <div className="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm p-3">
+            Това е адрес от безплатна поща ({cfg.sender.email}). Домейнът не е ваш и не може да бъде удостоверен, затова масовите писма от такъв адрес
+            много по-често попадат в спам. Използвай адрес на свой домейн (например no-reply@catchcount.app) и го смени в настройките за SMTP в Администрация.
+          </div>
+        )}
+        <label className="block text-xs text-slate-500">
+          Отговорите да идват на (по избор)
+          <input
+            value={replyTo}
+            onChange={(e) => setReplyTo(e.target.value)}
+            placeholder="напр. личен имейл (по избор)"
+            className={`${inputCls} mt-1`}
+            maxLength={200}
+          />
+        </label>
+        <p className="text-xs text-slate-500">
+          Когато получател натисне „Отговори“, писмото отива на този адрес, а не на изпращача. Нужно е, ако изпращачът е от типа no-reply. Прилага се за тестовете и за следващите изпращания.
+        </p>
+        {replyMsg.text && <p className={`text-xs ${replyMsg.ok ? "text-emerald-600" : "text-red-600"}`}>{replyMsg.text}</p>}
       </Card>
 
       <Card title="4. Тест" hint="Изпраща писмо (с тема, започваща с [ТЕСТ]) до посочения адрес, във версията от избрания по-горе раздел. За няколко адреса ги раздели със запетая (най-много 10); всеки получава свое писмо.">

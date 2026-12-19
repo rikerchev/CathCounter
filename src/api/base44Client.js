@@ -303,7 +303,8 @@ export const base44 = {
     recipients: (body) => apiFetch("/api/admin/emails/recipients", { method: "POST", body, timeoutMs: 25000 }),
     audience: (body) => apiFetch("/api/admin/emails/audience", { method: "POST", body, timeoutMs: 25000 }),
     preview: (template, version) => apiFetch("/api/admin/emails/preview", { method: "POST", body: { template, version } }),
-    test: (template, version, to) => apiFetch("/api/admin/emails/test", { method: "POST", body: { template, version, to }, timeoutMs: 25000 }),
+    test: (template, version, to, replyTo) => apiFetch("/api/admin/emails/test", { method: "POST", body: { template, version, to, replyTo }, timeoutMs: 25000 }),
+    saveSettings: (settings) => apiFetch("/api/admin/emails/settings", { method: "PUT", body: settings }),
     start: (body) => apiFetch("/api/admin/emails/start", { method: "POST", body }),
     // one batch of at most 10 e-mails (~12 s): the page calls it again until "done"; never retried automatically (a retry must not send twice)
     sendBatch: (id) => apiFetch("/api/admin/emails/send-batch", { method: "POST", body: { id }, timeoutMs: 40000, retry: false }),

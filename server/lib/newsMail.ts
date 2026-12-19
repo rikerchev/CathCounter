@@ -67,7 +67,8 @@ export async function ensureCampaignTables(): Promise<void> {
       recipient_limit INTEGER NOT NULL DEFAULT 200,
       subject_bg TEXT, body_bg TEXT, subject_en TEXT, body_en TEXT, subject_both TEXT,
       status TEXT NOT NULL DEFAULT 'running',
-      filters TEXT
+      filters TEXT,
+      reply_to TEXT
     );
     CREATE TABLE IF NOT EXISTS email_campaign_log (
       campaign_id UUID NOT NULL,
@@ -90,8 +91,28 @@ export async function ensureCampaignTables(): Promise<void> {
     ALTER TABLE email_drafts ENABLE ROW LEVEL SECURITY;
   `);
   // v7.009 - a table made by 7.008 has no `filters` yet
-  await addColumns("email_campaigns", [{ name: "filters", type: "TEXT" }], "newsMail");
+  await addColumns("email_campaigns", [{ name: "filters", type: "TEXT" }, { name: "reply_to", type: "TEXT" }], "newsMail");
   tablesOk = true;
+}
+
+// ---------- sender ----------
+
+const ADDRESS_RE = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
+/** The address people answer to (Reply-To). "" = none. Returns null when it is not one plain valid address. */
+export function cleanReplyTo(v: unknown): string | null {
+  if (v === undefined || v === null) return "";
+  const t = String(v).trim();
+  if (t === "") return "";
+  return t.length <= 200 && ADDRESS_RE.test(t) ? t : null;
+}
+
+const FREE_MAIL = /^(gmail\.com|googlemail\.com|yahoo\.[a-z.]+|ymail\.com|abv\.bg|mail\.bg|dir\.bg|gbg\.bg|outlook\.[a-z.]+|hotmail\.[a-z.]+|live\.[a-z.]+|msn\.com|icloud\.com|me\.com|aol\.com|gmx\.[a-z.]+|mail\.ru|yandex\.[a-z.]+|proton\.me|protonmail\.com)$/i;
+/** "CatchCount <no-reply@catchcount.app>" -> { email, free } (free = an address of a free mail provider: such an address cannot be authenticated for bulk mail) */
+export function senderInfo(from: string): { email: string; free: boolean } {
+  const m = /<([^>]+)>/.exec(from || "");
+  const email = (m ? m[1] : from || "").trim();
+  const domain = email.includes("@") ? email.split("@").pop()! : "";
+  return { email, free: FREE_MAIL.test(domain) };
 }
 
 // ---------- language version ----------
