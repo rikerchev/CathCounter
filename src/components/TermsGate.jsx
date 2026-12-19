@@ -4,6 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import TermsContent from "@/components/TermsContent";
 import { useLanguage } from "@/lib/i18n";
+import { termsEffectiveDateLabel } from "@/lib/termsVersion";
 
 // v2.98 — blocks the whole app (rendered by App.jsx's AuthenticatedApp in
 // place of <Routes>, so it works no matter which URL the user landed on)
@@ -16,7 +17,7 @@ import { useLanguage } from "@/lib/i18n";
 // checkbox at signup so most brand-new accounts never see this gate at all.
 export default function TermsGate() {
   const { checkUserAuth, logout, user } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [checked, setChecked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -49,7 +50,7 @@ export default function TermsGate() {
         {/* v6.077 — shown to a user who has already accepted an older text (a new user has no date yet) */}
         {user && user.terms_accepted_at && (
           <div className="rounded-xl bg-amber-50 border border-amber-200 dark:bg-amber-900/20 dark:border-amber-800 p-3 text-sm text-amber-900 dark:text-amber-200" data-testid="terms-updated-notice">
-            {t("terms.updatedNotice")}
+            {t("terms.updatedNotice").replace("{date}", termsEffectiveDateLabel(lang))}
           </div>
         )}
 

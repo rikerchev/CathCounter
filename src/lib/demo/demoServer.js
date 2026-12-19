@@ -203,7 +203,10 @@ export async function demoFetch(path, { method = "GET", body, raw } = {}, apiBas
       }
       return clone(user);
     }
-    if (action === "accept-terms") return clone(user);
+    if (action === "accept-terms") {
+      user.terms_accepted_at = new Date().toISOString(); // v7.006 — the button of the terms gate really does something in the demo too
+      return clone(user);
+    }
     return { success: true };
   }
 
