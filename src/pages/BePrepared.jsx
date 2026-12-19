@@ -497,6 +497,11 @@ export default function BePrepared() {
                 ? t("plan.attr")
                 : `${t("plan.attr.wapi")}${forecast.station ? ` ${forecast.station}` : ""}`}
             </p>
+            {forecast.pastStation && (
+              <p className="text-[11px] text-slate-500 dark:text-muted-foreground" data-testid="plan-past-attr">
+                {t("plan.attr.past").replace("{station}", forecast.pastStation).replace("{km}", String(forecast.pastKm == null ? "?" : forecast.pastKm))}
+              </p>
+            )}
             {forecast.extDate && <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{t("plan.attr")}</p>}
           </div>
         ) : (

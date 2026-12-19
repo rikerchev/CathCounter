@@ -1,3 +1,5 @@
+// v7.005 — WeatherAPI's free plan has ONE past day: the hours before it come (through the same server route) from the
+// observations of the nearest weather station (Iowa Environmental Mesonet), so the last 48 hours are known again.
 // v3.199 — the weather source of the whole app: WeatherAPI.com (free plan: 100 000
 // calls/month, commercial use allowed, ads are no problem), asked through OUR server
 // route /api/weather (server/routes/weather.ts), because their terms forbid the key
@@ -92,8 +94,9 @@ function toHourly(pts, source) {
 }
 
 /** WeatherAPI.com through our route: hourly rows { e: epoch s, t °C, p hPa, s km/h, d °, c % }; wind km/h -> m/s */
-async function loadWeatherApi(lat, lng) {
-  const json = await getJson(`${API_BASE}/api/weather?lat=${lat.toFixed(2)}&lon=${lng.toFixed(2)}`);
+async function loadWeatherApi(lat, lng, cc) {
+  const ccq = typeof cc === "string" && /^[A-Za-z]{2}$/.test(cc) ? `&cc=${cc.toUpperCase()}` : "";
+  const json = await getJson(`${API_BASE}/api/weather?lat=${lat.toFixed(2)}&lon=${lng.toFixed(2)}${ccq}`);
   const rows = json && Array.isArray(json.hours) ? json.hours : [];
   const pts = [];
   for (const r of rows) {
@@ -110,6 +113,9 @@ async function loadWeatherApi(lat, lng) {
   const o = toHourly(pts, "weatherapi");
   o.station = [json.name, json.country].filter(Boolean).join(", ");
   o.tz = typeof json.tz === "string" ? json.tz : "";
+  // v7.005 - the hours before WeatherAPI's one past day are the observations of the nearest station (the server says which)
+  o.pastStation = json.past && typeof json.past.station === "string" ? `${json.past.name || json.past.station} (${json.past.station})` : "";
+  o.pastKm = json.past && isNum(json.past.km) ? json.past.km : null;
   return o;
 }
 
@@ -177,6 +183,7 @@ function view(entry, nowMs, zoneGuess) {
   const out = {
     t0: from, offsetSec: off, zone, source: entry.source, station: entry.station || "", stationKm: null,
     fetchedAt: entry.fetched, times: [],
+    pastStation: entry.pastStation || "", pastKm: entry.pastKm == null ? null : entry.pastKm,
   };
   for (const k of FIELDS) {
     const arr = new Array(n);
@@ -222,7 +229,7 @@ export async function getSeries(lat, lng, cc, opts = {}) {
   const job = (async () => {
     let entry = null;
     try {
-      entry = await loadWeatherApi(cell.lat, cell.lng);
+      entry = await loadWeatherApi(cell.lat, cell.lng, cc);
       if (extend) entry = await extendWithMet(entry, cell.lat, cell.lng);
     } catch {
       entry = null; // not set up / quota used up / no answer: the second source

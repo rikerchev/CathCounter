@@ -54,7 +54,7 @@ export async function fetchForecast(lat, lng, cc) {
   const s = await getSeries(lat, lng, cc, { extend: true });
   return {
     times: s.times, temp: s.temp, press: s.press, speed: s.speed, dir: s.dir, offsetSec: s.offsetSec,
-    zone: s.zone, source: s.source, station: s.station,
+    zone: s.zone, source: s.source, station: s.station, pastStation: s.pastStation, pastKm: s.pastKm,
     // the first local date whose hours come from MET Norway (the days after WeatherAPI's 3), or null
     extDate: s.extIndex != null && s.times[s.extIndex] ? String(s.times[s.extIndex]).slice(0, 10) : null,
   };
