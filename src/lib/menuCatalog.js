@@ -6,6 +6,9 @@
 // the "Карта на менюто" in Администрация → Настройка на интеграциите (AdminMenuMap.jsx)
 // shows the same data, so the administrator can always see "кое меню къде е".
 //
+// v7.002 — "Запиши улов" (/log-catch) is not in the menu any more: the fishing starts in "Активна сесия";
+// the page for a manual catch (without a session) is opened from the Табло (see Home.jsx).
+//
 // group: null  -> a top-level link;  otherwise the id of a group from GROUP_DEFS (menuOrder.js).
 // vis  (who sees the item, on top of the menu groups an administrator gave a user — see isMenuItemAllowed):
 //   "all"      every signed-in user
@@ -16,7 +19,7 @@
 //              who owns at least one record of kind "рекламодател" (see useOwnsAdvertiser in Layout.jsx)
 // free: true  the item ignores the menu groups of the administrator (the page decides who may use it).
 import {
-  LayoutDashboard, Timer, PlusCircle, History, CalendarRange, BarChart3, MapPin, Trophy, Boxes, User,
+  LayoutDashboard, Timer, History, CalendarRange, BarChart3, MapPin, Trophy, Boxes, User,
   Megaphone, ShieldCheck, Waves, Medal, Settings2, Settings, CalendarCheck, UserCog, FileText, Package,
   ClipboardList, Download, Languages, Store, Mail, ClipboardCheck, Briefcase, Radio, BellRing, BookOpen,
   Compass, Building2, Landmark,
@@ -27,7 +30,6 @@ import { isMenuItemAllowed } from "@/lib/menuItems";
 export const MENU_ITEMS = [
   { to: "/", labelKey: "nav.dashboard", icon: LayoutDashboard, end: true, group: null, vis: "all" },
   { to: "/active-session", labelKey: "nav.activeSession", icon: Timer, group: null, vis: "all" },
-  { to: "/log-catch", labelKey: "nav.logCatch", icon: PlusCircle, group: null, vis: "all" },
 
   // Дневник — what I have caught and how
   { to: "/catch-history", labelKey: "nav.catchHistory", icon: History, group: "diary", vis: "all" },

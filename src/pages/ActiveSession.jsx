@@ -768,6 +768,18 @@ export default function ActiveSession() {
         </>
       ) : (
         <>
+          {/* v7.002 — the empty session page says how the fishing starts (it goes away with the first cast) */}
+          {!sessionActive && (
+            <div className="rounded-xl border border-cyan-100 dark:border-border bg-cyan-50/60 dark:bg-card px-3 py-2">
+              <p className="text-xs font-semibold text-cyan-800 dark:text-cyan-400">{t("start.hintTitle")}</p>
+              <p className="text-xs text-slate-600 dark:text-muted-foreground mt-0.5">
+                {t("start.hintText")
+                  .split("{cast}").join(t("spot.castBtn"))
+                  .split("{land}").join(t("rod.landFish"))
+                  .split("{close}").join(t("session.closeSession"))}
+              </p>
+            </div>
+          )}
           {/* v5.001 — the normal session: 1 to 5 spots, each with its own countdown, the strip of
               the casts and the table of the catch (folded) — the same screen as the competition */}
           <SpotSession spotLog={spotLog} rods={rods} onLandFish={handleLandFish} showAnalysis={analysisOpen} onCloseAnalysis={() => setAnalysisOpen(false)} onCloseAll={closeAllAdvice} afterAnalysis={renderFishAdvice} closeTick={adviceCloseTick} onShownChange={setAnalysisVisible} />

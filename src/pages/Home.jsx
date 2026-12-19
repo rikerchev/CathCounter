@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { Fish, Timer, PlusCircle, Loader2, ChevronRight } from "lucide-react";
+import { Fish, Timer, Loader2, ChevronRight } from "lucide-react";
 import CatchTrendChart from "@/components/CatchTrendChart";
 import ReferralCard from "@/components/ReferralCard";
 import SpotBadge from "@/components/SpotBadge";
@@ -49,6 +49,8 @@ export default function Home() {
       : 0;
   const totalWeight = catches.reduce((sum, c) => sum + (c.weight || 0), 0);
   const recentCatches = catches.slice(0, 5);
+  // the texts of the real buttons of the session page, in the language of the user
+  const fillBtn = (tpl) => tpl.split("{cast}").join(t("spot.castBtn")).split("{land}").join(t("rod.landFish"));
 
   // v2.66 — Home used to render its own <AdBanner/> here on top of the one
   // Layout.jsx already renders globally (above <Outlet/>, inside the sticky
@@ -83,32 +85,42 @@ export default function Home() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      {/* v7.002 — the fishing starts in "Активна сесия": one big card says so; a catch without a session is a small link under it */}
+      <div>
         <Link
           to="/active-session"
-          className="flex items-center gap-3 p-4 rounded-2xl bg-white border border-slate-100 shadow-sm hover:shadow-md hover:border-cyan-300 transition-all"
+          className="flex items-center gap-3 p-4 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white shadow-lg hover:shadow-xl transition-shadow"
         >
-          <div className="w-10 h-10 rounded-xl bg-cyan-50 flex items-center justify-center">
-            <Timer className="w-5 h-5 text-cyan-600" />
+          <div className="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+            <Timer className="w-6 h-6 text-white" />
           </div>
-          <div>
-            <div className="font-semibold text-slate-800 text-sm">{t("dashboard.activeSession")}</div>
-            <div className="text-xs text-slate-400">{t("dashboard.liveTimers")}</div>
+          <div className="flex-1 min-w-0">
+            <div className="font-bold text-base">{t("start.title")}</div>
+            <div className="text-xs text-cyan-50">{t("start.text")}</div>
           </div>
+          <ChevronRight className="w-5 h-5 text-white/80 shrink-0" />
         </Link>
-        <Link
-          to="/log-catch"
-          className="flex items-center gap-3 p-4 rounded-2xl bg-white border border-slate-100 shadow-sm hover:shadow-md hover:border-cyan-300 transition-all"
-        >
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center">
-            <PlusCircle className="w-5 h-5 text-emerald-600" />
-          </div>
-          <div>
-            <div className="font-semibold text-slate-800 text-sm">{t("dashboard.logCatch")}</div>
-            <div className="text-xs text-slate-400">{t("dashboard.manualEntry")}</div>
-          </div>
-        </Link>
+        <p className="mt-2 text-center">
+          <Link to="/log-catch" className="text-xs text-cyan-600 hover:underline">
+            {t("start.manual")}
+          </Link>
+        </p>
       </div>
+
+      {/* v7.002 — a new user (no catch yet) gets the three steps; it disappears with the first catch */}
+      {!loading && totalCatches === 0 && (
+        <div className="rounded-2xl bg-white dark:bg-card border border-slate-100 dark:border-border p-4 shadow-sm">
+          <h2 className="text-sm font-semibold text-slate-700 dark:text-foreground mb-2">{t("start.stepsTitle")}</h2>
+          <ol className="space-y-2">
+            {[t("start.step1"), fillBtn(t("start.step2")), fillBtn(t("start.step3"))].map((text, i) => (
+              <li key={i} className="flex gap-2.5 text-xs text-slate-600 dark:text-muted-foreground">
+                <span className="w-5 h-5 rounded-full bg-cyan-50 text-cyan-700 font-bold flex items-center justify-center shrink-0">{i + 1}</span>
+                <span className="pt-0.5">{text}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
 
       <ReferralCard />
 

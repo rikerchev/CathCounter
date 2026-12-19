@@ -54,7 +54,7 @@ export const GROUP_DEFS = [
 export const DEFAULT_MENU_ORDER = {
   v: MENU_ORDER_VERSION,
   top: [
-    "/", "/active-session", "/log-catch",
+    "/", "/active-session",
     "group:diary", "group:prepare", "group:competitions", "group:places", "group:business",
     "group:admin", "group:adsAdmin",
     "/contact-us", "/app-settings",
