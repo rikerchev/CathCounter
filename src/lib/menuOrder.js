@@ -20,47 +20,53 @@
 //
 // Shape:
 //   {
-//     top: ["/", "/active-session", "group:inventory", "/log-catch", ...],
-//     groups: { inventory: [...paths], traders: [...paths], ads: [...paths], competitions: [...paths] }
+//     v: 2,
+//     top: ["/", "/active-session", "/log-catch", "group:diary", ...],
+//     groups: { diary: [...paths], prepare: [...], competitions: [...], places: [...], business: [...], admin: [...], adsAdmin: [...] }
 //   }
 // "top" lists every top-level nav slot IN ORDER — a real item's path, or a
 // "group:<id>" placeholder standing in for one whole collapsible submenu
 // (its own internal order lives in groups[<id>]). The always-pinned-last
 // "Профил" link is deliberately NOT part of this — it stays fixed at the
 // bottom of the menu regardless of the saved order (see Layout.jsx).
+//
+// v7.001 — the menu was restructured (see menuCatalog.js: what is in the menu and who sees it).
+// An order saved by the administrator before that describes the OLD groups, so it is ignored once
+// (`v` is not 2) and everybody gets the new default; the administrator can arrange it again
+// (Настройка → Режим на подреждане на менюто) and the new order is saved with v: 2.
+
+export const MENU_ORDER_VERSION = 2;
 
 export const GROUP_DEFS = [
-  { id: "inventory", labelKey: "nav.inventory" },
-  { id: "traders", labelKey: "nav.approvedTraders" },
-  { id: "ads", labelKey: "nav.ads" },
-  // v6.001 — "Състезания" (the page of the competitions) + "Състезание в реално време"
+  { id: "diary", labelKey: "nav.grp.diary" },
+  { id: "prepare", labelKey: "nav.grp.prepare" },
+  // "Състезания": the header opens the page of the competitions, the submenu holds the live results and the leagues
   { id: "competitions", labelKey: "nav.competitions" },
+  { id: "places", labelKey: "nav.grp.places" },
+  { id: "business", labelKey: "nav.grp.business" },
+  { id: "admin", labelKey: "nav.grp.admin" },
+  { id: "adsAdmin", labelKey: "nav.grp.adsAdmin" },
 ];
 
-// Mirrors the app's original, hand-authored menu order (Layout.jsx's
-// navItems / adNavItems / traderNavItems, before this feature existed) —
-// this is what every user sees until an admin saves a custom order for the
-// first time. Also doubles as the "known universe" of top-level slots /
-// group members that normalizeMenuOrder() reconciles a saved order against —
-// whoever adds a brand-new nav item to Layout.jsx later should add its path
-// here too, in whichever group/position makes sense, or it will simply be
-// appended at the end (see orderKnownKeys below) rather than lost.
+// What every user sees until an administrator saves a custom order. Also the "known universe" of
+// top-level slots / group members that normalizeMenuOrder() reconciles a saved order against —
+// a new item (menuCatalog.js) should be added here too, or it is appended at the end of its group.
 export const DEFAULT_MENU_ORDER = {
+  v: MENU_ORDER_VERSION,
   top: [
-    "/", "/active-session", "/be-prepared",
-    "group:inventory",
-    "/log-catch", "/catch-history", "/sessions", "/statistics", "/locations", "/personal-best",
-    "/commercial-venues", "/water-bodies", "/advertisers", "group:competitions", "/leagues", "/sector-reservations",
-    "/admin-users", "/admin-setup", "/admin-role-requests", "/admin-data-export", "/admin-translations",
-    "group:traders",
-    "group:ads",
+    "/", "/active-session", "/log-catch",
+    "group:diary", "group:prepare", "group:competitions", "group:places", "group:business",
+    "group:admin", "group:adsAdmin",
     "/contact-us", "/app-settings",
   ],
   groups: {
-    inventory: ["/inventory/base-items", "/inventory/my-inventory", "/bait-inventory"],
-    traders: ["/water-body-management", "/trader-venues", "/trader-advertisers"],
-    ads: ["/advertise", "/my-ad-requests", "/custom-ads", "/admin-ad-slots", "/admin-ad-requests"],
-    competitions: ["/competition-live"],
+    diary: ["/catch-history", "/sessions", "/statistics", "/personal-best", "/locations"],
+    prepare: ["/be-prepared", "/bait-inventory", "/inventory/base-items", "/inventory/my-inventory"],
+    competitions: ["/competition-live", "/leagues"],
+    places: ["/water-bodies", "/sector-reservations", "/commercial-venues", "/advertisers"],
+    business: ["/water-body-management", "/trader-venues", "/trader-advertisers", "/advertise", "/my-ad-requests"],
+    admin: ["/admin-users", "/admin-role-requests", "/admin-setup", "/admin-traffic", "/admin-data-export", "/admin-translations"],
+    adsAdmin: ["/custom-ads", "/admin-ad-slots", "/admin-ad-requests"],
   },
 };
 
@@ -91,19 +97,21 @@ function orderKnownKeys(knownKeys, savedOrder) {
 // field (null when nothing's been saved yet, or a possibly-partial/stale
 // shape) and returns a complete, safe-to-render order.
 export function normalizeMenuOrder(raw) {
-  // v6.001 — the flat "/competitions" slot of an order saved earlier is now the "Състезания" group, same place
-  const savedTop = raw && Array.isArray(raw.top) ? raw.top.map((k) => (k === "/competitions" ? "group:competitions" : k)) : null;
+  // v7.001 — an order saved for the old menu (without v: 2) is not valid for the new groups: the default is used
+  if (!raw || raw.v !== MENU_ORDER_VERSION) raw = null;
+  const savedTop = raw && Array.isArray(raw.top) ? raw.top : null;
   const top = orderKnownKeys(DEFAULT_MENU_ORDER.top, savedTop);
   const groups = {};
   for (const [id, fullList] of Object.entries(DEFAULT_MENU_ORDER.groups)) {
     const saved = raw && raw.groups && Array.isArray(raw.groups[id]) ? raw.groups[id] : null;
     groups[id] = orderKnownKeys(fullList, saved);
   }
-  return { top, groups };
+  return { v: MENU_ORDER_VERSION, top, groups };
 }
 
 export function cloneOrder(order) {
   return {
+    v: order.v,
     top: order.top.slice(),
     groups: Object.fromEntries(Object.entries(order.groups).map(([k, v]) => [k, v.slice()])),
   };

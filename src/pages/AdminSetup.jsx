@@ -15,6 +15,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 import { ALL_MENU_ITEMS } from "@/lib/menuItems";
 import { GROUP_DEFS, DEFAULT_MENU_ORDER, normalizeMenuOrder, cloneOrder } from "@/lib/menuOrder";
 import AdminBilling from "@/components/AdminBilling";
+import AdminMenuMap from "@/components/AdminMenuMap";
 import { downloadInviteBrochure, downloadInvitePoster, downloadFlyerA6 } from "@/lib/brochure";
 import BrochureContactDialog from "@/components/BrochureContactDialog";
 
@@ -675,6 +676,8 @@ export default function AdminSetup() {
       })}
 
       <AdminBilling />
+
+      <AdminMenuMap />
 
       <BrochureContactDialog
         open={showGenericBrochure}

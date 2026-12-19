@@ -106,7 +106,7 @@ export default function ApprovedMerchants() {
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <Store className="w-6 h-6 text-cyan-600 shrink-0" />
-          <h1 className="text-xl font-bold text-slate-800 dark:text-foreground truncate">{t("nav.approvedTraders")}</h1>
+          <h1 className="text-xl font-bold text-slate-800 dark:text-foreground truncate">{t("nav.grp.business")}</h1>
         </div>
         <Link
           to="/merchant-request?auto=1"

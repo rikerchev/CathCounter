@@ -4,7 +4,7 @@
 // open before (Statistics → Sessions → Statistics → …), so after moving
 // around a few times it bounced between sibling pages and never reached the
 // menu. Now every page has one parent:
-//   • a page inside a submenu (Склад, Реклами, Търговци) → the menu with that
+//   • a page inside a submenu (Дневник, Подготовка, Моят бизнес …) → the menu with that
 //     submenu expanded (Home + `openMenuGroup`, see Layout.jsx);
 //   • a detail page → the list it belongs to (catch details → history,
 //     edit → details);
@@ -13,18 +13,38 @@
 // HierarchicalBack.jsx applies this to the browser's back button.
 
 // Pages that live inside a collapsible submenu → which submenu.
+// v7.001 — the groups of the new menu (menuCatalog.js): Дневник, Подготовка, Състезания, Места и партньори,
+// Моят бизнес, Администрация, Реклами (админ). Back from any of their pages opens that submenu.
 const SUBMENU_OF = {
-  "/inventory/base-items": "inventory",
-  "/inventory/my-inventory": "inventory",
-  "/bait-inventory": "inventory",
+  "/catch-history": "diary",
+  "/sessions": "diary",
+  "/statistics": "diary",
+  "/personal-best": "diary",
+  "/locations": "diary",
+  "/be-prepared": "prepare",
+  "/bait-inventory": "prepare",
+  "/inventory/base-items": "prepare",
+  "/inventory/my-inventory": "prepare",
   "/competition-live": "competitions",
-  "/water-body-management": "traders",
-  "/trader-venues": "traders",
-  "/advertise": "ads",
-  "/my-ad-requests": "ads",
-  "/custom-ads": "ads",
-  "/admin-ad-slots": "ads",
-  "/admin-ad-requests": "ads",
+  "/leagues": "competitions",
+  "/water-bodies": "places",
+  "/sector-reservations": "places",
+  "/commercial-venues": "places",
+  "/advertisers": "places",
+  "/water-body-management": "business",
+  "/trader-venues": "business",
+  "/trader-advertisers": "business",
+  "/advertise": "business",
+  "/my-ad-requests": "business",
+  "/admin-users": "admin",
+  "/admin-role-requests": "admin",
+  "/admin-setup": "admin",
+  "/admin-traffic": "admin",
+  "/admin-data-export": "admin",
+  "/admin-translations": "admin",
+  "/custom-ads": "adsAdmin",
+  "/admin-ad-slots": "adsAdmin",
+  "/admin-ad-requests": "adsAdmin",
 };
 
 // Every page inside the main <Layout> (the routes in App.jsx). Anything else
