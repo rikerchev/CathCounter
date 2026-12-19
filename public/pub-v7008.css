@@ -1,0 +1,91 @@
+/* v7.008 — public pages: lake backdrop, hero with real app screens, screenshot strips, feature bands.
+   Loaded AFTER the inline <style> of every page, so it only overrides/extends it. Respects dark mode and reduced motion. */
+:root{--card-a:rgba(255,255,255,.94);--pad:clamp(16px,4vw,34px);--sun:#f59e0b;--sun-d:#ea580c}
+@media (prefers-color-scheme:dark){:root{--card-a:rgba(15,23,42,.93)}}
+
+/* ---- backdrop: sunset over a lake (night version in dark mode) ---- */
+body{background:var(--bg)}
+body::before{content:"";position:fixed;inset:0;z-index:-2;background:url(/img/site/lake-bg.jpg) center bottom/cover no-repeat}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 40%)}
+@media (prefers-color-scheme:dark){
+  body::before{filter:brightness(.33) saturate(.75) hue-rotate(-8deg)}
+  body::after{background:linear-gradient(180deg,rgba(8,20,48,.55),rgba(8,20,48,.2) 60%,rgba(8,20,48,.4))}
+}
+@media (prefers-reduced-motion:no-preference){
+  body::before{animation:lakeDrift 60s ease-in-out infinite alternate;transform-origin:50% 100%}
+  @keyframes lakeDrift{from{transform:scale(1)}to{transform:scale(1.06)}}
+}
+
+/* ---- header / footer float over the backdrop ---- */
+header.site{background:var(--card-a);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:0;box-shadow:0 6px 24px rgba(8,28,48,.16)}
+footer.site{background:var(--card-a);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:0}
+.wrap{max-width:60rem}
+.motto{background:linear-gradient(90deg,#0b1f3a,#0e5a73 60%,#0b1f3a)}
+
+/* ---- the article is a card lying on the lake ---- */
+main{padding:22px 0 54px}
+article{background:var(--card-a);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:24px;padding:var(--pad);box-shadow:0 20px 60px rgba(8,28,48,.28);overflow:hidden}
+article>h1,article>.lead,article>p,article>h2,article>h3,article>ul,article>ol,article>dl,article>.crumbs,article>form{max-width:46rem}
+article>h1{font-size:clamp(1.6rem,3.6vw,2.2rem);letter-spacing:-.01em}
+article>h2{position:relative;padding-left:16px;margin-top:2em}
+article>h2::before{content:"";position:absolute;left:0;top:.18em;bottom:.18em;width:5px;border-radius:5px;background:linear-gradient(180deg,var(--sun),var(--sun-d))}
+article>ul{list-style:none;padding-left:0}
+article>ul>li{background:var(--soft);border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:12px;padding:10px 14px;margin:.55em 0}
+article>dl dt{color:var(--brand-d)}
+article>dl dd{padding-left:12px;border-left:3px solid var(--line)}
+
+/* ---- hero: lake, text and real screens ---- */
+article>.hero{margin:calc(-1*var(--pad)) calc(-1*var(--pad)) 26px;border-radius:0;align-items:center;grid-template-columns:1.05fr .95fr;gap:10px;
+  background:linear-gradient(90deg,rgba(7,24,44,.82) 0%,rgba(7,24,44,.5) 55%,rgba(7,24,44,.08) 100%),url(/img/site/lake-bg.jpg) center 72%/cover no-repeat;min-height:430px}
+article>.hero .hero-text{padding:36px 14px 36px var(--pad)}
+.hero-title{font-size:clamp(1.9rem,4.6vw,2.7rem);line-height:1.1;text-shadow:0 2px 18px rgba(0,0,0,.35)}
+.hero-tag{font-size:1.15rem;color:#fde68a}
+.hero li:before{color:#fbbf24}
+.hero .open{background:linear-gradient(135deg,#fbbf24,#f97316);color:#3b1500!important;box-shadow:0 8px 22px rgba(249,115,22,.4);padding:12px 22px;border-radius:12px;font-size:1.02rem}
+.hero .open:hover{filter:brightness(1.06)}
+.hero-img{max-height:470px;width:auto;max-width:100%;margin:0 auto;align-self:center;filter:drop-shadow(0 18px 24px rgba(0,0,0,.35))}
+@media (prefers-reduced-motion:no-preference){.hero-img{animation:floaty 7s ease-in-out infinite}@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}}
+@media (max-width:640px){
+  article>.hero{grid-template-columns:1fr;background:linear-gradient(180deg,rgba(7,24,44,.8),rgba(7,24,44,.35) 60%,rgba(7,24,44,.1)),url(/img/site/lake-bg.jpg) center 80%/cover no-repeat}
+  article>.hero .hero-text{padding:26px var(--pad) 0}
+  .hero-img{max-height:380px;margin:6px auto 0}
+}
+
+/* ---- horizontal strip of real screens ---- */
+.strip{display:flex;gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 4px 22px;margin:26px calc(-1*var(--pad));padding-left:var(--pad);padding-right:var(--pad);justify-content:safe center;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.strip figure{flex:0 0 min(230px,64vw);margin:0;scroll-snap-align:center;text-align:center}
+.strip img{display:block;width:100%;height:auto;border-radius:28px;border:6px solid #0b1220;background:#0b1220;box-shadow:0 18px 34px rgba(8,28,48,.34)}
+.strip figcaption{margin-top:12px;font-size:.88rem;font-weight:700;color:var(--muted);line-height:1.3}
+@media (prefers-reduced-motion:no-preference){.strip figure{transition:transform .25s}.strip figure:hover{transform:translateY(-6px)}}
+
+/* ---- feature bands (reservations, competition) ---- */
+.band{display:grid;grid-template-columns:1.05fr .95fr;gap:28px;align-items:center;margin:34px calc(-1*var(--pad));padding:30px var(--pad);color:#fff;
+  background:linear-gradient(135deg,rgba(7,36,60,.96),rgba(14,116,144,.94))}
+.band.alt{grid-template-columns:.95fr 1.05fr;background:linear-gradient(135deg,rgba(80,32,12,.95),rgba(194,65,12,.92))}
+.band.alt .band-img{order:-1}
+.band h2{margin:0 0 .4em;color:#fff;padding-left:0;font-size:1.5rem}
+.band h2::before{display:none}
+.band p{margin:.5em 0;color:#e0f2fe}
+.band.alt p{color:#ffedd5}
+.band ul{list-style:none;padding:0;margin:.8em 0}
+.band li{position:relative;padding-left:1.6em;margin:.55em 0}
+.band li:before{content:"\2713";position:absolute;left:0;color:#fbbf24;font-weight:800}
+.band .band-note{font-size:.88rem;opacity:.85;border-top:1px solid rgba(255,255,255,.25);padding-top:.7em}
+.band-img{margin:0;display:grid;gap:16px}
+.band-img figure{margin:0}
+.band-img img{display:block;width:100%;height:auto;border-radius:16px;border:1px solid rgba(255,255,255,.2);box-shadow:0 18px 36px rgba(0,0,0,.4);background:#0b1220}
+.band-img figcaption{margin-top:8px;font-size:.82rem;font-weight:700;color:#bae6fd;text-align:center}
+.band.alt .band-img figcaption{color:#fed7aa}
+@media (max-width:760px){.band,.band.alt{grid-template-columns:1fr;gap:20px}.band.alt .band-img{order:0}}
+
+/* ---- call to action and related links ---- */
+.cta{background:linear-gradient(135deg,#0b2a44,#0e7490);color:#fff;border:0;box-shadow:0 14px 34px rgba(8,28,48,.28)}
+.cta p,.cta strong{color:#fff}
+.cta .open{background:linear-gradient(135deg,#fbbf24,#f97316);color:#3b1500!important;padding:12px 22px}
+.cta-qr{color:#fff}
+.related ul{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.related a{transition:transform .2s,box-shadow .2s;border-left:4px solid var(--sun)}
+.related a:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(8,28,48,.15)}
+
+/* old single picture (if a page still has it) */
+.shot img{border-radius:18px;box-shadow:0 14px 30px rgba(8,28,48,.25)}
