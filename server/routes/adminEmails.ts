@@ -1,22 +1,27 @@
 import { sql } from "../db.js";
 import { getConfig } from "../lib/settings.js";
 import { sendEmail } from "../lib/email.js";
+import { absoluteUrl } from "../lib/url.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { isAdmin } from "../middleware/auth.js";
 import {
-  DEFAULT_TEMPLATE, clampCooldown, clampDays, clampLimit, countAudience, ensureCampaignTables, ensureNewsColumns, firstName,
-  newsUnsubscribeUrl, nextRecipients, renderMail, versionFor,
+  PRESETS, cleanFilters, clampCooldown, clampDays, clampLimit, countAudience, ensureCampaignTables, ensureNewsColumns, facets, firstName,
+  newsUnsubscribeUrl, nextRecipients, presetOf, renderMail, searchUsers, versionFor,
+  type AudienceOpts,
   type Template, type Version,
 } from "../lib/newsMail.js";
 
 // v7.008 — Администрация → Имейли: e-mails of the administrator to the users who have not opened the app for a while.
 //
-// GET  /api/admin/emails/config            -> { template (the saved draft or the default), defaults, smtp, from }
-// PUT  /api/admin/emails/draft             -> { template } saves the draft of the texts
-// POST /api/admin/emails/audience          -> { days, verifiedOnly, cooldownDays, bilingual } the counts of the people who would get it
+// GET  /api/admin/emails/config?preset=    -> { preset, presets, template (the saved draft or the default of that preset), defaults, smtp, from }
+// PUT  /api/admin/emails/draft             -> { template, preset } saves the draft of the texts of that preset
+// GET  /api/admin/emails/facets            -> the languages and countries of the users (for the filters)
+// POST /api/admin/emails/users             -> { q } search of people by e-mail / name (the individual choice)
+// POST /api/admin/emails/audience          -> { days, verifiedOnly, cooldownDays, bilingual, filters } the counts of the people who would get it
+// POST /api/admin/emails/recipients        -> the same options -> the first 100 people (so the admin sees who exactly)
 // POST /api/admin/emails/preview           -> { template, version } the finished HTML (the admin sees the e-mail before he sends it)
 // POST /api/admin/emails/test              -> { to, version, template } ONE e-mail to the given address (subject starts with [ТЕСТ])
-// POST /api/admin/emails/start             -> { days, verifiedOnly, cooldownDays, bilingual, limit, template } creates the campaign -> { id }
+// POST /api/admin/emails/start             -> { days, verifiedOnly, cooldownDays, bilingual, limit, filters, template } creates the campaign -> { id }
 // POST /api/admin/emails/send-batch        -> { id } sends the next few (the page calls it again and again until done) -> { sent, failed, remaining, ... }
 // POST /api/admin/emails/stop              -> { id }
 // GET  /api/admin/emails/campaigns         -> the last campaigns with their counts
@@ -29,10 +34,8 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-const KIND = "reactivation";
 const BATCH_MAX = 10;
 const BATCH_BUDGET_MS = 12000;
-const DRAFT_ID = "reactivation";
 const MAX_TEXT = 20000;
 
 function cleanTemplate(v: unknown): Template | null {
@@ -62,6 +65,11 @@ function needsFor(bilingual: boolean): Version[] {
   return bilingual ? ["both"] : ["bg", "en", "both"];
 }
 
+function optsFrom(body: Record<string, unknown>): AudienceOpts {
+  const days = clampDays(body.days);
+  return { days, verifiedOnly: body.verifiedOnly !== false, cooldownDays: clampCooldown(body.cooldownDays), kind: presetOf(body.preset).id, filters: cleanFilters(body.filters, days) };
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function handleAdminEmailsRoute(req: Request, path: string[], user: AuthUser | null): Promise<Response> {
@@ -75,28 +83,35 @@ export async function handleAdminEmailsRoute(req: Request, path: string[], user:
 
     // ---- config + draft ----
     if (action === "config" && req.method === "GET") {
-      const rows = await sql<{ data: string }[]>`SELECT data FROM email_drafts WHERE id = ${DRAFT_ID}`;
+      const preset = presetOf(absoluteUrl(req).searchParams.get("preset"));
+      const rows = await sql<{ data: string }[]>`SELECT data FROM email_drafts WHERE id = ${preset.id}`;
       let saved: Template | null = null;
       try { saved = rows[0] ? cleanTemplate(JSON.parse(rows[0].data)) : null; } catch { saved = null; }
       const host = await getConfig("SMTP_HOST");
       const from = await getConfig("EMAIL_FROM");
-      return json({ template: saved || DEFAULT_TEMPLATE, defaults: DEFAULT_TEMPLATE, smtp: Boolean(host), from: from || "", myEmail: user.email });
+      return json({
+        preset: preset.id, presets: PRESETS.map((p) => ({ id: p.id, label: p.label, roles: p.roles })),
+        template: saved || preset.template, defaults: preset.template, smtp: Boolean(host), from: from || "", myEmail: user.email,
+      });
     }
     if (action === "draft" && req.method === "PUT") {
       const t = cleanTemplate(body.template);
       if (!t) return json({ error: "Липсва текст" }, 400);
-      await sql`INSERT INTO email_drafts (id, data, updated_at) VALUES (${DRAFT_ID}, ${JSON.stringify(t)}, now())
+      await sql`INSERT INTO email_drafts (id, data, updated_at) VALUES (${presetOf(body.preset).id}, ${JSON.stringify(t)}, now())
                 ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`;
       return json({ success: true });
     }
 
+    // ---- filters ----
+    if (action === "facets" && req.method === "GET") return json(await facets());
+    if (action === "users" && req.method === "POST") return json({ items: await searchUsers(typeof body.q === "string" ? body.q : "") });
+
     // ---- audience ----
-    if (action === "audience" && req.method === "POST") {
-      const counts = await countAudience(
-        { days: clampDays(body.days), verifiedOnly: body.verifiedOnly !== false, cooldownDays: clampCooldown(body.cooldownDays), kind: KIND },
-        body.bilingual !== false,
-      );
-      return json(counts);
+    if (action === "audience" && req.method === "POST") return json(await countAudience(optsFrom(body), body.bilingual !== false));
+    if (action === "recipients" && req.method === "POST") {
+      const o = optsFrom(body);
+      const [items, counts] = await Promise.all([nextRecipients(o, 100), countAudience(o, body.bilingual !== false)]);
+      return json({ items: items.map((r) => ({ ...r, version: versionFor(r.language, body.bilingual !== false) })), total: counts.total });
     }
 
     // ---- preview / test ----
@@ -131,9 +146,9 @@ export async function handleAdminEmailsRoute(req: Request, path: string[], user:
       }
       if (!(await getConfig("SMTP_HOST"))) return json({ error: "SMTP не е настроен (Администрация → Настройка)." }, 400);
       const rows = await sql<{ id: string }[]>`
-        INSERT INTO email_campaigns (created_by, kind, days, bilingual, verified_only, cooldown_days, recipient_limit, subject_bg, body_bg, subject_en, body_en, subject_both)
-        VALUES (${user.id}, ${KIND}, ${clampDays(body.days)}, ${bilingual}, ${body.verifiedOnly !== false}, ${clampCooldown(body.cooldownDays)}, ${clampLimit(body.limit)},
-                ${t.subject_bg}, ${t.body_bg}, ${t.subject_en}, ${t.body_en}, ${t.subject_both})
+        INSERT INTO email_campaigns (created_by, kind, days, bilingual, verified_only, cooldown_days, recipient_limit, subject_bg, body_bg, subject_en, body_en, subject_both, filters)
+        VALUES (${user.id}, ${presetOf(body.preset).id}, ${clampDays(body.days)}, ${bilingual}, ${body.verifiedOnly !== false}, ${clampCooldown(body.cooldownDays)}, ${clampLimit(body.limit)},
+                ${t.subject_bg}, ${t.body_bg}, ${t.subject_en}, ${t.body_en}, ${t.subject_both}, ${JSON.stringify(cleanFilters(body.filters, clampDays(body.days)))})
         RETURNING id`;
       return json({ id: rows[0].id });
     }
@@ -143,7 +158,9 @@ export async function handleAdminEmailsRoute(req: Request, path: string[], user:
       const id = String(body.id || "");
       const camp = (await sql<Record<string, any>[]>`SELECT * FROM email_campaigns WHERE id::text = ${id}`)[0];
       if (!camp) return json({ error: "Кампанията не е намерена" }, 404);
-      const opts = { days: camp.days, verifiedOnly: camp.verified_only, cooldownDays: camp.cooldown_days, kind: camp.kind, campaignId: camp.id };
+      let savedFilters: unknown = null;
+      try { savedFilters = camp.filters ? JSON.parse(camp.filters) : null; } catch { savedFilters = null; }
+      const opts: AudienceOpts = { days: camp.days, verifiedOnly: camp.verified_only, cooldownDays: camp.cooldown_days, kind: camp.kind, campaignId: camp.id, filters: cleanFilters(savedFilters, camp.days) };
       const t: Template = { subject_bg: camp.subject_bg || "", body_bg: camp.body_bg || "", subject_en: camp.subject_en || "", body_en: camp.body_en || "", subject_both: camp.subject_both || "" };
 
       const stat = async () => {
@@ -206,7 +223,7 @@ export async function handleAdminEmailsRoute(req: Request, path: string[], user:
 
     if (action === "campaigns" && req.method === "GET") {
       const rows = await sql`
-        SELECT c.id, c.created_at, c.days, c.bilingual, c.status, c.recipient_limit,
+        SELECT c.id, c.created_at, c.days, c.bilingual, c.status, c.recipient_limit, c.filters, c.kind,
                count(*) FILTER (WHERE l.status = 'sent')::int AS sent,
                count(*) FILTER (WHERE l.status = 'failed')::int AS failed,
                count(*) FILTER (WHERE l.status = 'sending')::int AS unknown

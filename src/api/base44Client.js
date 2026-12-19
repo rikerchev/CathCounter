@@ -295,8 +295,11 @@ export const base44 = {
 
   // v7.008 — Администрация → Имейли (server/routes/adminEmails.ts): e-mails of the administrator to the users who have not opened the app for a while.
   adminEmails: {
-    config: () => apiFetch("/api/admin/emails/config"),
-    saveDraft: (template) => apiFetch("/api/admin/emails/draft", { method: "PUT", body: { template } }),
+    config: (preset) => apiFetch(`/api/admin/emails/config${preset ? `?preset=${encodeURIComponent(preset)}` : ""}`),
+    saveDraft: (template, preset) => apiFetch("/api/admin/emails/draft", { method: "PUT", body: { template, preset } }),
+    facets: () => apiFetch("/api/admin/emails/facets"),
+    users: (q) => apiFetch("/api/admin/emails/users", { method: "POST", body: { q } }),
+    recipients: (body) => apiFetch("/api/admin/emails/recipients", { method: "POST", body, timeoutMs: 25000 }),
     audience: (body) => apiFetch("/api/admin/emails/audience", { method: "POST", body, timeoutMs: 25000 }),
     preview: (template, version) => apiFetch("/api/admin/emails/preview", { method: "POST", body: { template, version } }),
     test: (template, version, to) => apiFetch("/api/admin/emails/test", { method: "POST", body: { template, version, to }, timeoutMs: 25000 }),

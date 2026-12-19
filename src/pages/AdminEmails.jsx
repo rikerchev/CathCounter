@@ -3,7 +3,7 @@ import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { hasRole } from "@/lib/roles";
 import { useLanguage } from "@/lib/i18n";
-import { Loader2, Send, MailCheck, RotateCcw, Square } from "lucide-react";
+import { Loader2, Send, MailCheck, RotateCcw, Square, X, Users } from "lucide-react";
 
 // v7.008 — Администрация → Имейли: писма на администратора до потребителите, които не са отваряли приложението от известно време
 // (напомняния, новини). Сървърът: server/routes/adminEmails.ts, текстът и изпращането: server/lib/newsMail.ts.
@@ -49,6 +49,59 @@ function NumberField({ label, value, onChange, min, max, width = "w-24" }) {
   );
 }
 
+const LANG_NAMES = { bg: "Български", en: "English", none: "Без записан език", de: "Deutsch", ro: "Română", el: "Ελληνικά", tr: "Türkçe", sr: "Srpski", ru: "Русский", fr: "Français", es: "Español", it: "Italiano", pl: "Polski", nl: "Nederlands" };
+const langName = (c) => LANG_NAMES[c] || String(c || "").toUpperCase();
+const ROLE_OPTIONS = [
+  { id: "regular", label: "Обикновени потребители" },
+  { id: "water_owner", label: "Собственици на водоеми" },
+  { id: "advertiser", label: "Рекламодатели" },
+  { id: "admin", label: "Администратори" },
+];
+const EMPTY_FILTERS = { maxDays: "", languages: [], countries: [], roles: [], catches: "any", regMinDays: "", regMaxDays: "" };
+const numOrNull = (v) => (v === "" || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
+const fmtDay = (d) => { try { return d ? new Date(d).toLocaleDateString("bg-BG") : "-"; } catch { return "-"; } };
+
+// what the server needs to know about the filters ("" -> null; in the individual mode only the chosen people)
+function filtersBody(mode, f, picked) {
+  if (mode === "people") return { userIds: picked.map((u) => u.id) };
+  return {
+    maxDays: numOrNull(f.maxDays), languages: f.languages, countries: f.countries, roles: f.roles, catches: f.catches,
+    regMinDays: numOrNull(f.regMinDays), regMaxDays: numOrNull(f.regMaxDays),
+  };
+}
+
+// a short text of the filters of a finished campaign (history)
+function filtersText(raw) {
+  let f = null;
+  try { f = raw ? JSON.parse(raw) : null; } catch { f = null; }
+  if (!f) return "";
+  if (f.userIds && f.userIds.length) return `избрани хора: ${f.userIds.length}`;
+  const out = [];
+  if (f.maxDays) out.push(`до ${f.maxDays} дни`);
+  if (f.languages && f.languages.length) out.push(`език: ${f.languages.map(langName).join(", ")}`);
+  if (f.countries && f.countries.length) out.push(`държава: ${f.countries.join(", ")}`);
+  if (f.roles && f.roles.length) out.push(`роля: ${f.roles.map((r) => (ROLE_OPTIONS.find((x) => x.id === r) || { label: r }).label).join(", ")}`);
+  if (f.catches === "with") out.push("с улови");
+  if (f.catches === "without") out.push("без улови");
+  if (f.regMinDays != null) out.push(`регистрирани преди > ${f.regMinDays} дни`);
+  if (f.regMaxDays != null) out.push(`регистрирани в последните ${f.regMaxDays} дни`);
+  return out.join(" · ");
+}
+
+function Chip({ on, onClick, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`px-3 py-1 rounded-full text-xs font-medium border ${
+        on ? "bg-sky-600 text-white border-sky-600" : "bg-white dark:bg-card text-slate-600 dark:text-slate-300 border-slate-200 dark:border-border"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
 const TABS = [
   { id: "bg", label: "Български", subject: "subject_bg", body: "body_bg" },
   { id: "en", label: "English", subject: "subject_en", body: "body_en" },
@@ -65,6 +118,16 @@ export default function AdminEmails() {
   const [tpl, setTpl] = useState(null);
   const [tab, setTab] = useState("bg");
   const [opts, setOpts] = useState({ days: 5, verifiedOnly: true, bilingual: true, cooldownDays: 14, limit: 200 });
+  const [preset, setPreset] = useState("reactivation");
+  const [switching, setSwitching] = useState(false);
+  const [mode, setMode] = useState("filters"); // "filters" | "people" (individual choice)
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [facets, setFacets] = useState(null);
+  const [picked, setPicked] = useState([]);
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState([]);
+  const [showList, setShowList] = useState(false);
+  const [list, setList] = useState({ items: [], total: 0, loading: false });
   const [counts, setCounts] = useState(null);
   const [countsErr, setCountsErr] = useState("");
   const [preview, setPreview] = useState({ subject: "", html: "", error: "" });
@@ -87,40 +150,76 @@ export default function AdminEmails() {
     base44.adminEmails.config()
       .then((c) => {
         setCfg(c);
+        setPreset(c.preset || "reactivation");
+        if (c.presets && c.presets[0]) setFilters((p) => ({ ...p, roles: c.presets.find((x) => x.id === (c.preset || "reactivation"))?.roles || [] }));
         setTpl(c.template);
         loadedTpl.current = JSON.stringify(c.template);
         setTestTo(c.myEmail || "");
       })
       .catch((e) => setLoadErr(e?.message || "Грешка при зареждане"));
+    base44.adminEmails.facets().then(setFacets).catch(() => {});
     loadHistory();
   }, [isAdmin, loadHistory]);
+
+  // everything the server needs to find the audience (the same for the counts, the list and the campaign)
+  const audienceBody = () => ({
+    days: opts.days || 1, verifiedOnly: opts.verifiedOnly, bilingual: opts.bilingual,
+    cooldownDays: opts.cooldownDays === "" ? 0 : opts.cooldownDays, filters: filtersBody(mode, filters, picked), preset,
+  });
+  const audienceKey = JSON.stringify([preset, opts.days, opts.verifiedOnly, opts.bilingual, opts.cooldownDays, mode, filters, picked.map((u) => u.id)]);
+  const noPeople = mode === "people" && picked.length === 0; // never ask the server with an empty list (an empty list would mean "everybody")
 
   // the counts of the audience (a short pause after the last change)
   useEffect(() => {
     if (!cfg) return undefined;
+    if (noPeople) { setCounts({ total: 0, bg: 0, en: 0, both: 0, optedOut: 0, unknownLanguage: 0 }); setCountsErr(""); return undefined; }
     let cancelled = false;
     setCountsErr("");
     const h = setTimeout(() => {
-      base44.adminEmails.audience({
-        days: opts.days || 1, verifiedOnly: opts.verifiedOnly, bilingual: opts.bilingual, cooldownDays: opts.cooldownDays === "" ? 0 : opts.cooldownDays,
-      })
+      base44.adminEmails.audience(audienceBody())
         .then((r) => { if (!cancelled) setCounts(r); })
         .catch((e) => { if (!cancelled) setCountsErr(e?.message || "Грешка"); });
     }, 500);
     return () => { cancelled = true; clearTimeout(h); };
-  }, [cfg, opts.days, opts.verifiedOnly, opts.bilingual, opts.cooldownDays]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cfg, audienceKey]);
+
+  // the list of the people (only while it is open)
+  useEffect(() => {
+    if (!cfg || !showList) return undefined;
+    if (noPeople) { setList({ items: [], total: 0, loading: false }); return undefined; }
+    let cancelled = false;
+    setList((p) => ({ ...p, loading: true }));
+    const h = setTimeout(() => {
+      base44.adminEmails.recipients(audienceBody())
+        .then((r) => { if (!cancelled) setList({ items: r.items || [], total: r.total || 0, loading: false }); })
+        .catch(() => { if (!cancelled) setList({ items: [], total: 0, loading: false }); });
+    }, 600);
+    return () => { cancelled = true; clearTimeout(h); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cfg, showList, audienceKey]);
+
+  // the search of people for the individual choice
+  useEffect(() => {
+    if (mode !== "people" || q.trim().length < 2) { setFound([]); return undefined; }
+    let cancelled = false;
+    const h = setTimeout(() => {
+      base44.adminEmails.users(q.trim()).then((r) => { if (!cancelled) setFound(r?.items || []); }).catch(() => { if (!cancelled) setFound([]); });
+    }, 400);
+    return () => { cancelled = true; clearTimeout(h); };
+  }, [q, mode]);
 
   // the draft of the texts is kept on the server (a pause after the last keystroke)
   useEffect(() => {
     if (!tpl || JSON.stringify(tpl) === loadedTpl.current) return undefined;
     setSaveState("…");
     const h = setTimeout(() => {
-      base44.adminEmails.saveDraft(tpl)
+      base44.adminEmails.saveDraft(tpl, preset)
         .then(() => { loadedTpl.current = JSON.stringify(tpl); setSaveState("Черновата е запазена"); })
         .catch(() => setSaveState("Черновата не е запазена"));
     }, 1200);
     return () => clearTimeout(h);
-  }, [tpl]);
+  }, [tpl, preset]);
 
   // the preview: the finished e-mail as the recipient sees it
   useEffect(() => {
@@ -149,11 +248,35 @@ export default function AdminEmails() {
   const cur = TABS.find((x) => x.id === tab);
   const setField = (k, v) => setTpl((p) => ({ ...p, [k]: v }));
   const setOpt = (k, v) => setOpts((p) => ({ ...p, [k]: v }));
-  const planned = counts ? Math.min(counts.total, opts.limit || 0) : 0;
+  const planned = counts && !noPeople ? Math.min(counts.total, opts.limit || 0) : 0;
+  const setF = (k, v) => setFilters((p) => ({ ...p, [k]: v }));
+  const toggleIn = (k, v) => setFilters((p) => ({ ...p, [k]: p[k].includes(v) ? p[k].filter((x) => x !== v) : [...p[k], v] }));
+  const addPerson = (u) => setPicked((p) => (p.some((x) => x.id === u.id) || p.length >= 500 ? p : [...p, u]));
+  const removePerson = (id) => setPicked((p) => p.filter((x) => x.id !== id));
   const running = run && run.status === "running";
 
   const resetDefaults = () => {
     setTpl(cfg.defaults);
+  };
+
+  // another text (e.g. the one for the owners of waters): the current one is saved first, the group of recipients follows the text
+  const switchPreset = async (id) => {
+    if (id === preset || switching) return;
+    setSwitching(true);
+    try {
+      if (JSON.stringify(tpl) !== loadedTpl.current) await base44.adminEmails.saveDraft(tpl, preset);
+      const c = await base44.adminEmails.config(id);
+      loadedTpl.current = JSON.stringify(c.template);
+      setCfg(c);
+      setPreset(c.preset);
+      setTpl(c.template);
+      setSaveState("");
+      if (mode === "filters") setFilters((p) => ({ ...p, roles: (c.presets || []).find((x) => x.id === c.preset)?.roles || [] }));
+    } catch (e) {
+      setSaveState(e?.message || "Не успях да сменя текста");
+    } finally {
+      setSwitching(false);
+    }
   };
 
   const sendTest = async () => {
@@ -196,10 +319,7 @@ export default function AdminEmails() {
     setConfirming(false);
     setRun({ id: null, sent: 0, failed: 0, unknown: 0, total: planned, status: "running", error: "" });
     try {
-      const { id } = await base44.adminEmails.start({
-        days: opts.days || 1, verifiedOnly: opts.verifiedOnly, bilingual: opts.bilingual,
-        cooldownDays: opts.cooldownDays === "" ? 0 : opts.cooldownDays, limit: opts.limit || 1, template: tpl,
-      });
+      const { id } = await base44.adminEmails.start({ ...audienceBody(), limit: opts.limit || 1, template: tpl });
       setRun((p) => ({ ...p, id }));
       await loop(id);
     } catch (e) {
@@ -238,8 +358,108 @@ export default function AdminEmails() {
       )}
 
       <Card title="1. Кого да изпратим">
-        <div className="flex flex-wrap gap-x-6 gap-y-2">
-          <NumberField label="Неотваряли приложението повече от (дни)" value={opts.days} onChange={(v) => setOpt("days", v)} min={1} max={3650} />
+        <div className="flex gap-2 flex-wrap">
+          <Chip on={mode === "filters"} onClick={() => setMode("filters")}>По филтри</Chip>
+          <Chip on={mode === "people"} onClick={() => setMode("people")}>Избрани хора</Chip>
+        </div>
+
+        {mode === "filters" ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-x-6 gap-y-2">
+              <NumberField label="Неотваряли приложението повече от (дни)" value={opts.days} onChange={(v) => setOpt("days", v)} min={1} max={3650} />
+              <NumberField label="но не повече от (дни; празно = без горна граница)" value={filters.maxDays} onChange={(v) => setF("maxDays", v)} min={1} max={3650} />
+              <NumberField label="Регистрирани преди повече от (дни)" value={filters.regMinDays} onChange={(v) => setF("regMinDays", v)} min={0} max={10000} />
+              <NumberField label="Регистрирани през последните (дни)" value={filters.regMaxDays} onChange={(v) => setF("regMaxDays", v)} min={0} max={10000} />
+            </div>
+
+            <div>
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">Вид потребител <span className="font-normal text-slate-400">(нищо избрано = всички)</span></p>
+              <div className="flex gap-2 flex-wrap">
+                {ROLE_OPTIONS.map((r) => <Chip key={r.id} on={filters.roles.includes(r.id)} onClick={() => toggleIn("roles", r.id)}>{r.label}</Chip>)}
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">Език на приложението <span className="font-normal text-slate-400">(нищо избрано = всички)</span></p>
+              <div className="flex gap-2 flex-wrap">
+                {(facets?.languages || []).map((l) => (
+                  <Chip key={l.code} on={filters.languages.includes(l.code)} onClick={() => toggleIn("languages", l.code)}>{langName(l.code)} ({l.n})</Chip>
+                ))}
+                {!facets && <Loader2 className="w-4 h-4 animate-spin text-slate-400" />}
+              </div>
+            </div>
+
+            <details className="text-xs" open={filters.countries.length > 0}>
+              <summary className="cursor-pointer text-xs font-medium text-slate-600 dark:text-slate-300">
+                Държава{filters.countries.length ? `: ${filters.countries.join(", ")}` : " (нищо избрано = всички)"}
+              </summary>
+              <div className="flex gap-2 flex-wrap mt-2">
+                {(facets?.countries || []).map((c) => (
+                  <Chip key={c.code} on={filters.countries.includes(c.code)} onClick={() => toggleIn("countries", c.code)}>{c.code} ({c.n})</Chip>
+                ))}
+                {facets && facets.countries.length === 0 && <span className="text-slate-400">Още няма записани държави.</span>}
+              </div>
+            </details>
+
+            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+              <span>Улови</span>
+              <select value={filters.catches} onChange={(e) => setF("catches", e.target.value)} className="rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background px-2 py-1.5 text-sm">
+                <option value="any">всички</option>
+                <option value="with">само които са записвали улов</option>
+                <option value="without">само които не са записвали улов</option>
+              </select>
+            </label>
+            {JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS) && (
+              <button type="button" onClick={() => setFilters(EMPTY_FILTERS)} className="text-xs text-slate-500 hover:text-slate-700 inline-flex items-center gap-1">
+                <RotateCcw className="w-3.5 h-3.5" /> Изчисти филтрите
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-xs text-slate-500">
+              Търси по имейл или име и добави хората един по един. При избрани хора не се прилагат филтрите и периодът на неактивност;
+              отписаните от такива писма не се включват никога.
+            </p>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="имейл или име (поне 2 букви)" className={inputCls} />
+            {found.length > 0 && (
+              <div className="rounded-xl border border-slate-200 dark:border-border divide-y divide-slate-100 dark:divide-border">
+                {found.map((u) => {
+                  const on = picked.some((x) => x.id === u.id);
+                  return (
+                    <div key={u.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-slate-800 dark:text-slate-100">{u.email}</div>
+                        <div className="text-xs text-slate-500 truncate">
+                          {u.full_name || "без име"} · {u.language ? langName(String(u.language).slice(0, 2).toLowerCase()) : "без език"} · последна активност {fmtDay(u.last_active)}
+                          {u.notify_news === false && <span className="text-red-600"> · отписан</span>}
+                          {!u.email_verified && <span className="text-amber-600"> · непотвърден имейл</span>}
+                        </div>
+                      </div>
+                      <button type="button" disabled={on} onClick={() => addPerson(u)} className="rounded-lg border border-slate-300 text-xs px-3 py-1.5 disabled:opacity-40">{on ? "Добавен" : "Добави"}</button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {q.trim().length >= 2 && found.length === 0 && <p className="text-xs text-slate-400">Няма намерени хора.</p>}
+            <div>
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5 flex items-center gap-1.5"><Users className="w-3.5 h-3.5" /> Избрани: {picked.length}</p>
+              <div className="flex gap-2 flex-wrap">
+                {picked.map((u) => (
+                  <span key={u.id} className="inline-flex items-center gap-1 rounded-full bg-sky-50 dark:bg-sky-950/30 border border-sky-200 text-sky-800 dark:text-sky-200 text-xs pl-3 pr-1.5 py-1">
+                    {u.email}
+                    <button type="button" aria-label="Махни" onClick={() => removePerson(u.id)} className="p-0.5 rounded-full hover:bg-sky-100"><X className="w-3.5 h-3.5" /></button>
+                  </span>
+                ))}
+                {picked.length === 0 && <span className="text-xs text-slate-400">Още никой не е избран.</span>}
+              </div>
+              {picked.length > 0 && <button type="button" onClick={() => setPicked([])} className="mt-2 text-xs text-slate-500 hover:text-slate-700">Изчисти избора</button>}
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-x-6 gap-y-2 pt-1">
           <NumberField label="Не изпращай на получили такова писмо през последните (дни)" value={opts.cooldownDays} onChange={(v) => setOpt("cooldownDays", v)} min={0} max={365} />
           <NumberField label="Най-много писма в това изпращане" value={opts.limit} onChange={(v) => setOpt("limit", v)} min={1} max={5000} />
         </div>
@@ -263,14 +483,48 @@ export default function AdminEmails() {
                 {opts.bilingual
                   ? `Двуезично писмо: ${counts.both}.`
                   : `На български: ${counts.bg} · на английски: ${counts.en} · двуезично (непознат език): ${counts.both}.`}
-                {" "}Без записан език: {counts.unknownLanguage}. Отписани от такива писма (в същия период): {counts.optedOut}.
+                {" "}Без записан език: {counts.unknownLanguage}. Отписани от такива писма (сред същите хора): {counts.optedOut}.
               </div>
             </div>
           )}
         </div>
+        <button type="button" onClick={() => setShowList((v) => !v)} className="text-xs text-sky-700 dark:text-sky-300 hover:underline">
+          {showList ? "Скрий списъка на получателите" : "Покажи кои точно са получателите"}
+        </button>
+        {showList && (
+          <div className="rounded-xl border border-slate-200 dark:border-border overflow-hidden">
+            {list.loading ? <div className="p-3"><Loader2 className="w-4 h-4 animate-spin text-slate-400" /></div> : list.items.length === 0 ? (
+              <p className="p-3 text-xs text-slate-400">Няма получатели.</p>
+            ) : (
+              <>
+                <div className="max-h-72 overflow-auto divide-y divide-slate-100 dark:divide-border">
+                  {list.items.map((r) => (
+                    <div key={r.id} className="px-3 py-1.5 text-xs flex flex-wrap gap-x-3 text-slate-600 dark:text-slate-300">
+                      <span className="font-medium text-slate-800 dark:text-slate-100">{r.email}</span>
+                      <span>{r.full_name || "без име"}</span>
+                      <span>{r.language ? langName(String(r.language).slice(0, 2).toLowerCase()) : "без език"}</span>
+                      <span>{r.country || "-"}</span>
+                      <span>активен: {fmtDay(r.last_active)}</span>
+                      <span className="text-slate-400">{r.version === "both" ? "двуезично" : r.version === "bg" ? "на български" : "на английски"}</span>
+                    </div>
+                  ))}
+                </div>
+                {list.total > list.items.length && <p className="px-3 py-1.5 text-xs text-slate-500 bg-slate-50 dark:bg-slate-900/40">Показани са първите {list.items.length} от {list.total}.</p>}
+              </>
+            )}
+          </div>
+        )}
       </Card>
 
-      <Card title="2. Текст" hint={`Темата и текстът се пазят автоматично като чернова. ${saveState}`}>
+      <Card title="2. Текст" hint={`Темата и текстът се пазят автоматично като чернова (за всеки от готовите текстове поотделно). ${saveState}`}>
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Готов текст</p>
+          <div className="flex gap-2 flex-wrap">
+            {(cfg.presets || []).map((x) => <Chip key={x.id} on={preset === x.id} onClick={() => switchPreset(x.id)}>{x.label}</Chip>)}
+            {switching && <Loader2 className="w-4 h-4 animate-spin text-slate-400 self-center" />}
+          </div>
+          <p className="text-xs text-slate-500">При смяна на текста се предлага и подходящата група получатели (вид потребител). Можеш да я промениш в раздел 1.</p>
+        </div>
         <div className="flex gap-2 flex-wrap">
           {TABS.map((x) => (
             <button
@@ -402,6 +656,8 @@ export default function AdminEmails() {
                 <span className="font-medium">{new Date(h.created_at).toLocaleString("bg-BG")}</span>
                 <span>неактивни &gt; {h.days} дни</span>
                 <span>{h.bilingual ? "двуезично" : "по език"}</span>
+                {h.kind === "owners" && <span>текст за собственици</span>}
+                {filtersText(h.filters) && <span className="text-slate-500">{filtersText(h.filters)}</span>}
                 <span className="text-emerald-600">изпратени {h.sent}</span>
                 {h.failed > 0 && <span className="text-red-600">неуспешни {h.failed}</span>}
                 {h.unknown > 0 && <span className="text-amber-600">неясни {h.unknown}</span>}
