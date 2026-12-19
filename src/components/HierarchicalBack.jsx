@@ -28,6 +28,8 @@ const BASE_KEY = "ccBackBaseIsHome";
 const markBaseHome = () => { try { sessionStorage.setItem(BASE_KEY, "1"); } catch { /* ignore */ } };
 const isBaseHome = () => { try { return sessionStorage.getItem(BASE_KEY) === "1"; } catch { return false; } };
 const randomKey = () => Math.random().toString(36).slice(2, 10);
+// v7.003 — the same breakpoint as Layout.jsx: on a phone the "menu" is the opened drawer, a step of its own
+const isPhoneView = () => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches;
 
 export default function HierarchicalBack() {
   const location = useLocation();
@@ -50,6 +52,8 @@ export default function HierarchicalBack() {
     if ((idx ?? 0) > 0 || !isAppPage(location.pathname) || location.pathname === "/") return;
     const chain = ancestorsOf(location.pathname, location.search);
     if (chain.length === 0) return;
+    // v7.003 — phone: Табло → меню → страница, so Back goes page → menu → Табло
+    if (isPhoneView() && chain[0].to === "/" && chain[0].state?.openMenuGroup) chain.unshift({ to: "/", state: null });
     try {
       const entries = [
         ...chain.map((c, i) => ({ url: c.to, state: { usr: c.state ?? null, key: randomKey(), idx: i } })),
@@ -84,7 +88,11 @@ export default function HierarchicalBack() {
     ) {
       const st = pendingStateRef.current;
       pendingStateRef.current = null;
-      if (!location.state?.openMenuGroup) navigate("/", { replace: true, state: st });
+      if (!location.state?.openMenuGroup) {
+        // phone: the menu is a step above the Табло (Back from it shows the Табло); desktop: same screen, no extra step
+        if (isPhoneView() && st.openMenuGroup) navigate("/", { state: st });
+        else navigate("/", { replace: true, state: st });
+      }
       return;
     }
 
@@ -112,8 +120,15 @@ export default function HierarchicalBack() {
     if (`${location.pathname}${location.search}` === parent.to) {
       // Already at the parent. For submenu parents make sure the menu state is there.
       if (parent.state && !location.state?.openMenuGroup) {
-        navigate(parent.to, { replace: true, state: parent.state });
+        if (isPhoneView() && parent.state.openMenuGroup) navigate(parent.to, { state: parent.state });
+        else navigate(parent.to, { replace: true, state: parent.state });
       }
+      return;
+    }
+    if (isPhoneView() && parent.to === "/" && parent.state?.openMenuGroup) {
+      // phone: Табло first, the menu on top of it
+      navigate("/", { replace: true });
+      navigate("/", { state: parent.state });
       return;
     }
     navigate(parent.to, { replace: true, state: parent.state });

@@ -87,18 +87,22 @@ export default function Home() {
 
       {/* v7.002 — the fishing starts in "Активна сесия": one big card says so; a catch without a session is a small link under it */}
       <div>
+        {/* v7.003 — a white card with a cyan frame and a round arrow: it looks like a button (the blue tile "Улови" is only an info) */}
         <Link
           to="/active-session"
-          className="flex items-center gap-3 p-4 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white shadow-lg hover:shadow-xl transition-shadow"
+          className="group flex items-center gap-3 p-4 rounded-2xl bg-white dark:bg-card border-2 border-cyan-400 shadow-md hover:shadow-lg hover:border-cyan-500 transition-all"
         >
-          <div className="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-            <Timer className="w-6 h-6 text-white" />
+          <div className="w-11 h-11 rounded-xl bg-cyan-50 dark:bg-accent flex items-center justify-center shrink-0">
+            <Timer className="w-6 h-6 text-cyan-600" />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="font-bold text-base">{t("start.title")}</div>
-            <div className="text-xs text-cyan-50">{t("start.text")}</div>
+            <div className="font-bold text-base text-slate-800 dark:text-foreground">{t("dashboard.activeSession")}</div>
+            <div className="text-sm font-semibold text-cyan-700 dark:text-cyan-400">{t("start.title")}</div>
+            <div className="text-xs text-slate-500 dark:text-muted-foreground">{t("start.text")}</div>
           </div>
-          <ChevronRight className="w-5 h-5 text-white/80 shrink-0" />
+          <span className="w-9 h-9 rounded-full bg-cyan-500 group-hover:bg-cyan-600 flex items-center justify-center shrink-0 transition-colors">
+            <ChevronRight className="w-5 h-5 text-white" />
+          </span>
         </Link>
         <p className="mt-2 text-center">
           <Link to="/log-catch" className="text-xs text-cyan-600 hover:underline">

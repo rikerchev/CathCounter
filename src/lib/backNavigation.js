@@ -6,6 +6,8 @@
 // menu. Now every page has one parent:
 //   • a page inside a submenu (Дневник, Подготовка, Моят бизнес …) → the menu with that
 //     submenu expanded (Home + `openMenuGroup`, see Layout.jsx);
+//   • v7.003 — on a phone that menu is its own step: Back from the menu (the open drawer) shows the Табло
+//     (HierarchicalBack.jsx puts a plain Home under the menu entry);
 //   • a detail page → the list it belongs to (catch details → history,
 //     edit → details);
 //   • any other menu page → Home;
@@ -16,6 +18,9 @@
 // v7.001 — the groups of the new menu (menuCatalog.js): Дневник, Подготовка, Състезания, Места и партньори,
 // Моят бизнес, Администрация, Реклами (админ). Back from any of their pages opens that submenu.
 const SUBMENU_OF = {
+  // v7.003 — the pages the headers of "Състезания" and "Моят бизнес" open belong to those menus too
+  "/competitions": "competitions",
+  "/approved-merchants": "business",
   "/catch-history": "diary",
   "/sessions": "diary",
   "/statistics": "diary",
