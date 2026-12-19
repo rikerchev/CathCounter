@@ -30,6 +30,8 @@ export const ALL_MENU_ITEMS = [
   { path: "/admin-ad-requests", labelKey: "nav.adRequests" },
   { path: "/admin-users", labelKey: "nav.adminUsers" },
   { path: "/admin-traffic", labelKey: "nav.adminTraffic" },
+  // v7.008 — Имейли до потребителите
+  { path: "/admin-emails", labelKey: "nav.adminEmails" },
   { path: "/admin-setup", labelKey: "nav.adminSetup" },
   { path: "/admin-role-requests", labelKey: "nav.roleRequests" },
   { path: "/admin-data-export", labelKey: "nav.dataExport" },

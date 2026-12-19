@@ -293,6 +293,20 @@ export const base44 = {
     summary: (days) => apiFetch(`/api/analytics/summary?days=${days}`),
   },
 
+  // v7.008 — Администрация → Имейли (server/routes/adminEmails.ts): e-mails of the administrator to the users who have not opened the app for a while.
+  adminEmails: {
+    config: () => apiFetch("/api/admin/emails/config"),
+    saveDraft: (template) => apiFetch("/api/admin/emails/draft", { method: "PUT", body: { template } }),
+    audience: (body) => apiFetch("/api/admin/emails/audience", { method: "POST", body, timeoutMs: 25000 }),
+    preview: (template, version) => apiFetch("/api/admin/emails/preview", { method: "POST", body: { template, version } }),
+    test: (template, version, to) => apiFetch("/api/admin/emails/test", { method: "POST", body: { template, version, to }, timeoutMs: 25000 }),
+    start: (body) => apiFetch("/api/admin/emails/start", { method: "POST", body }),
+    // one batch of at most 10 e-mails (~12 s): the page calls it again until "done"; never retried automatically (a retry must not send twice)
+    sendBatch: (id) => apiFetch("/api/admin/emails/send-batch", { method: "POST", body: { id }, timeoutMs: 40000, retry: false }),
+    stop: (id) => apiFetch("/api/admin/emails/stop", { method: "POST", body: { id } }),
+    campaigns: () => apiFetch("/api/admin/emails/campaigns"),
+  },
+
   // v6.012 — push notifications (the pause of a race reaches a locked phone), see server/routes/push.ts
   push: {
     key: () => apiFetch("/api/push/key"),

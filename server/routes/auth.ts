@@ -19,6 +19,7 @@ import { unsubscribePageText } from "../lib/competitionMailText.js";
 import {
   ensureNotifyColumn, isMissingNotifyColumn, setNotifyCompetitions, verifyUnsubscribeToken,
 } from "../lib/competitionNotify.js";
+import { newsUnsubscribeHtml, setNotifyNews, verifyNewsToken } from "../lib/newsMail.js";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -675,6 +676,30 @@ export async function handleAuthRoute(
     // v6.073 — after a successful change every other link of this address that is still open is closed too
     await sql`UPDATE otp_codes SET consumed_at = now() WHERE email = ${rows[0].email} AND purpose = 'password_reset' AND consumed_at IS NULL`;
     return json({ success: true });
+  }
+
+  // ---- GET/POST /api/auth/unsubscribe-news?u=<user id>&t=<token>&l=<lang> ----
+  // v7.008 - the unsubscribe link of the e-mails of the administrator (Администрация -> Имейли; news and reminders). Same idea as
+  // unsubscribe-competitions below: authenticated by the HMAC token, GET only asks (mail scanners that pre-open links change nothing),
+  // POST (the button, or the one-click List-Unsubscribe-Post of the mail client) switches users.notify_news off.
+  if (action === "unsubscribe-news" && (req.method === "GET" || req.method === "POST")) {
+    const params = absoluteUrl(req).searchParams;
+    const uid = params.get("u") || "";
+    const tok = params.get("t") || "";
+    const l = (params.get("l") || "en").toLowerCase().replace(/[^a-z-]/g, "").slice(0, 8) || "en";
+    const page = (kind: "confirm" | "done" | "invalid", act?: string) =>
+      new Response(newsUnsubscribeHtml(l, kind, act), { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+    if (!verifyNewsToken(uid, tok)) return page("invalid");
+    if (req.method === "GET") {
+      return page("confirm", `/api/auth/unsubscribe-news?u=${encodeURIComponent(uid)}&t=${encodeURIComponent(tok)}&l=${encodeURIComponent(l)}`);
+    }
+    try {
+      await setNotifyNews(uid, false);
+    } catch (e) {
+      console.error("unsubscribe-news failed:", e);
+      return page("invalid");
+    }
+    return page("done");
   }
 
   // ---- GET/POST /api/auth/unsubscribe-competitions?u=<user id>&t=<token> ----

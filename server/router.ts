@@ -11,6 +11,7 @@ import { handleAdminSettingsRoute } from "./routes/adminSettings.js";
 import { handleAdminBackupRoute } from "./routes/adminBackup.js";
 import { handleAdminMigrationsRoute } from "./routes/adminMigrations.js";
 import { handleAdminMerchantsRoute } from "./routes/adminMerchants.js";
+import { handleAdminEmailsRoute } from "./routes/adminEmails.js";
 import { handleAdminBillingRoute, handlePaypercutWebhook } from "./routes/adminBilling.js";
 import { handleCompetitionRegistrationsRoute } from "./routes/competitionRegistrations.js";
 import { handlePublicSettingsRoute } from "./routes/publicSettings.js";
@@ -115,6 +116,10 @@ async function route(req: Request): Promise<Response> {
     }
     if (segments[1] === "admin" && segments[2] === "migrations") {
       return await handleAdminMigrationsRoute(req, segments.slice(3), user);
+    }
+    // v7.008 - Администрация -> Имейли: e-mails of the administrator to the users who have not opened the app for a while
+    if (segments[1] === "admin" && segments[2] === "emails") {
+      return await handleAdminEmailsRoute(req, segments.slice(3), user);
     }
     if (segments[1] === "admin" && segments[2] === "merchants") {
       return await handleAdminMerchantsRoute(req, segments.slice(3), user);
