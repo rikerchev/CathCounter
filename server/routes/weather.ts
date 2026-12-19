@@ -14,7 +14,7 @@ import { env } from "../env.js";
 // v7.005 — the free plan gives ONE past day only (history.json, and that day is archived after midnight),
 // so the app saw ~12-36 hours back instead of the 48 it needs for the pressure stability. The missing
 // hours before the first one WeatherAPI gave are now filled with the real OBSERVATIONS of the nearest
-// weather station (an airport, <= 150 km) from the Iowa Environmental Mesonet (IEM) archive: public domain,
+// weather station (an airport, <= 150 km, ACROSS THE BORDER too: Ruse is nearer to Bucharest than to Gorna Oryahovitsa) from the Iowa Environmental Mesonet (IEM) archive: public domain,
 // "free for any lawful purpose (including commercial)" - https://mesonet.agron.iastate.edu/disclaimer.php.
 // Nothing is stored in our database: the station list is kept 24 h and an observation list 15 min in the
 // memory of the function, and the Vercel CDN keeps the whole answer 15 min. No station / no answer: the
@@ -74,7 +74,7 @@ const IEM_MAX_KM = 150;
 const IEM_STATIONS_TTL_MS = 24 * 3600 * 1000;
 const IEM_OBS_TTL_MS = 15 * 60 * 1000;
 type Station = { id: string; name: string; lat: number; lon: number };
-const stationsMem = new Map<string, { at: number; list: Station[] }>();
+const stationsMem = new Map<string, { at: number; list: Station[]; ttl: number }>();
 const obsMem = new Map<string, { at: number; obs: Hour[] }>();
 
 async function iemGet(path: string): Promise<string> {
@@ -97,17 +97,32 @@ function distKm(aLat: number, aLon: number, bLat: number, bLon: number): number 
   return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** the country code the IEM network is named after (BG__ASOS ...): the app's own, else Bulgaria by its box */
-function networkCode(raw: string | null, lat: number, lon: number): string {
-  const c = String(raw || "").toUpperCase();
-  if (/^[A-Z]{2}$/.test(c)) return c;
-  return lat >= 41.2 && lat <= 44.3 && lon >= 22.3 && lon <= 28.7 ? "BG" : "";
+/** the neighbours whose stations may be nearer than the own country's (the IEM network of a country is named XX__ASOS) */
+const NEIGHBOURS: Record<string, string[]> = {
+  BG: ["RO", "RS", "MK", "GR", "TR"],
+  RO: ["BG", "RS", "HU", "MD", "UA"],
+  GR: ["BG", "MK", "TR", "AL"],
+  RS: ["BG", "RO", "MK", "HU", "HR", "BA", "ME"],
+  MK: ["BG", "RS", "GR", "AL"],
+};
+
+/** the country code the IEM network is named after (BG__ASOS ...): the app's own, else Bulgaria by its box; plus the neighbours */
+function networkCodes(raw: string | null, lat: number, lon: number): string[] {
+  let c = String(raw || "").toUpperCase();
+  if (!/^[A-Z]{2}$/.test(c)) c = lat >= 41.2 && lat <= 44.3 && lon >= 22.3 && lon <= 28.7 ? "BG" : "";
+  return c ? [c, ...(NEIGHBOURS[c] || [])] : [];
 }
 
-async function nearestStation(cc: string, lat: number, lon: number): Promise<(Station & { km: number }) | null> {
+async function networkStations(cc: string): Promise<Station[]> {
   let hit = stationsMem.get(cc);
-  if (!hit || Date.now() - hit.at > IEM_STATIONS_TTL_MS) {
-    const body = JSON.parse(await iemGet(`/geojson/network/${cc}__ASOS.geojson`));
+  if (!hit || Date.now() - hit.at > hit.ttl) {
+    let body: any;
+    try {
+      body = JSON.parse(await iemGet(`/geojson/network/${cc}__ASOS.geojson`));
+    } catch (e) {
+      stationsMem.set(cc, { at: Date.now(), list: [], ttl: 10 * 60 * 1000 }); // a network that does not answer is not asked again for 10 min
+      throw e;
+    }
     const list: Station[] = [];
     for (const f of (body && body.features) || []) {
       const p = (f && f.properties) || {};
@@ -117,15 +132,35 @@ async function nearestStation(cc: string, lat: number, lon: number): Promise<(St
       const la = Number(c[1]);
       if (Number.isFinite(la) && Number.isFinite(lo)) list.push({ id: String(p.sid), name: String(p.sname || p.sid), lat: la, lon: lo });
     }
-    hit = { at: Date.now(), list };
+    hit = { at: Date.now(), list, ttl: IEM_STATIONS_TTL_MS };
     stationsMem.set(cc, hit);
   }
-  let best: (Station & { km: number }) | null = null;
-  for (const st of hit.list) {
-    const km = distKm(lat, lon, st.lat, st.lon);
-    if (km <= IEM_MAX_KM && (!best || km < best.km)) best = { ...st, km };
+  return hit.list;
+}
+
+/** the 3 nearest stations (<= 150 km) of the country's network and its neighbours' networks, nearest first */
+async function nearestStations(ccs: string[], lat: number, lon: number): Promise<(Station & { km: number })[]> {
+  const lists = await Promise.all(
+    ccs.map((cc, i) => networkStations(cc).catch((e) => { if (i === 0) console.warn("[weather] stations", cc, e instanceof Error ? e.message : e); return [] as Station[]; })),
+  );
+  const all: (Station & { km: number })[] = [];
+  for (const l of lists) for (const st of l) all.push({ ...st, km: distKm(lat, lon, st.lat, st.lon) });
+  return all.filter((s) => s.km <= IEM_MAX_KM).sort((a, b) => a.km - b.km).slice(0, 3);
+}
+
+/** the observations of the nearest station that has some (a defunct one is skipped); at most ~5 s in all */
+async function firstStationWithObs(cands: (Station & { km: number })[]): Promise<{ station: Station & { km: number }; obs: Hour[] } | null> {
+  const t0 = Date.now();
+  for (const st of cands) {
+    if (Date.now() - t0 > 5000) break;
+    try {
+      const obs = await stationObs(st.id);
+      if (obs.length >= 12) return { station: st, obs };
+    } catch (e) {
+      console.warn("[weather] observations", st.id, e instanceof Error ? e.message : e);
+    }
   }
-  return best;
+  return null;
 }
 
 const SKY: Record<string, number> = { CLR: 0, SKC: 0, NSC: 0, NCD: 0, FEW: 19, SCT: 44, BKN: 75, OVC: 100, VV: 100 };
@@ -223,19 +258,17 @@ export async function handleWeatherRoute(req: Request, _path: string[]): Promise
   const days = Math.max(1, Math.min(14, Math.floor(Number(env.WEATHERAPI_FORECAST_DAYS) || 3)));
   const past = Math.max(0, Math.min(7, Math.floor(Number(env.WEATHERAPI_HISTORY_DAYS) || 2)));
 
-  const cc = networkCode(q.get("cc"), lat, lon);
+  const ccs = networkCodes(q.get("cc"), lat, lon);
 
   try {
     // the nearest station of the archive is looked for at the same time as the forecast (optional: never fails the answer)
-    const [fc, station] = await Promise.all([
+    const [fc, cands] = await Promise.all([
       call(`${BASE}/forecast.json?key=${encodeURIComponent(key)}&q=${point}&days=${days}&aqi=no&alerts=no`),
-      cc ? nearestStation(cc, lat, lon).catch((e) => { console.warn("[weather] stations", e instanceof Error ? e.message : e); return null; }) : Promise.resolve(null),
+      ccs.length ? nearestStations(ccs, lat, lon).catch(() => [] as (Station & { km: number })[]) : Promise.resolve([] as (Station & { km: number })[]),
     ]);
     const loc = fc.location || {};
     let hours: Hour[] = [];
-    const obsP: Promise<Hour[]> = station
-      ? stationObs(station.id).catch((e) => { console.warn("[weather] observations", station.id, e instanceof Error ? e.message : e); return []; })
-      : Promise.resolve([]);
+    const obsP = cands.length ? firstStationWithObs(cands) : Promise.resolve(null);
 
     // the past days: "dt" is the LOCAL date of the place (from the answer above)
     const localDate = String(loc.localtime || "").slice(0, 10);
@@ -255,10 +288,11 @@ export async function handleWeatherRoute(req: Request, _path: string[]): Promise
     for (const day of (fc.forecast && fc.forecast.forecastday) || []) hours = hours.concat(rows(day));
     hours.sort((a, b) => a.e - b.e);
     let pastInfo: { station: string; name: string; km: number; n: number } | null = null;
-    const fill = station ? pastBefore(hours, await obsP, Math.floor(Date.now() / 1000)) : [];
-    if (station && fill.length) {
+    const got = await obsP;
+    const fill = got ? pastBefore(hours, got.obs, Math.floor(Date.now() / 1000)) : [];
+    if (got && fill.length) {
       hours = fill.concat(hours);
-      pastInfo = { station: station.id, name: station.name, km: Math.round(station.km), n: fill.length };
+      pastInfo = { station: got.station.id, name: got.station.name, km: Math.round(got.station.km), n: fill.length };
     }
     if (hours.length < 12) return json({ error: "weather_no_data" }, 502);
 
