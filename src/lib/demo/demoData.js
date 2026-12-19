@@ -5,6 +5,7 @@
 // The tackle lists (groundbait, bait, hooks, feeders) are the owner's real inventory.
 
 import { buildDemoCompetitions } from "./demoCompetitions";
+import { TEKETO_LAT, TEKETO_LNG } from "./demoTeketoMap";
 
 export const DEMO_USER_ID = "demo-user";
 export const DEMO_EMAIL = "demo@catchcount.app";
@@ -16,7 +17,9 @@ export const PLACES = {
     region: "Русе", phone: "+359 888 100 101",
   },
   nikolovo: {
-    key: "nikolovo", name: "Николово", location: "Язовир Николово", lat: 43.7690, lng: 25.9610,
+    // v7.007 - the real water body of the demo ("Текето, Николово", the GPS point of lib/demo/demoTeketoMap.js). The earlier estimated point
+    // (43.769, 25.961) lay in the village of Басарбово, 1 km from it, and the app named the place after it.
+    key: "nikolovo", name: "Текето, Николово", location: "Текето, Николово", lat: TEKETO_LAT, lng: TEKETO_LNG,
     region: "Русе", phone: "+359 888 100 102",
   },
   kostandenets: {
@@ -230,7 +233,8 @@ const INVENTORY = [
 ];
 
 function buildWaterBodies() {
-  return Object.values(PLACES).map((p, i) => ({
+  // "Текето, Николово" is added with the competitions (demoCompetitions.js): not twice
+  return Object.values(PLACES).filter((p) => p.key !== "nikolovo").map((p, i) => ({
     id: `demo_wb_${i + 1}`,
     name: p.location,
     owner_name: "Демо собственик",

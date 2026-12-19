@@ -25,6 +25,7 @@
 // in line with it from that answer (no further requests).
 
 import { getAllCatches, saveCatchLocal } from "@/lib/localDb";
+import { isDemoMode } from "@/lib/demo/demoMode";
 import { lookupPlaceName, lookupNearbyWater, distanceMeters } from "@/lib/geolocation";
 import { catchCoords, isCoordinateLabel, rememberRiverName, readKnownRiverNames, normalizeWaterName } from "@/lib/catchPlaces";
 
@@ -160,6 +161,9 @@ const needsLabel = (c) => {
  * Returns how many catches were updated. Never throws.
  */
 export async function resolvePendingLocationNames() {
+  // v7.007 - the demo account never asks the real map services: its places are the ones written in lib/demo/demoData.js (before, the nearest
+  // village of the demo coordinates replaced them - "Николово" became "Басарбово" - and the demo asked Nominatim/Overpass for nothing).
+  if (isDemoMode()) return 0;
   resetLookupStateOnce();
   if (running || inBackoff() || Date.now() - lastRunAt < RUN_GAP_MS) return 0;
   running = true;
