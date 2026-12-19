@@ -70,6 +70,14 @@ export default function TermsContent() {
         </h2>
         {[1, 2, 3, 4, 5, 6].map((i) => (<p key={i}>{t(`terms.s17.p${i}`)}</p>))}
       </section>
+
+      {/* v7.004 — weather data and advice are informational, the user's own responsibility for safety and for the fishing rules, sources of the data. */}
+      <section className="space-y-1.5" data-testid="terms-s18">
+        <h2 className="font-semibold text-slate-800 dark:text-foreground">
+          {t("terms.s18.title")}
+        </h2>
+        {[1, 2, 3, 4].map((i) => (<p key={i}>{t(`terms.s18.p${i}`)}</p>))}
+      </section>
     </>
   );
 }
