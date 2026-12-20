@@ -22,8 +22,13 @@ export const PERIODS = [
 
 // how good each period is for the season: 2 best, 1 fair, 0 weak
 // order: early, forenoon, noon, afternoon, dusk, night
+// v7.015 - winter: the forenoon is now as good as noon and the afternoon only fair (was: forenoon fair, afternoon best).
+// Why: in cold water the cloudless days warm the air from about 10:00 and the fish answer the warming (the catch of
+// 20.12.2026 was at 12:20 and the bites stopped there); the air peaks about 14:00 and cools, the sun sets about 16:40.
+// Other forecasts (mftackle.com, 21.12.2026) rate the light hours after sunrise (07-11) best. The FAI itself is almost flat
+// through the day in cold water, so this table is what orders the hours: it is an assumption to calibrate with catches.
 const PERIOD_RATING = {
-  winter: [0, 1, 2, 2, 1, 0],
+  winter: [0, 2, 2, 1, 1, 0],
   spring: [1, 1, 2, 2, 1, 0],
   summer: [2, 1, 0, 1, 2, 2],
   hot: [2, 1, 0, 0, 2, 2],
@@ -108,7 +113,13 @@ export function buildPlan({ forecast, dateStr }) {
   // v6.037 - the FAI of one hour of the series (the water temperature is the same estimate the chips show)
   const faiSeries = { temp: f.temp, press: f.press, speed: f.speed };
   const wRec = waterRecursive(f.temp);
-  const hourFai = (i) => faiAt(faiSeries, i, { month, water: estimateWaterTemp(f.temp, i) ?? wRec[i] });
+  // v7.015 - ONE water temperature for the whole day (the estimate at noon). The water follows the air with a lag of days, but
+  // the estimate drifts up by a few tenths of a degree through every warm afternoon; with the steps of the limiter (4, 6, 8,
+  // 10 C) and of the season (8 C) that drift made the later hours of the same day look better than the morning ones (a step of
+  // x1.4, or the season turning from winter to autumn in the middle of the day), and pushed the best interval to the afternoon.
+  const refIdx = Math.min(d0 + 12, f.times.length - 1);
+  const dayWater = estimateWaterTemp(f.temp, refIdx) ?? wRec[refIdx];
+  const hourFai = (i) => faiAt(faiSeries, i, { month, water: dayWater });
   // the percent of one hour of the plan = the FAI of that hour x the factor of the time of day for the season (the
   // rules of PERIOD_RATING: e.g. winter - midday and afternoon, summer - dawn, dusk and night). The factor is
   // multiplicative (best x1.1, weak x0.85), so a good time of day can never lift a day with ice-cold water.
@@ -147,7 +158,7 @@ export function buildPlan({ forecast, dateStr }) {
       air_pressure: at(f.press, mid),
       wind_speed: mean(hours.map((i) => at(f.speed, i))),
       wind_direction: meanDirection(hours.map((i) => at(f.dir, i))),
-      water_temperature: estimateWaterTemp(f.temp, mid),
+      water_temperature: dayWater, // v7.015 - the same for every period of the day
     };
     if (cur.air_pressure != null) {
       // the change over the last 3 h; where the log does not reach back (first visit of a place) the change over the next 3 h

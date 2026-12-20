@@ -286,8 +286,9 @@ export function habitatSeason(month, w) {
 }
 
 // [night 21-5, dawn 5-8, morning 8-11, midday 11-16, afternoon 16-19, evening 19-21]: 2 best, 1 fair, 0 weak
+// v7.015 - winter: morning as good as midday, afternoon only fair (see PERIOD_RATING in fishingPlan.js)
 const PHASE_RATING = {
-  winter: [0, 0, 1, 2, 2, 0],
+  winter: [0, 0, 2, 2, 1, 0],
   spring: [0, 1, 1, 2, 2, 1],
   summer: [2, 2, 1, 0, 1, 2],
   hot: [2, 2, 1, 0, 0, 2],
