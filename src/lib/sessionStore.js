@@ -1438,8 +1438,26 @@ export function setSpotPreset(spotId, sec) {
 }
 
 // One of the two quick times is changed (device-wide) and this spot uses it.
+// v7.014 - the quick times are the SAME buttons on every spot, so the spots that were on the
+// changed button (idle or counting) move to the new time together with it. Before, only the
+// edited spot took the new time: another spot showed the new button but kept counting the
+// old time (or was snapped to the OTHER button once it was idle).
 export function setSpotQuickPreset(spotId, index, sec) {
-  setSpotPreset(spotId, saveQuickPreset(index, sec));
+  const oldSec = quickPresets(readCdPref())[index];
+  const deviceBefore = getCountdownPrefs().preset; // what a spot without a time of its own counts
+  const preset = saveQuickPreset(index, sec);
+  rememberCdPref(preset, null);
+  const log = getSpotLog();
+  const ids = new Set([...(state.rods || []).map((r) => String(r.id)), ...Object.keys(log.timers || {}), String(spotId)]);
+  const timers = { ...log.timers };
+  for (const id of ids) {
+    const own = log.timers ? log.timers[id] : null;
+    const before = own && own.preset ? own.preset : deviceBefore;
+    if (id === String(spotId) || before === oldSec) {
+      timers[id] = { startTs: null, castId: null, landingAt: null, ...(own || {}), preset };
+    }
+  }
+  setSpotLog({ ...log, timers });
 }
 
 // A cast on a spot: its own countdown starts. Nothing happens while this spot's cast is
