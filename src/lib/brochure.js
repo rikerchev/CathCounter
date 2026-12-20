@@ -769,7 +769,7 @@ function drawLogoCard(ctx, logoImg, centerX, topY, maxW, maxH, bgColor = "#fffff
 // two files.
 export const CATCHCOUNT_APP_LABEL = "catchcount.app";
 export const CATCHCOUNT_PHONE = "+359 894 31 88 33";
-export const CATCHCOUNT_EMAIL = "catch.count.bg@gmail.com";
+export const CATCHCOUNT_EMAIL = "support@catchcount.app";
 
 // v3.93 — the brand's own short tagline, requested to appear somewhere on
 // the promotional materials, same spirit as the fixed contact line above
