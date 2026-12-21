@@ -94,6 +94,14 @@ export default function TermsContent() {
         </h2>
         {[1, 2, 3, 4].map((i) => (<p key={i}>{t(`terms.s20.p${i}`)}</p>))}
       </section>
+
+      {/* v7.018 — who the controller of the personal data is (name, correspondence address, contact); the same text is on the public page /privacy. */}
+      <section className="space-y-1.5" data-testid="terms-s21">
+        <h2 className="font-semibold text-slate-800 dark:text-foreground">
+          {t("terms.s21.title")}
+        </h2>
+        {[1, 2].map((i) => (<p key={i}>{t(`terms.s21.p${i}`)}</p>))}
+      </section>
     </>
   );
 }

@@ -60,6 +60,7 @@ import UserInventoryPage from './pages/UserInventoryPage';
 import AdminTranslations from './pages/AdminTranslations';
 import ContactUs from './pages/ContactUs';
 import Terms from './pages/Terms';
+import Privacy from './pages/Privacy';
 import TermsGate from './components/TermsGate';
 import { termsAcceptanceNeeded } from './lib/termsVersion';
 import PublicLeague from '@/pages/PublicLeague';
@@ -78,7 +79,7 @@ const AuthenticatedApp = () => {
   // v6.057 — the public page of a league (/league/<id>) is readable without signing in, like the auth pages
   // v6.075 — and the Terms (/terms): the link under the sign-in form opens it for a visitor who is not signed in, and without this
   // exception the visitor was sent back to the sign-in page (login?returnTo=.../terms) instead of reading the text
-  const isAuthPage = ["/login", "/register", "/forgot-password", "/reset-password"].includes(window.location.pathname) || /^\/league\/[^/]+\/?$/.test(window.location.pathname) || /^\/terms\/?$/.test(window.location.pathname);
+  const isAuthPage = ["/login", "/register", "/forgot-password", "/reset-password"].includes(window.location.pathname) || /^\/league\/[^/]+\/?$/.test(window.location.pathname) || /^\/(terms|privacy)\/?$/.test(window.location.pathname);
 
   // Show loading spinner while checking app public settings or auth
   if (isLoadingPublicSettings || isLoadingAuth) {
@@ -183,6 +184,8 @@ const AuthenticatedApp = () => {
       </Route>
       {/* Terms is reachable without being logged in too (public legal page) */}
       <Route path="/terms" element={<Terms />} />
+      {/* v7.018 — the Privacy Policy, public like the Terms */}
+      <Route path="/privacy" element={<Privacy />} />
       <Route path="/league/:id" element={<PublicLeague />} />
       <Route path="*" element={<PageNotFound />} />
     </Routes>

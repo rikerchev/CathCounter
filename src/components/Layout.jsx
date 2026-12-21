@@ -345,9 +345,15 @@ export default function Layout() {
               {/* v2.98 — always-reachable link to the Общи условия, next to
                   the app version, on both the desktop sidebar and the mobile
                   menu footer below. See src/pages/Terms.jsx. */}
-              <Link to="/terms" className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline">
-                {t("nav.terms")}
-              </Link>
+              <span className="flex flex-wrap gap-x-2 min-w-0">
+                <Link to="/terms" className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline">
+                  {t("nav.terms")}
+                </Link>
+                {/* v7.018 — the Privacy Policy (controller of the data, purposes, retention, security) */}
+                <Link to="/privacy" className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline">
+                  {t("priv.nav")}
+                </Link>
+              </span>
               <span className="text-[10px] text-slate-400 dark:text-muted-foreground">v{APP_VERSION}</span>
             </div>
          </div>
@@ -424,6 +430,9 @@ export default function Layout() {
               <div className="flex flex-col items-end gap-0.5">
                 <Link to="/terms" onClick={() => setMobileOpen(false)} className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline">
                   {t("nav.terms")}
+                </Link>
+                <Link to="/privacy" onClick={() => setMobileOpen(false)} className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline">
+                  {t("priv.nav")}
                 </Link>
                 <span className="text-[10px] text-slate-400 dark:text-muted-foreground">v{APP_VERSION}</span>
               </div>

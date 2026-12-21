@@ -2,6 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { FileText, ArrowLeft } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
+import { useLanguage } from "@/lib/i18n";
 import TermsContent from "@/components/TermsContent";
 
 // v2.97 — "Общи условия" (Terms & Conditions / Privacy notice). Deliberately
@@ -13,6 +14,7 @@ import TermsContent from "@/components/TermsContent";
 // never drift apart.
 export default function Terms() {
   const { isAuthenticated } = useAuth();
+  const { t } = useLanguage();
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-sky-50 via-white to-cyan-50 dark:from-background dark:via-background dark:to-background">
@@ -32,6 +34,10 @@ export default function Terms() {
 
         <div className="rounded-2xl bg-white border border-slate-100 dark:bg-card dark:border-border p-5 shadow-sm space-y-5 text-sm leading-relaxed text-slate-700 dark:text-muted-foreground">
           <TermsContent />
+          {/* v7.018 — the Privacy Policy is a separate public page */}
+          <p>
+            <Link to="/privacy" className="text-cyan-700 dark:text-cyan-400 hover:underline" data-testid="terms-privacy-link">{t("priv.pageTitle")}</Link>
+          </p>
         </div>
       </div>
     </div>
