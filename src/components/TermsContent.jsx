@@ -78,6 +78,22 @@ export default function TermsContent() {
         </h2>
         {[1, 2, 3, 4].map((i) => (<p key={i}>{t(`terms.s18.p${i}`)}</p>))}
       </section>
+
+      {/* v7.016 — intellectual property: the Application is a copyrighted work, no copying / scraping / reverse engineering / AI training without the Owner's consent. */}
+      <section className="space-y-1.5" data-testid="terms-s19">
+        <h2 className="font-semibold text-slate-800 dark:text-foreground">
+          {t("terms.s19.title")}
+        </h2>
+        {[1, 2, 3, 4, 5, 6].map((i) => (<p key={i}>{t(`terms.s19.p${i}`)}</p>))}
+      </section>
+
+      {/* v7.017 — the names of the opened pages are recorded for the administrator (security, errors, menu structure): what, why, who sees it, 90 days, rights. */}
+      <section className="space-y-1.5" data-testid="terms-s20">
+        <h2 className="font-semibold text-slate-800 dark:text-foreground">
+          {t("terms.s20.title")}
+        </h2>
+        {[1, 2, 3, 4].map((i) => (<p key={i}>{t(`terms.s20.p${i}`)}</p>))}
+      </section>
     </>
   );
 }

@@ -164,6 +164,169 @@ async function summary(url: URL): Promise<Response> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// v7.017 — which pages (menus) each signed-in user opens. Visible only to the administrator.
+//
+//   POST /api/analytics/nav        signed-in user — a batch of {p: path, ago: seconds ago} sent by the app (src/lib/navTracker.js)
+//   GET  /api/analytics/user-nav   admin only — ?user_id=<id>&days=7|30|90   what ONE user opened
+//   GET  /api/analytics/nav-top    admin only — ?days=7|30|90                which pages all users open (for the menu structure)
+//
+// What is kept: the user id, the time and the page NAME inside the app (e.g. /active-session). Ids inside a path are replaced by ":id".
+// Not kept: the query string, the content of the page (catches, notes), IP address, location, device, keystrokes.
+// Kept 90 days, then deleted (cheap clean-up on every admin read and on ~1 of 50 writes); deleted together with the account (ON DELETE CASCADE).
+// The text for the users: terms section 20.
+// ---------------------------------------------------------------------------
+
+const NAV_RETENTION_DAYS = 90;
+const NAV_MAX_BATCH = 30;
+const NAV_MAX_PER_HOUR = 400; // one user cannot flood the table
+const NAV_PATH_RE = /^\/[a-z0-9\-_/:]{0,100}$/i;
+
+async function ensureNavTable(): Promise<void> {
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS user_page_views (
+      id BIGSERIAL PRIMARY KEY,
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      path TEXT NOT NULL
+    )
+  `);
+  await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_user_page_views_user ON user_page_views (user_id, created_at DESC)`);
+  await sql.unsafe(`CREATE INDEX IF NOT EXISTS idx_user_page_views_created_at ON user_page_views (created_at)`);
+  await sql.unsafe(`ALTER TABLE user_page_views ENABLE ROW LEVEL SECURITY`);
+}
+
+// "/competition/3f2c…-uuid" -> "/competition/:id"; the query string and a trailing slash are dropped.
+export function normalizeNavPath(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const base = raw.split(/[?#]/)[0].trim();
+  if (!base.startsWith("/")) return null;
+  const parts = base.split("/").filter((x, i) => i === 0 || x !== "");
+  const cleaned = parts.map((seg, i) => {
+    if (i === 0) return seg;
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seg)) return ":id";
+    if (/^\d{4,}$/.test(seg) || seg.length >= 20) return ":id";
+    return seg.toLowerCase();
+  });
+  const path = cleaned.join("/") || "/";
+  if (!NAV_PATH_RE.test(path)) return null;
+  return path;
+}
+
+async function recordNav(req: Request, user: AuthUser | null): Promise<Response> {
+  if (!user) return json({ error: "Unauthorized" }, 401);
+  let body: { items?: unknown; p?: unknown; ago?: unknown } = {};
+  try {
+    body = JSON.parse(await req.text());
+  } catch {
+    return new Response(null, { status: 204 });
+  }
+  const rawItems: { p?: unknown; ago?: unknown }[] = Array.isArray(body.items) ? (body.items as { p?: unknown; ago?: unknown }[]) : [{ p: body.p, ago: body.ago }];
+  const paths: string[] = [];
+  const agos: number[] = [];
+  for (const it of rawItems.slice(0, NAV_MAX_BATCH)) {
+    const path = normalizeNavPath(it?.p);
+    if (!path) continue;
+    const ago = Math.max(0, Math.min(3600, Math.floor(Number(it?.ago) || 0)));
+    paths.push(path);
+    agos.push(ago);
+  }
+  if (paths.length === 0) return new Response(null, { status: 204 });
+
+  const insert = async () => {
+    const c = await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM user_page_views WHERE user_id = ${user.id} AND created_at > now() - interval '1 hour'`;
+    if ((c[0]?.n ?? 0) >= NAV_MAX_PER_HOUR) return;
+    await sql.unsafe(
+      `INSERT INTO user_page_views (user_id, path, created_at)
+       SELECT $1::uuid, t.p, now() - (t.a || ' seconds')::interval
+       FROM unnest($2::text[], $3::int[]) AS t(p, a)`,
+      [user.id, paths, agos],
+    );
+  };
+  try {
+    await insert();
+  } catch (e) {
+    if (e instanceof Error && /user_page_views/.test(e.message)) {
+      try {
+        await ensureNavTable();
+        await insert();
+      } catch (e2) {
+        console.error("page names could not be recorded:", e2);
+      }
+    } else {
+      console.error("page names could not be recorded:", e);
+    }
+  }
+  if (Math.random() < 0.02) {
+    try {
+      await sql.unsafe(`DELETE FROM user_page_views WHERE created_at < now() - interval '${NAV_RETENTION_DAYS} days'`);
+    } catch {
+      // clean-up is best-effort
+    }
+  }
+  return new Response(null, { status: 204 });
+}
+
+function navDays(url: URL): number {
+  const requested = Number(url.searchParams.get("days"));
+  return [7, 30, 90].includes(requested) ? requested : 30;
+}
+
+async function userNav(url: URL): Promise<Response> {
+  const userId = url.searchParams.get("user_id") || "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return json({ error: "Bad user_id" }, 400);
+  const days = navDays(url);
+  const empty = { days, user_id: userId, total: 0, first_at: null, last_at: null, pages: [], daily: [], recent: [] };
+  try {
+    await sql.unsafe(`DELETE FROM user_page_views WHERE created_at < now() - interval '${NAV_RETENTION_DAYS} days'`);
+    const interval = String(days);
+    const [totals, pages, daily, recent] = await Promise.all([
+      sql.unsafe(
+        `SELECT COUNT(*)::int AS total, MIN(created_at) AS first_at, MAX(created_at) AS last_at
+         FROM user_page_views WHERE user_id = $1 AND created_at >= now() - ($2 || ' days')::interval`,
+        [userId, interval],
+      ),
+      sql.unsafe(
+        `SELECT path, COUNT(*)::int AS views, MAX(created_at) AS last_at
+         FROM user_page_views WHERE user_id = $1 AND created_at >= now() - ($2 || ' days')::interval
+         GROUP BY path ORDER BY views DESC, last_at DESC LIMIT 100`,
+        [userId, interval],
+      ),
+      sql.unsafe(
+        `SELECT to_char((created_at AT TIME ZONE 'Europe/Sofia')::date, 'YYYY-MM-DD') AS day, COUNT(*)::int AS views
+         FROM user_page_views WHERE user_id = $1 AND created_at >= now() - ($2 || ' days')::interval
+         GROUP BY 1 ORDER BY 1`,
+        [userId, interval],
+      ),
+      sql.unsafe(
+        `SELECT path, created_at AS at FROM user_page_views WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 40`,
+        [userId],
+      ),
+    ]);
+    const t = (totals as unknown as { total: number; first_at: string | null; last_at: string | null }[])[0];
+    return json({ days, user_id: userId, total: t?.total ?? 0, first_at: t?.first_at ?? null, last_at: t?.last_at ?? null, pages, daily, recent });
+  } catch (e) {
+    if (e instanceof Error && /user_page_views/.test(e.message)) return json(empty);
+    throw e;
+  }
+}
+
+async function navTop(url: URL): Promise<Response> {
+  const days = navDays(url);
+  try {
+    const pages = await sql.unsafe(
+      `SELECT path, COUNT(*)::int AS views, COUNT(DISTINCT user_id)::int AS users
+       FROM user_page_views WHERE created_at >= now() - ($1 || ' days')::interval
+       GROUP BY path ORDER BY views DESC LIMIT 100`,
+      [String(days)],
+    );
+    return json({ days, pages });
+  } catch (e) {
+    if (e instanceof Error && /user_page_views/.test(e.message)) return json({ days, pages: [] });
+    throw e;
+  }
+}
+
 export async function handleAnalyticsRoute(
   req: Request,
   path: string[], // ["pv"] | ["summary"]
@@ -173,6 +336,12 @@ export async function handleAnalyticsRoute(
   if (req.method === "GET" && path[0] === "summary") {
     if (!user || !isAdmin(user)) return json({ error: "Forbidden" }, 403);
     return summary(new URL(req.url));
+  }
+  // v7.017 — pages opened by the signed-in users
+  if (req.method === "POST" && path[0] === "nav") return recordNav(req, user);
+  if (req.method === "GET" && (path[0] === "user-nav" || path[0] === "nav-top")) {
+    if (!user || !isAdmin(user)) return json({ error: "Forbidden" }, 403);
+    return path[0] === "user-nav" ? userNav(new URL(req.url)) : navTop(new URL(req.url));
   }
   return json({ error: "Not found" }, 404);
 }

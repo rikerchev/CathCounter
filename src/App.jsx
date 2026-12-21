@@ -9,6 +9,7 @@ import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import ScrollToTop from './components/ScrollToTop';
 import HierarchicalBack from './components/HierarchicalBack';
+import PageTracker from './components/PageTracker';
 import { LanguageProvider } from '@/lib/i18n';
 import SyncProvider from '@/components/SyncProvider';
 // Auth pages
@@ -200,6 +201,8 @@ function App() {
           <ScrollToTop />
           {/* v3.121 — device/browser back follows the menu hierarchy */}
           <HierarchicalBack />
+          {/* v7.017 — the names of the opened pages go to the administrator's view (terms section 20) */}
+          <PageTracker />
           <AuthenticatedApp />
         </Router>
         <Toaster />

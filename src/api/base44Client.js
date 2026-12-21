@@ -89,7 +89,7 @@ async function apiFetch(path, opts = {}) {
   }
 }
 
-async function apiFetchOnce(path, { method = "GET", body, headers, raw, timeoutMs, noAuth } = {}) {
+async function apiFetchOnce(path, { method = "GET", body, headers, raw, timeoutMs, noAuth, keepalive } = {}) {
   // v4.035 — demo mode never touches the network for the account's own data.
   if (isDemoMode()) return demoFetch(path, { method, body, raw }, API_BASE);
   const token = getToken();
@@ -112,6 +112,8 @@ async function apiFetchOnce(path, { method = "GET", body, headers, raw, timeoutM
       headers: finalHeaders,
       body: finalBody,
       signal: controller.signal,
+      // v7.017 - keepalive: the last batch of opened pages leaves the phone when the app is put away (see lib/navTracker.js)
+      ...(keepalive ? { keepalive: true } : {}),
     });
   } catch (e) {
     // v3.60 — every request that never actually reached the network (no
@@ -291,6 +293,10 @@ export const base44 = {
   // v3.164 — admin-only statistics of the public pages (server/routes/analytics.ts).
   analytics: {
     summary: (days) => apiFetch(`/api/analytics/summary?days=${days}`),
+    // v7.017 - the pages (menus) the signed-in users open: nav = the app sends a batch (lib/navTracker.js), userNav/navTop = admin only
+    nav: (items, opts = {}) => apiFetch("/api/analytics/nav", { method: "POST", body: { items }, retry: false, timeoutMs: 8000, keepalive: !!opts.keepalive }),
+    userNav: (userId, days) => apiFetch(`/api/analytics/user-nav?user_id=${encodeURIComponent(userId)}&days=${days}`),
+    navTop: (days) => apiFetch(`/api/analytics/nav-top?days=${days}`),
   },
 
   // v7.008 — Администрация → Имейли (server/routes/adminEmails.ts): e-mails of the administrator to the users who have not opened the app for a while.

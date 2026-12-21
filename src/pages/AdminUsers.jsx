@@ -4,7 +4,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
 import {
   ShieldCheck, UserPlus, Users, Pencil, Trash2, Plus, Share2,
-  Activity, Search, Download, Fish, Loader2,
+  Activity, Search, Download, Fish, Loader2, ListChecks,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,7 @@ import { ROLE_LABELS, toggleRole, highestRole, hasRole, effectiveRoles } from "@
 import { useLanguage } from "@/lib/i18n";
 import { parseMenuItems } from "@/lib/menuItems";
 import MenuGroupDialog from "@/components/MenuGroupDialog";
+import UserNavPanel from "@/components/UserNavPanel";
 import { groupCatchesIntoSessions } from "@/lib/sessions";
 import { parseCatchDate } from "@/lib/dateUtils";
 import { exportWithHints } from "@/lib/excelUtils";
@@ -69,6 +70,7 @@ export default function AdminUsers() {
   const [loadingActivity, setLoadingActivity] = useState(true);
   const [exportingActivity, setExportingActivity] = useState(false);
   const [activitySearch, setActivitySearch] = useState("");
+  const [navOpenId, setNavOpenId] = useState(null); // v7.017 — the user whose opened menus are shown
   const [activityPeriod, setActivityPeriod] = useState("all");
 
   useEffect(() => {
@@ -561,6 +563,16 @@ export default function AdminUsers() {
                         <span className="text-xs px-2 py-1 rounded-full font-medium bg-cyan-100 text-cyan-700 dark:bg-cyan-900/40 dark:text-cyan-400 whitespace-nowrap">
                           {ROLE_LABELS[u.role] || u.role || "user"}
                         </span>
+                        {/* v7.017 — which menus this user opens (administrator only; terms section 20) */}
+                        <button
+                          onClick={() => setNavOpenId(navOpenId === u.id ? null : u.id)}
+                          className={`p-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-accent ${navOpenId === u.id ? "text-cyan-600" : "text-slate-400 hover:text-cyan-600"}`}
+                          aria-label="Отворени менюта"
+                          title="Отворени менюта"
+                          data-testid={`user-nav-btn-${u.id}`}
+                        >
+                          <ListChecks className="w-4 h-4" />
+                        </button>
                         {u.id !== user?.id && (
                           <button
                             onClick={() => deleteUser(u)}
@@ -615,6 +627,8 @@ export default function AdminUsers() {
                         })}
                       </div>
                     )}
+
+                    {navOpenId === u.id && <UserNavPanel userId={u.id} />}
                   </div>
                 );
               })}

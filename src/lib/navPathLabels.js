@@ -1,0 +1,55 @@
+// v7.017 - readable names of the pages for the administrator's view "Отворени менюта" (AdminUsers.jsx).
+const LABELS = {
+  "/": "Табло",
+  "/active-session": "Активна сесия",
+  "/be-prepared": "Бъди подготвен",
+  "/log-catch": "Запиши улов",
+  "/catch-history": "История на уловите",
+  "/catch-details": "Детайли на улов",
+  "/edit-catch": "Редакция на улов",
+  "/sessions": "Сесии",
+  "/statistics": "Статистика",
+  "/locations": "Локации",
+  "/personal-best": "Лични рекорди",
+  "/inventory/base-items": "Инвентар: базови",
+  "/inventory/my-inventory": "Инвентар: ръчно въведени",
+  "/bait-inventory": "Инвентар",
+  "/commercial-venues": "Търговски обекти",
+  "/water-bodies": "Водоеми",
+  "/advertisers": "Рекламодатели",
+  "/competitions": "Състезания",
+  "/competition-live": "Състезание в реално време",
+  "/leagues": "CatchCount League",
+  "/messages": "Съобщения",
+  "/sector-reservations": "Резервации",
+  "/water-body-request": "Заявка за водоем",
+  "/merchant-request": "Заявка за търговец",
+  "/advertise": "Заяви банер",
+  "/my-ad-requests": "Мои заявки за реклама",
+  "/custom-ads": "Собствени реклами",
+  "/water-body-management": "Управление на водоеми",
+  "/trader-venues": "Мои търговски обекти",
+  "/trader-advertisers": "Мои рекламодатели",
+  "/approved-merchants": "Одобрени търговци",
+  "/contact-us": "Връзка с нас",
+  "/app-settings": "Настройки и известия",
+  "/profile": "Профил",
+  "/terms": "Общи условия",
+  "/admin-users": "Админ: потребители",
+  "/admin-traffic": "Админ: посещаемост",
+  "/admin-emails": "Админ: имейли",
+  "/admin-setup": "Админ: настройка",
+  "/admin-traders": "Админ: търговци",
+  "/admin-role-requests": "Админ: заявки за роли",
+  "/admin-ad-slots": "Админ: рекламни слотове",
+  "/admin-ad-requests": "Админ: заявки за реклами",
+  "/admin-data-export": "Админ: експорт/импорт",
+  "/admin-translations": "Админ: преводи",
+};
+
+export function navPathLabel(path) {
+  if (LABELS[path]) return LABELS[path];
+  const m = /^(\/[^/]+)\/:id$/.exec(path || "");
+  if (m && LABELS[m[1]]) return `${LABELS[m[1]]} (елемент)`;
+  return path || "";
+}

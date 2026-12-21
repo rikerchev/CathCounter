@@ -4,8 +4,10 @@
 // (the column is not migrated yet, see server/middleware/auth.ts) is not a date and is treated as accepted, exactly as before.
 // v6.133 — 14.12.2026: section 17 (reservations, subscription cards, payment, who is responsible for the amount paid) -> everybody accepts the text once more.
 // v7.004 — 19.12.2026: section 18 (weather data and advice are informational, own responsibility for safety and for the fishing rules, sources of the data) -> everybody accepts the text once more.
-// (To add the section WITHOUT asking everybody again, put "2026-12-14T00:00:00Z" back here.)
-export const TERMS_EFFECTIVE_AT = "2026-12-19T00:00:00Z";
+// v7.017 — 21.12.2026: sections 19 (intellectual property, protection against copying) and 20 (the names of the opened pages are recorded for the administrator)
+// -> everybody accepts the text once more; the recording (components/PageTracker.jsx) starts only for a user who has accepted this text.
+// Do NOT put the old date back while PageTracker is in App.jsx: users who accepted only the older text would be recorded without having seen section 20.
+export const TERMS_EFFECTIVE_AT = "2026-12-21T00:00:00Z";
 
 export function termsAcceptanceNeeded(user) {
   const at = user && user.terms_accepted_at;
