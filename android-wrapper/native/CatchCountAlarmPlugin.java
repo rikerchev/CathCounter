@@ -130,6 +130,7 @@ public class CatchCountAlarmPlugin extends Plugin {
         try {
             Context c = getContext();
             JSObject out = new JSObject();
+            out.put("nativeVersion", 2); // 1 = v7.028 (silent shade channel), 2 = v7.029b (the shade channel vibrates, for the watch)
             out.put("sdk", Build.VERSION.SDK_INT);
             out.put("manufacturer", Build.MANUFACTURER);
             out.put("model", Build.MODEL);
@@ -145,6 +146,8 @@ public class CatchCountAlarmPlugin extends Plugin {
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationChannel ch = nm.getNotificationChannel(AlarmCore.CHANNEL);
                 out.put("channelImportance", ch == null ? -1 : ch.getImportance());
+                out.put("channelId", AlarmCore.CHANNEL);
+                out.put("channelVibrates", ch != null && ch.shouldVibrate());
             }
             PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
             out.put("batteryUnrestricted", pm.isIgnoringBatteryOptimizations(c.getPackageName()));

@@ -84,6 +84,12 @@ export default function NativeAlarmsCard({ Card, Row }) {
               </Button>
             )}
           </Row>
+          <Row
+            testId="na-native"
+            tone={st.nativeVersion >= 2 ? "ok" : "warn"}
+            title="Родна част на приложението"
+            text={st.nativeVersion >= 2 ? `Версия ${st.nativeVersion}. Известието вибрира за часовника: ${st.channelVibrates ? "да" : "НЕ"}.` : "Стара версия на APK (без вибрация на известието за часовника). Инсталирайте новия APK."}
+          />
           <Row testId="na-device" tone="info" title="Телефон" text={`${st.manufacturer} ${st.model}, Android API ${st.sdk}`} />
         </>
       )}
@@ -94,7 +100,7 @@ export default function NativeAlarmsCard({ Card, Row }) {
         text={
           channel
             ? channel.shade
-              ? `Важност ${channel.importance} (трябва 4 или 5). Ако сте го променяли в настройките на телефона, там е решението.`
+              ? `Важност ${channel.importance} (трябва 4 или 5)${channel.vibrates === false ? ", вибрация: НЕ - часовникът няма да вибрира (проверете канала в настройките на телефона)" : ""}. Ако сте го променяли в настройките на телефона, там е решението.`
               : `Важност ${channel.importance} (трябва 5), звук: ${channel.sound ? "да" : "НЕ"}, вибрация: ${channel.vibration ? "да" : "НЕ"}. Ако сте го променяли в настройките на телефона, там е решението.`
             : "Каналът не е създаден."
         }

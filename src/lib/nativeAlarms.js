@@ -310,7 +310,7 @@ export async function diagnose() {
     await grab("state", async () => {
       out.state = await b.n.getState();
       out.exact = out.state.exactAllowed ? "granted" : "denied";
-      if (out.state.channelImportance !== undefined && out.state.channelImportance >= 0) out.channel = { id: "cc-alarm-shade", importance: out.state.channelImportance, shade: true };
+      if (out.state.channelImportance !== undefined && out.state.channelImportance >= 0) out.channel = { id: out.state.channelId || "cc-alarm-shade", importance: out.state.channelImportance, shade: true, vibrates: out.state.channelVibrates };
       if (out.notifications === undefined) out.notifications = out.state.notificationsEnabled ? "granted" : "denied";
     });
     await grab("pending", async () => { out.pending = ((await b.n.pending()).alarms || []).map((a) => ({ id: a.id, at: a.at })).sort((x, y) => x.at - y.at); });
