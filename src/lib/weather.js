@@ -176,7 +176,7 @@ export async function fetchWeather(lat, lng) {
     if (win.length >= 24) result.pressure_range_48h = r1(Math.max(...win) - Math.min(...win));
   }
   // v3.176 — the water temperature is always the ESTIMATE (nobody measures it)
-  const water = estimateWaterTemp(s.temp, idx);
+  const water = estimateWaterTemp(s.temp, idx, { date: s.times && s.times[idx] ? String(s.times[idx]).slice(0, 10) : undefined, lat });
   if (water != null) {
     result.water_temperature = water;
     result.water_temperature_estimated = true;

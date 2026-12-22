@@ -273,16 +273,19 @@ function effectOf(asked, before, after) {
 //    dusk and night; great heat only night/dawn/dusk; autumn the whole day.
 // ---------------------------------------------------------------------------
 
-/** "winter" | "spring" | "summer" | "hot" | "autumn" — water temperature first, then the month */
+/**
+ * "winter" | "spring" | "summer" | "hot" | "autumn" - the CALENDAR sets the season (Dec-Feb winter, Mar-May spring, Jun-Aug summer,
+ * Sep-Nov autumn); the water temperature only adds the two extremes: water below 8 C behaves like winter water and water
+ * above 26 C like great heat. v7.019 - before, water of 8 C or more turned December and January into "autumn" (a warm spell
+ * on 22 Dec made the plan talk about autumn): a warm week does not change the season, so Dec-Feb are winter whatever the water.
+ */
 export function habitatSeason(month, w) {
+  if (month === 11 || month <= 1) return "winter";
   if (w != null && w < 8) return "winter";
   if (w != null && w > 26) return "hot";
   if (month >= 2 && month <= 4) return "spring";
   if (month >= 5 && month <= 7) return "summer";
-  if (month >= 8 && month <= 10) return "autumn";
-  // Dec-Feb with water of 8 C or more: Feb is already spring-like, Dec/Jan are cool autumn
-  if (w == null) return "winter";
-  return month === 1 ? "spring" : "autumn";
+  return "autumn";
 }
 
 // [night 21-5, dawn 5-8, morning 8-11, midday 11-16, afternoon 16-19, evening 19-21]: 2 best, 1 fair, 0 weak

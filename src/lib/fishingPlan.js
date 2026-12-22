@@ -58,8 +58,8 @@ export function fromYmd(s) {
 export async function fetchForecast(lat, lng, cc) {
   const s = await getSeries(lat, lng, cc, { extend: true });
   return {
-    times: s.times, temp: s.temp, press: s.press, speed: s.speed, dir: s.dir, offsetSec: s.offsetSec,
-    zone: s.zone, source: s.source, station: s.station, pastStation: s.pastStation, pastKm: s.pastKm,
+    times: s.times, temp: s.temp, press: s.press, speed: s.speed, dir: s.dir, rain: s.rain, pop: s.pop, thun: s.thun, offsetSec: s.offsetSec,
+    lat: Number(lat), zone: s.zone, source: s.source, station: s.station, pastStation: s.pastStation, pastKm: s.pastKm,
     // the first local date whose hours come from MET Norway (the days after WeatherAPI's 3), or null
     extDate: s.extIndex != null && s.times[s.extIndex] ? String(s.times[s.extIndex]).slice(0, 10) : null,
   };
@@ -95,6 +95,56 @@ function meanDirection(degs) {
   return (Math.round((Math.atan2(s, c) * 180) / Math.PI) + 360) % 360;
 }
 
+// ---- v7.019: rain and thunderstorms ----------------------------------------------------------------
+// One hour of the forecast: wet = at least 0.2 mm in the hour with a chance of 35 % or more (the chance is unknown for MET Norway: then
+// the amount alone decides; thunder is reported on its own); level 1 light (< 2.5 mm/h), 2 moderate (< 7.6), 3 heavy; thunder 2 = expected, 1 = possible (the provider
+// says "thundery outbreaks possible", with a chance of 30 % or more where it is known). null = this hour has no precipitation data.
+const RAIN_MIN_MM = 0.2;
+const numOrNull = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+export function hourWx(f, i) {
+  const rain = f.rain ? numOrNull(f.rain[i]) : null;
+  const pop = f.pop ? numOrNull(f.pop[i]) : null;
+  const th = f.thun ? numOrNull(f.thun[i]) : null;
+  if (rain == null && th == null) return null;
+  const thunder = th === 2 ? 2 : th === 1 && (pop == null || pop >= 30) ? 1 : 0;
+  const wet = rain != null && rain >= RAIN_MIN_MM && (pop == null || pop >= 35);
+  const level = !wet ? 0 : rain == null || rain < 2.5 ? 1 : rain < 7.6 ? 2 : 3;
+  return { wet, level, mm: rain, pop, thunder };
+}
+
+/** the wet and thunder hours of a list of hour indexes -> { known, wet, mmMax, popMax, thunder, level } */
+function wxOfHours(f, idxs) {
+  let known = 0;
+  const out = { known: false, wet: 0, mmMax: 0, popMax: null, thunder: 0, level: 0 };
+  for (const i of idxs) {
+    const x = hourWx(f, i);
+    if (!x) continue;
+    known++;
+    if (x.wet) out.wet++;
+    if (x.mm != null) out.mmMax = Math.max(out.mmMax, x.mm);
+    if (x.wet && x.pop != null) out.popMax = Math.max(out.popMax == null ? 0 : out.popMax, x.pop);
+    out.thunder = Math.max(out.thunder, x.thunder);
+    out.level = Math.max(out.level, x.level);
+  }
+  out.known = known > 0;
+  return out;
+}
+
+/** consecutive hours -> [{ from, to (exclusive), mmMax, level, thunder }] ; hours may run past 24 (the night) */
+function spansOf(items) {
+  const out = [];
+  for (const it of items.slice().sort((a, b) => a.h - b.h)) {
+    const last = out[out.length - 1];
+    if (last && it.h === last.to) {
+      last.to = it.h + 1;
+      last.mmMax = Math.max(last.mmMax, it.mm || 0);
+      last.level = Math.max(last.level, it.level);
+      last.thunder = Math.max(last.thunder, it.thunder);
+    } else out.push({ from: it.h, to: it.h + 1, mmMax: it.mm || 0, level: it.level, thunder: it.thunder });
+  }
+  return out;
+}
+
 const levelOf = faiLevel; // v6.037 - the five readings of the CatchCount FAI (lib/fai.js)
 
 /**
@@ -118,7 +168,7 @@ export function buildPlan({ forecast, dateStr }) {
   // 10 C) and of the season (8 C) that drift made the later hours of the same day look better than the morning ones (a step of
   // x1.4, or the season turning from winter to autumn in the middle of the day), and pushed the best interval to the afternoon.
   const refIdx = Math.min(d0 + 12, f.times.length - 1);
-  const dayWater = estimateWaterTemp(f.temp, refIdx) ?? wRec[refIdx];
+  const dayWater = estimateWaterTemp(f.temp, refIdx, { date: dateStr, lat: f.lat }) ?? wRec[refIdx];
   const hourFai = (i) => faiAt(faiSeries, i, { month, water: dayWater });
   // the percent of one hour of the plan = the FAI of that hour x the factor of the time of day for the season (the
   // rules of PERIOD_RATING: e.g. winter - midday and afternoon, summer - dawn, dusk and night). The factor is
@@ -193,14 +243,45 @@ export function buildPlan({ forecast, dateStr }) {
     const hourNow = range.hour;
     const passed = isToday && (p.to <= 24 ? p.to <= hourNow : false);
     const current = isToday && (p.to <= 24 ? hourNow >= p.from && hourNow < p.to : hourNow >= p.from);
-    return { id: p.id, from: p.from, to: p.to, cur, r, zone: zone.zone, season, tod, score, level: levelOf(score), passed, current };
+    const wx = wxOfHours(f, hours);
+    return { id: p.id, from: p.from, to: p.to, cur, r, zone: zone.zone, season, tod, score, level: levelOf(score), passed, current, wx: wx.known ? wx : null };
   });
+
+  // v7.019 - rain and thunderstorms of the day: the 24 hours, the spans still to come, and what falls into the best periods
+  const hourList = [];
+  let wxKnown = false;
+  for (let h = 0; h < 24; h++) {
+    const x = d0 + h < f.times.length ? hourWx(f, d0 + h) : null;
+    if (x) wxKnown = true;
+    hourList.push(x ? { h, level: x.level, thunder: x.thunder, mm: x.mm, pop: x.pop } : null);
+  }
+  const comingH = (h) => !(isToday && h < range.hour);
+  const rainItems = hourList.filter((x) => x && x.level > 0 && comingH(x.h));
+  const thunderItems = hourList.filter((x) => x && x.thunder > 0 && comingH(x.h));
+  const wx = wxKnown ? { hours: hourList, rain: spansOf(rainItems), thunder: spansOf(thunderItems) } : null;
 
   const usable = periods.filter((p) => !p.unavailable && !p.passed);
   const ranked = usable.slice().sort((a, b) => b.score - a.score);
   const topScore = ranked.length ? ranked[0].score : 0;
   // the best periods: the strongest, plus any within 5 points of it, at most 3
   const best = ranked.filter((p) => p.score >= topScore - 5).slice(0, 3).map((p) => p.id);
+  if (wx) {
+    // the wet / thunder hours inside the best periods (the warning "your best time will be wet")
+    const bw = [];
+    const bt = [];
+    for (const id of best) {
+      const P = PERIODS.find((q) => q.id === id);
+      for (let h = P.from; h < P.to; h++) {
+        if (!comingH(h)) continue;
+        const x = d0 + h < f.times.length ? hourWx(f, d0 + h) : null;
+        if (!x) continue;
+        if (x.level > 0) bw.push({ h, mm: x.mm, level: x.level, thunder: x.thunder });
+        if (x.thunder > 0) bt.push({ h, mm: x.mm, level: x.level, thunder: x.thunder });
+      }
+    }
+    wx.bestRain = spansOf(bw);
+    wx.bestThunder = spansOf(bt);
+  }
   const noon = periods.find((p) => p.id === "noon" && !p.unavailable) || periods.find((p) => !p.unavailable);
   return {
     dateStr,
@@ -211,6 +292,7 @@ export function buildPlan({ forecast, dateStr }) {
     bestLevel: ranked.length ? ranked[0].level : null,
     // the day line: the same hourly percents as the periods; for today only the hours that are still to come
     fai: faiDay(Array.from({ length: 24 }, (_, h) => (isToday && h < range.hour ? null : hourScore(h)))),
+    wx,
     season: noon ? noon.season : null,
     water: noon && noon.cur ? noon.cur.water_temperature : null,
   };
@@ -236,6 +318,14 @@ export function describePeriod(p, t) {
     const dirLabel = c.wind_direction != null ? t("compass." + compassKey(c.wind_direction)) : "";
     chips.push({ id: "wind", text: fmt(t("fa.chip.s.wind"), { v: n(c.wind_speed), dir: dirLabel && c.wind_speed >= 1 ? " " + dirLabel : "" }) });
   }
+  // v7.019 - the rain and the thunder of the period
+  if (p.wx && p.wx.wet > 0) {
+    chips.push({
+      id: "rain",
+      text: p.wx.popMax != null ? fmt(t("fa.chip.s.rain"), { p: Math.round(p.wx.popMax), mm: n(p.wx.mmMax) }) : fmt(t("fa.chip.s.rainNoP"), { mm: n(p.wx.mmMax) }),
+    });
+  }
+  if (p.wx && p.wx.thunder > 0) chips.push({ id: "thunder", text: t(p.wx.thunder === 2 ? "fa.chip.s.thunder" : "fa.chip.s.thunderMaybe") });
   let rec = t(["fa.z.near", "fa.z.mid", "fa.z.deep"][p.zone]);
   if (p.r.waves && p.zone <= 1 && c.wind_direction != null) rec += " " + fmt(t("fa.z.waveNear"), { bank: t("fa.bank." + waveBank(c.wind_direction)) });
   return {
@@ -315,6 +405,20 @@ export function summarizeDay(plan, t) {
         to: fd.best3 ? `${pad2(fd.best3.to % 24)}:00` : "—",
       })
     : null;
+  // v7.019 - rain and thunderstorms: the spans of the day still to come, and a warning when the best time is wet
+  const pad2h = (h) => `${pad2(h % 24)}:00`;
+  const span = (x) => `${pad2h(x.from)}–${pad2h(x.to)}`;
+  main.wx = null;
+  main.wxWarn = null;
+  const wx = plan.wx;
+  if (wx) {
+    const lines = [];
+    for (const x of wx.rain) lines.push({ kind: "rain", text: fmt(t("plan.rain.rain"), { h: span(x), mm: String(r1(x.mmMax)).replace(".", decSep) }) });
+    for (const x of wx.thunder) lines.push({ kind: x.thunder === 2 ? "thunder" : "thunderMaybe", text: fmt(t(x.thunder === 2 ? "plan.rain.thunder" : "plan.rain.thunderMaybe"), { h: span(x) }) });
+    main.wx = { lines };
+    if (wx.bestThunder && wx.bestThunder.length) main.wxWarn = { kind: "thunder", text: fmt(t("plan.rain.warnBestThunder"), { h: wx.bestThunder.map(span).join(", ") }) };
+    else if (wx.bestRain && wx.bestRain.length) main.wxWarn = { kind: "rain", text: fmt(t("plan.rain.warnBest"), { h: wx.bestRain.map(span).join(", ") }) };
+  }
   const diff = {};
   for (const p of periods) {
     const d = descs[p.id];

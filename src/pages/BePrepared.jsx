@@ -5,7 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { format } from "date-fns";
 import { bg, cs, de, enGB, es, fr, hu, it, mk, nl, pl, ro, ru, sk, srLatn, tr, uk } from "date-fns/locale";
 import {
-  Loader2, CalendarDays, Search, LocateFixed, Save, Trash2, FolderOpen, Thermometer, Gauge, Wind, MapPin, ClipboardCheck, ChevronLeft, ChevronRight, LineChart as ChartIcon,
+  Loader2, CalendarDays, CloudRain, CloudLightning, Search, LocateFixed, Save, Trash2, FolderOpen, Thermometer, Gauge, Wind, MapPin, ClipboardCheck, ChevronLeft, ChevronRight, LineChart as ChartIcon,
 } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
@@ -36,7 +36,11 @@ import {
 
 const DATE_LOCALES = { bg, cs, de, en: enGB, es, fr, hu, it, mk, nl, pl, ro, ru, sk, sr: srLatn, tr, uk };
 const DEFAULT_CENTER = [42.7, 25.3]; // Bulgaria, used until a place is chosen
-const CHIP_ICON = { temp: Thermometer, press: Gauge, wind: Wind };
+const CHIP_ICON = { temp: Thermometer, press: Gauge, wind: Wind, rain: CloudRain, thunder: CloudLightning };
+
+// v7.019 - the colour of one hour in the rain strip: none, light, moderate, heavy rain; thunder is purple
+const RAIN_CELL = ["bg-slate-100 dark:bg-muted/40", "bg-sky-200 dark:bg-sky-900/60", "bg-sky-400 dark:bg-sky-700", "bg-blue-700 dark:bg-blue-500"];
+const hhh = (h) => String(h).padStart(2, "0");
 
 const LEVEL_STYLE = {
   excellent: "bg-emerald-200 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-200",
@@ -401,8 +405,59 @@ export default function BePrepared() {
               <p className="text-[13px] leading-snug font-medium text-cyan-800 dark:text-cyan-200 bg-cyan-50 dark:bg-cyan-900/30 rounded-lg px-3 py-1.5">
                 {plan.best.length === 0 ? t("plan.allPassed") : isWeakLevel(plan.bestLevel) ? t("plan.weak") : sum.why}
               </p>
+              {sum.main.wxWarn && (
+                <p
+                  data-testid="plan-wx-warn"
+                  className={`text-[13px] leading-snug font-medium rounded-lg px-3 py-1.5 flex items-start gap-1.5 ${
+                    sum.main.wxWarn.kind === "thunder"
+                      ? "text-purple-900 bg-purple-100 dark:text-purple-200 dark:bg-purple-900/40"
+                      : "text-sky-900 bg-sky-100 dark:text-sky-200 dark:bg-sky-900/40"
+                  }`}
+                >
+                  {sum.main.wxWarn.kind === "thunder" ? <CloudLightning className="w-4 h-4 mt-0.5 flex-shrink-0" /> : <CloudRain className="w-4 h-4 mt-0.5 flex-shrink-0" />}
+                  <span>{sum.main.wxWarn.text}</span>
+                </p>
+              )}
               {(forecast.extDate ? dateStr >= forecast.extDate : plan.daysAhead > 3) && <p className="text-[11px] text-amber-700 dark:text-amber-400">{t("plan.far")}</p>}
             </div>
+
+            {/* v7.019 - rain and thunderstorms of the day: hour by hour, and in words */}
+            {plan.wx && sum.main.wx && (
+              <div className="rounded-xl border border-slate-200 dark:border-border bg-white dark:bg-card px-3 py-2.5 space-y-1.5" data-testid="plan-wx">
+                <p className="text-xs font-medium text-slate-500 dark:text-muted-foreground flex items-center gap-1.5">
+                  <CloudRain className="w-3.5 h-3.5" />
+                  {t("plan.rain.title")}
+                </p>
+                <div className="flex gap-px" role="img" aria-label={t("plan.rain.title")}>
+                  {plan.wx.hours.map((x, h) => (
+                    <div
+                      key={h}
+                      title={`${hhh(h)}:00${x && x.level ? ` · ${t("plan.rain.l" + x.level)}${x.mm != null ? ` ${x.mm} mm` : ""}` : ""}${x && x.thunder ? ` · ${t("plan.rain.lt")}` : ""}`}
+                      data-hour={h}
+                      data-level={x ? x.level : -1}
+                      data-thunder={x ? x.thunder : 0}
+                      className={`h-5 flex-1 rounded-[2px] ${x ? (x.thunder === 2 ? "bg-purple-600 dark:bg-purple-500" : x.thunder === 1 ? "bg-purple-300 dark:bg-purple-800" : RAIN_CELL[x.level]) : "bg-transparent border border-dashed border-slate-200 dark:border-border"}`}
+                    />
+                  ))}
+                </div>
+                <div className="flex justify-between text-[10px] text-slate-400 dark:text-muted-foreground tabular-nums">
+                  <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
+                </div>
+                {sum.main.wx.lines.length === 0 ? (
+                  <p className="text-xs text-slate-600 dark:text-muted-foreground">{t("plan.rain.none")}</p>
+                ) : (
+                  <ul className="text-xs text-slate-700 dark:text-foreground space-y-0.5">
+                    {sum.main.wx.lines.map((l, i) => (
+                      <li key={i} className="flex items-start gap-1.5" data-kind={l.kind}>
+                        {l.kind === "rain" ? <CloudRain className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-sky-600" /> : <CloudLightning className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-purple-600" />}
+                        <span>{l.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{t("plan.rain.src")}</p>
+              </div>
+            )}
 
             {/* ONE recommendation for the whole day */}
             <div className="rounded-xl border border-slate-200 dark:border-border bg-white dark:bg-card px-3 py-2.5 space-y-1.5">

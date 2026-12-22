@@ -26,7 +26,8 @@ const FETCH_TIMEOUT_MS = 12000;
 const MAX_GAP_H = 6; // gaps between two readings up to this are bridged by interpolation
 const VIEW_PAST_H = 7 * 24;
 const HOUR = 3600000;
-const FIELDS = ["temp", "press", "speed", "dir", "cloud"];
+// v7.019 - rain (mm in the hour), pop (chance of rain/snow, %), thun (0 none, 1 thunder possible, 2 thunder expected)
+const FIELDS = ["temp", "press", "speed", "dir", "cloud", "rain", "pop", "thun"];
 
 const memory = new Map(); // cell key -> { fetched, start, temp, press, speed, dir, cloud, source }
 const inflight = new Map();
@@ -60,7 +61,7 @@ function toHourly(pts, source) {
   const start = hourFloor(pts[0].t);
   const end = hourFloor(pts[pts.length - 1].t);
   const n = Math.round((end - start) / HOUR) + 1;
-  const out = { start, source, temp: [], press: [], speed: [], dir: [], cloud: [] };
+  const out = { start, source, temp: [], press: [], speed: [], dir: [], cloud: [], rain: [], pop: [], thun: [] };
   const rad = (x) => (x * Math.PI) / 180;
   let j = 0;
   for (let i = 0; i < n; i++) {
@@ -81,6 +82,11 @@ function toHourly(pts, source) {
     out.press.push(lin("press"));
     out.speed.push(lin("speed"));
     out.cloud.push(lin("cloud"));
+    // precipitation belongs to ONE hour: only a reading made exactly at that hour counts (never interpolated)
+    const exact = (k) => (a.t === t && a[k] != null ? a[k] : b.t === t && b[k] != null ? b[k] : null);
+    out.rain.push(exact("rain"));
+    out.pop.push(exact("pop"));
+    out.thun.push(exact("thun"));
     if (a.t === t && a.dir != null) out.dir.push(a.dir);
     else if (b.t === t && b.dir != null) out.dir.push(b.dir);
     else if (!gapOk || !inside || a.dir == null || b.dir == null) out.dir.push(null);
@@ -108,6 +114,9 @@ async function loadWeatherApi(lat, lng, cc) {
       speed: isNum(r.s) ? r.s / 3.6 : null,
       dir: isNum(r.d) ? r.d : null,
       cloud: isNum(r.c) ? r.c : null,
+      rain: isNum(r.r) ? Math.max(0, r.r) : null,
+      pop: isNum(r.q) ? Math.max(0, Math.min(100, r.q)) : null,
+      thun: r.x === 1 || r.x === 2 ? r.x : isNum(r.x) ? 0 : null,
     });
   }
   const o = toHourly(pts, "weatherapi");
@@ -125,11 +134,25 @@ async function loadMet(lat, lng) {
   const ts = json && json.properties && json.properties.timeseries;
   if (!Array.isArray(ts) || ts.length < 3) throw new Error("weather_no_data");
   const pts = [];
+  const spread = []; // the 6-hour readings of the later days: precipitation of the next 6 hours
   for (const e of ts) {
     const d = e && e.data && e.data.instant && e.data.instant.details;
     const t = Date.parse(e && e.time);
     if (!d || !isNum(t) || !isNum(d.air_temperature)) continue;
+    const n1 = e.data.next_1_hours;
+    const n6 = e.data.next_6_hours;
+    const thunderOf = (blk, mm) => {
+      const sym = blk && blk.summary && typeof blk.summary.symbol_code === "string" ? blk.summary.symbol_code : "";
+      return /thunder/.test(sym) ? (mm != null && mm >= 0.1 ? 2 : 1) : 0;
+    };
+    const mm1 = n1 && n1.details && isNum(n1.details.precipitation_amount) ? n1.details.precipitation_amount : null;
+    if (!n1 && n6) {
+      const mm6 = n6.details && isNum(n6.details.precipitation_amount) ? n6.details.precipitation_amount : null;
+      if (mm6 != null) spread.push({ t, mm: mm6 / 6, th: thunderOf(n6, mm6) });
+    }
     pts.push({
+      rain: mm1,
+      thun: n1 ? thunderOf(n1, mm1) : null,
       t,
       temp: d.air_temperature,
       press: isNum(d.air_pressure_at_sea_level) ? d.air_pressure_at_sea_level : null,
@@ -138,7 +161,17 @@ async function loadMet(lat, lng) {
       cloud: isNum(d.cloud_area_fraction) ? d.cloud_area_fraction : null,
     });
   }
-  return toHourly(pts, "met"); // the entries are at most 6 h apart: MAX_GAP_H bridges them
+  const out = toHourly(pts, "met"); // the entries are at most 6 h apart: MAX_GAP_H bridges them
+  for (const sp of spread) {
+    const i0 = Math.round((hourFloor(sp.t) - out.start) / HOUR);
+    for (let k = 0; k < 6; k++) {
+      const i = i0 + k;
+      if (i < 0 || i >= out.rain.length || out.rain[i] != null) continue;
+      out.rain[i] = sp.mm;
+      out.thun[i] = sp.th;
+    }
+  }
+  return out;
 }
 
 /**
@@ -257,33 +290,55 @@ export async function getSeries(lat, lng, cc, opts = {}) {
 }
 
 /**
- * The water temperature estimate (°C, 0.5 steps, 0..32) at hour `idx`: the air
- * temperature of the last 7 days, averaged with a lag of ~3 days (the water
- * follows the air slowly). Where less than 2 days of the past are known (the real
- * observations reach ~2 days back) the average starts from the air temperature of
- * the surrounding 2 days instead — a rougher estimate.
+ * v7.019 - the typical water temperature (°C) of a still or slow water of the temperate zone on a day of the
+ * year: a yearly wave with the minimum at the end of January and the maximum at the end of July (the water lags the
+ * air by about a month). `lat` sets the mean and the amplitude (the cold half of the year is colder away from the
+ * equator); a southern latitude shifts the wave by half a year. Examples at 44 N: 22 Dec 4.3, end Jan 2.7, 10 Apr 10,
+ * end Jul 23, 10 Oct 15.6. It is only the anchor of the estimate below: with two days of known weather nobody can
+ * tell from the air alone what a lake has been doing for weeks.
  */
-export function estimateWaterTemp(temp, idx) {
-  const alpha = 1 - Math.exp(-1 / 72);
-  const lo = Math.max(0, idx - 167);
-  let count = 0;
-  for (let i = lo; i <= idx; i++) if (isNum(temp[i])) count++;
-  let ew = null;
-  if (count < 48) {
-    let s = 0;
-    let n = 0;
-    for (let i = Math.max(0, idx - 24); i <= Math.min(temp.length - 1, idx + 24); i++) {
-      if (isNum(temp[i])) {
-        s += temp[i];
-        n++;
-      }
-    }
-    if (n) ew = s / n;
-  }
+export function waterClimatology(dateStr, lat) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr || ""));
+  const d = m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : new Date();
+  const doy = Math.floor((d - Date.UTC(d.getUTCFullYear(), 0, 0)) / 86400000);
+  const la = isNum(lat) ? lat : 43;
+  const a = Math.abs(la);
+  const mean = Math.min(30, Math.max(8, 12.5 + (45 - a) * 0.4));
+  const amp = 10.5 * Math.max(0.2, Math.min(1.2, a / 45));
+  const shift = la < 0 ? 182.5 : 0;
+  return mean + amp * Math.sin((2 * Math.PI * (doy - 116 - shift)) / 365);
+}
+
+/**
+ * The water temperature estimate (°C, 0.5 steps, 0..32) at hour `idx`.
+ * v7.019 - it is no longer "the average of the air of the last days". Water follows the air with a lag of days and weeks, and
+ * the app knows only ~2 days of the past, so the estimate starts from the typical water temperature of that day of the year
+ * (waterClimatology) and moves from it towards the air with a time constant of 5 days (an hourly low-pass: the cold night
+ * counts as much as the warm noon, a warm afternoon moves the water by tenths of a degree). However warm the days are, the
+ * result stays within 3 C (cold half of the year) or 5 C of the typical value: a warm spell of two days cannot turn a
+ * 4 C lake into an 11 C one (it did: 11.5 C on 22 Dec for water of 3-4 C).
+ * opts: { date: "YYYY-MM-DD" of hour idx (default: today), lat }.
+ */
+export function estimateWaterTemp(temp, idx, opts = {}) {
+  const alpha = 1 - Math.exp(-1 / 120);
+  const lo = Math.max(0, idx - 335);
+  let first = -1;
   for (let i = lo; i <= idx; i++) {
-    const v = temp[i];
-    if (!isNum(v)) continue;
-    ew = ew == null ? v : ew + alpha * (v - ew);
+    if (isNum(temp[i])) {
+      first = i;
+      break;
+    }
   }
-  return ew == null ? null : Math.round(Math.max(0, Math.min(32, ew)) * 2) / 2;
+  if (first < 0) return null;
+  const dateIdx = opts.date ? Date.parse(`${String(opts.date).slice(0, 10)}T12:00:00Z`) : Date.now();
+  const shiftDays = (k) => new Date(dateIdx - (k / 24) * 86400000).toISOString().slice(0, 10);
+  let ew = waterClimatology(shiftDays(idx - first), opts.lat);
+  for (let i = first; i <= idx; i++) {
+    const v = temp[i];
+    if (isNum(v)) ew += alpha * (v - ew);
+  }
+  const typical = waterClimatology(shiftDays(0), opts.lat);
+  const band = typical < 10 ? 3 : 5;
+  ew = Math.max(typical - band, Math.min(typical + band, ew));
+  return Math.round(Math.max(0, Math.min(32, ew)) * 2) / 2;
 }

@@ -1416,9 +1416,45 @@ function setSpotLog(next) {
   persist();
 }
 
-// The countdown of a spot (the saved one, completed with the defaults).
+// v7.019 - EVERY spot has its own countdown AND its own two quick times (timers[spot] = { preset,
+// presets: [a, b], startTs, castId, landingAt }). The device-wide values (the last used time, the two
+// quick times) are only the starting point for a spot that has none of its own yet. Before, a spot
+// without a saved time followed "the last time used on the device" and a quick time edited on one spot
+// moved the other spots too - two rods showed (and sounded) the time of the other one.
+function ownQuick(a) {
+  const arr = Array.isArray(a) ? a : [];
+  return DEFAULT_QUICK_PRESETS.map((d, i) => (arr[i] ? clampPresetSec(arr[i]) : d));
+}
+
+// The countdown of a spot (the saved one, completed with the starting values).
 function spotTimer(log, spotId) {
-  return { preset: getCountdownPrefs().preset, startTs: null, castId: null, landingAt: null, ...(log.timers[spotId] || {}) };
+  const d = getCountdownPrefs();
+  const own = log.timers[spotId] || {};
+  return {
+    startTs: null,
+    castId: null,
+    landingAt: null,
+    ...own,
+    preset: clampPresetSec(own.preset || d.preset),
+    presets: ownQuick(own.presets || d.presets),
+  };
+}
+
+// What the screen shows for one spot (the same completion as the store uses).
+export function spotTimerView(spotId) {
+  return spotTimer(getSpotLog(), spotId);
+}
+
+// Every spot of the session gets its own saved times, so a later change on one of them (or a new
+// "last used" time of the device) can never reach the others.
+function freezeSpotTimes(log) {
+  const timers = { ...log.timers };
+  const ids = new Set([...(state.rods || []).map((r) => String(r.id)), ...Object.keys(timers)]);
+  for (const id of ids) {
+    const key = (state.rods || []).find((r) => String(r.id) === id)?.id ?? id;
+    timers[key] = spotTimer({ ...log, timers }, key);
+  }
+  return { ...log, timers };
 }
 
 function clearedSpotTimer(tm) {
@@ -1429,35 +1465,29 @@ function putTimer(log, spotId, tm, extra = {}) {
   return { ...log, ...extra, timers: { ...log.timers, [spotId]: tm } };
 }
 
-// The preset (seconds) of one spot.
+// The preset (seconds) of one spot - only this spot.
 export function setSpotPreset(spotId, sec) {
   const preset = clampPresetSec(sec);
+  const log = freezeSpotTimes(getSpotLog());
   rememberCdPref(preset, null);
-  const log = getSpotLog();
   setSpotLog(putTimer(log, spotId, { ...spotTimer(log, spotId), preset }));
 }
 
-// One of the two quick times is changed (device-wide) and this spot uses it.
-// v7.014 - the quick times are the SAME buttons on every spot, so the spots that were on the
-// changed button (idle or counting) move to the new time together with it. Before, only the
-// edited spot took the new time: another spot showed the new button but kept counting the
-// old time (or was snapped to the OTHER button once it was idle).
+// One of the two quick times of THIS spot is changed. The other spots keep their times (v7.019;
+// v7.014 had moved them along). A spot that is counting keeps its countdown unless it is the one
+// running on the changed button - then it counts the new time, from the same start. The new time
+// is also the starting point of spots added later (device preference).
 export function setSpotQuickPreset(spotId, index, sec) {
-  const oldSec = quickPresets(readCdPref())[index];
-  const deviceBefore = getCountdownPrefs().preset; // what a spot without a time of its own counts
-  const preset = saveQuickPreset(index, sec);
-  rememberCdPref(preset, null);
-  const log = getSpotLog();
-  const ids = new Set([...(state.rods || []).map((r) => String(r.id)), ...Object.keys(log.timers || {}), String(spotId)]);
-  const timers = { ...log.timers };
-  for (const id of ids) {
-    const own = log.timers ? log.timers[id] : null;
-    const before = own && own.preset ? own.preset : deviceBefore;
-    if (id === String(spotId) || before === oldSec) {
-      timers[id] = { startTs: null, castId: null, landingAt: null, ...(own || {}), preset };
-    }
-  }
-  setSpotLog({ ...log, timers });
+  const s = clampPresetSec(sec);
+  const log = freezeSpotTimes(getSpotLog());
+  const tm = spotTimer(log, spotId);
+  const presets = ownQuick(tm.presets);
+  const oldSec = presets[index];
+  if (index === 0 || index === 1) presets[index] = s;
+  const followed = !tm.startTs || tm.preset === oldSec;
+  saveQuickPreset(index, s);
+  if (followed) rememberCdPref(s, null);
+  setSpotLog(putTimer(log, spotId, { ...tm, presets, preset: followed ? s : tm.preset }));
 }
 
 // A cast on a spot: its own countdown starts. Nothing happens while this spot's cast is

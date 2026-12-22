@@ -9,7 +9,6 @@ import { ensureNotificationPermission } from "@/lib/compAlert";
 import { ROD_COLORS, spotColorIndex, spotShape } from "@/lib/rodColors";
 import SpotShape from "@/components/SpotShape";
 import {
-  PRESETS_SEC,
   countdownRemainingMs,
   formatCd,
   formatPreset,
@@ -206,9 +205,8 @@ export default function SpotSession({ spotLog, rods, onLandFish, showAnalysis = 
     return () => clearInterval(id);
   }, [anyRunning]);
 
-  const prefs = sessionStore.getCountdownPrefs();
-  const quick = prefs.presets || PRESETS_SEC;
-  const timerOf = (id) => ({ preset: prefs.preset, startTs: null, castId: null, landingAt: null, ...(timers[id] || {}) });
+  // v7.019 - every spot has its own countdown and its own two quick times (see sessionStore)
+  const timerOf = (id) => sessionStore.spotTimerView(id);
 
   // ---- statistics: the whole session ----
   const statIds = useMemo(() => {
@@ -447,7 +445,7 @@ export default function SpotSession({ spotLog, rods, onLandFish, showAnalysis = 
             label={spotFull(s)}
             timer={timerOf(s.id)}
             now={now}
-            quick={quick}
+            quick={timerOf(s.id).presets}
             stat={stats.by[s.id]}
             onCast={() => cast(s.id)}
             onLand={() => land(s.id)}

@@ -1,5 +1,7 @@
 import { env } from "../env.js";
 
+// v7.019 — every hour also carries the precipitation (r, mm), its chance (q, %) and thunder (x) for the rain and thunderstorm warning of "Бъди подготвен".
+//
 // v3.199 — GET /api/weather?lat=..&lon=.. : the weather of one place from WeatherAPI.com
 // (free plan: 100 000 calls/month, 3 days of forecast, 1 day of past, commercial use
 // allowed — https://www.weatherapi.com/pricing, /terms). The key must NOT be in the
@@ -54,15 +56,31 @@ async function call(url: string): Promise<any> {
   }
 }
 
-type Hour = { e: number; t: number | null; p: number | null; s: number | null; d: number | null; c: number | null };
+// r = precipitation of the hour (mm), q = chance of rain or snow (%), x = thunder (0 none, 1 possible, 2 expected) - v7.019;
+// the rows of the station observations (the past) carry none of the three
+type Hour = { e: number; t: number | null; p: number | null; s: number | null; d: number | null; c: number | null; r?: number | null; q?: number | null; x?: number | null };
 
-// WeatherAPI hours -> compact rows; units as delivered: °C, hPa (mb), km/h, degrees, %
+// WeatherAPI condition codes with thunder: 1087 "thundery outbreaks possible"; 1273 / 1276 rain with thunder, 1279 / 1282 snow with thunder
+const THUNDER_POSSIBLE = 1087;
+const THUNDER_EXPECTED = new Set([1273, 1276, 1279, 1282]);
+
+// WeatherAPI hours -> compact rows; units as delivered: °C, hPa (mb), km/h, degrees, %, mm
 function rows(day: any): Hour[] {
   const hours: any[] = (day && Array.isArray(day.hour) && day.hour) || [];
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   return hours
     .filter((h) => typeof h.time_epoch === "number")
-    .map((h) => ({ e: h.time_epoch, t: num(h.temp_c), p: num(h.pressure_mb), s: num(h.wind_kph), d: num(h.wind_degree), c: num(h.cloud) }));
+    .map((h) => {
+      const rain = num(h.chance_of_rain);
+      const snow = num(h.chance_of_snow);
+      const code = h.condition && typeof h.condition.code === "number" ? h.condition.code : null;
+      return {
+        e: h.time_epoch, t: num(h.temp_c), p: num(h.pressure_mb), s: num(h.wind_kph), d: num(h.wind_degree), c: num(h.cloud),
+        r: num(h.precip_mm),
+        q: rain == null && snow == null ? null : Math.max(rain ?? 0, snow ?? 0),
+        x: code == null ? null : THUNDER_EXPECTED.has(code) ? 2 : code === THUNDER_POSSIBLE ? 1 : 0,
+      };
+    });
 }
 
 
