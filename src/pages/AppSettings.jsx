@@ -7,6 +7,7 @@ import { useLanguage } from "@/lib/i18n";
 import { useAppLockPrompt } from "@/hooks/useAppLockPrompt";
 import AppLockPrompt from "@/components/AppLockPrompt";
 import NativeAlarmsCard from "@/components/NativeAlarmsCard";
+import UpdateCard from "@/components/UpdateCard";
 import { isNativeApp } from "@/lib/nativeAlarms";
 import { useBatteryPrompt } from "@/hooks/useBatteryPrompt";
 import BatteryOptimizationPrompt from "@/components/BatteryOptimizationPrompt";
@@ -282,6 +283,8 @@ export default function AppSettings() {
           )}
         </Row>
       </Card>
+
+      <UpdateCard Card={Card} Row={Row} />
 
       {isNativeApp() && <NativeAlarmsCard Card={Card} Row={Row} />}
 

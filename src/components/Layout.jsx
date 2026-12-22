@@ -10,6 +10,7 @@ import AdBanner from "@/components/AdBanner";
 import BottomAdBanner from "@/components/BottomAdBanner";
 import AdSenseLoader from "@/components/AdSenseLoader";
 import InstallAppBanner from "@/components/InstallAppBanner";
+import UpdateBanner from "@/components/UpdateBanner";
 import SyncStatus from "@/components/SyncStatus";
 import CompetitionPauseBanner from "@/components/CompetitionPauseBanner";
 import CompetitionNoticeDialog from "@/components/CompetitionNoticeDialog";
@@ -446,6 +447,7 @@ export default function Layout() {
           BottomAdBanner.jsx for how --bottom-ads-h gets set, so a fixed
           bottom banner never covers the last bit of page content. */}
       <main className="lg:ml-60" style={{ paddingBottom: "var(--bottom-ads-h, 0px)" }}>
+        <UpdateBanner />
         <InstallAppBanner />
         <Outlet />
       </main>
