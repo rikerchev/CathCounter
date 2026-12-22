@@ -1,25 +1,24 @@
-// v7.022 - the signals of the Android app (the Capacitor wrapper, see android-wrapper/ in the repo).
+// v7.022 / v7.026 - the signals of the Android app (the Capacitor wrapper, see android-wrapper/ in the repo).
 //
 // Why: a web page cannot wake a locked phone - the browser freezes it and its timers and audio clock stand still. A real Android
 // app can ask the SYSTEM clock to ring (AlarmManager: an exact alarm that is allowed to wake the phone in Doze), and the system
 // rings it whether the page is frozen, killed or alive.
 //
-// How it fits with the page's own signals (lib/beep.js, hooks/useCompetitionAlerts.js, hooks/useRodTimerMonitor.js):
-//  - every moment the page is going to sound is ALSO handed to the system as a local notification (with the signal sound and
-//    vibration of the "cc-signal" channel), but BACKUP_MS (2 s) LATER;
-//  - if the page is alive it sounds on time and calls alarmFired(): the backup is cancelled (so nothing sounds twice) and a quiet
-//    notification (no sound) is shown instead - the WebView cannot show the web one;
-//  - if the page is frozen nothing cancels the backup and the system rings 2 s late.
+// How it works (v7.026): in the Android app the SYSTEM gives every signal, always, at its exact moment: a local notification with
+// the signal sound and vibration of the "cc-signal" channel (3 x 880 Hz like the page's own beeps). The page does not beep in the
+// app any more: it only keeps the system's schedule right (what is still ahead is handed over, what changed or ended is taken
+// back). No guessing whether the page is "in front" or the screen is locked - an earlier version (7.022-7.025) let the page cancel
+// the system signal when it thought it was in front, and with the screen locked nothing rang.
 // The plugin is reached as window.Capacitor.Plugins.LocalNotifications - the native bridge defines it for the page loaded from
 // the site (the wrapper loads https://catchcount.app), no extra package is needed in the web build. In an ordinary browser or the
 // installed PWA window.Capacitor does not exist and every function here does nothing.
 
-export const BACKUP_MS = 2000;
 export const CHANNEL_LOUD = "cc-signal";
-export const CHANNEL_QUIET = "cc-info";
 const MAX_PENDING = 60; // the system keeps a few hundred alarms per app, the page only ever needs the next ones
 const MOVE_MS = 1500; // a moment that moved by less than this is the same moment (the reminder of a rod is recomputed every second)
 const ASKED_KEY = "cc.nativeAlarmsAsked";
+const LOG_KEY = "cc.nativeAlarmsLog";
+const LOG_MAX = 40;
 
 function plugin() {
   try {
@@ -32,33 +31,43 @@ function plugin() {
   }
 }
 
-/**
- * Is the page in front of the angler right now (visible AND focused)? A locked screen, another app or the shade pulled down make it
- * false. In the Android app that decides who gives the signal: in front, the page's own beeps (and the backup is cancelled); otherwise
- * the system alarm with its sound and vibration - the page's audio cannot be relied on with the screen locked.
- */
-export function pageInForeground() {
-  try {
-    return !document.hidden && (typeof document.hasFocus !== "function" || document.hasFocus());
-  } catch {
-    return true;
-  }
-}
-
 /** true inside the Android app (the wrapper), false in a browser / the installed PWA */
 export function isNativeApp() {
   return !!plugin();
 }
 
-// "group|slot" -> { id, group, follow } of the quiet notification that shows what the page itself sounded (one per countdown / reminder
-// / stage: the next one replaces it; `follow` ones are taken away when their countdown is over).
-const quiet = new Map();
-// "group|key" -> { id, group, slot, follow, at } of a signal whose moment has come: a countdown one stays in the shade until its countdown is
-// over, the others until the angler taps them
-const delivered = new Map();
-// "group|key" -> { id, ts } of what is handed to the system now. The page is the source of truth: it is rebuilt from the page's own
-// state, so what an earlier run of the app left pending is cancelled once at the start (see init).
+// --- a short log (kept on the device) for the "Диагностика на сигналите" card -----------------------------------------------------
+let logCache = null;
+function readLog() {
+  if (logCache) return logCache;
+  try {
+    logCache = JSON.parse(window.localStorage.getItem(LOG_KEY) || "[]");
+    if (!Array.isArray(logCache)) logCache = [];
+  } catch {
+    logCache = [];
+  }
+  return logCache;
+}
+function logEvent(text) {
+  const list = readLog();
+  list.push({ t: Date.now(), text: String(text).slice(0, 200) });
+  while (list.length > LOG_MAX) list.shift();
+  try {
+    window.localStorage.setItem(LOG_KEY, JSON.stringify(list));
+  } catch {
+    // no storage
+  }
+}
+export function getAlarmLog() {
+  return [...readLog()];
+}
+
+// "group|key" -> { id, ts, slot, follow } of what is handed to the system now. The page is the source of truth: it is rebuilt from the
+// page's own state, so what an earlier run of the app left pending is cancelled once at the start (see init).
 const entries = new Map();
+// "group|key" -> { id, group, slot, follow, at } of a signal whose moment has come (it has rung or is about to): a countdown one stays
+// in the shade until its countdown is over, the others until the angler taps them
+const delivered = new Map();
 let nextId = 1000;
 let inited = null;
 let chain = Promise.resolve(); // the bridge calls go one after the other
@@ -83,6 +92,18 @@ function write(key, v) {
   }
 }
 
+async function createChannel(p) {
+  await p.createChannel({
+    id: CHANNEL_LOUD,
+    name: "Сигнали на таймерите",
+    description: "Звук и вибрация при край на брояч, етап на състезание и напомняне на въдица",
+    importance: 5,
+    visibility: 1,
+    sound: "signal.wav",
+    vibration: true,
+  });
+}
+
 async function init(p) {
   if (inited) return inited;
   inited = (async () => {
@@ -90,40 +111,27 @@ async function init(p) {
       const pending = await p.getPending();
       const list = (pending && pending.notifications) || [];
       if (list.length) await p.cancel({ notifications: list.map((n) => ({ id: n.id })) });
-    } catch {
-      // nothing pending / not supported
+      logEvent(`старт: ${list.length} стари чакащи отменени`);
+    } catch (e) {
+      logEvent(`старт: getPending грешка ${e && e.message}`);
     }
     try {
-      await p.createChannel({
-        id: CHANNEL_LOUD,
-        name: "Сигнали на таймерите",
-        description: "Звук и вибрация при край на брояч, етап на състезание и напомняне на въдица",
-        importance: 5,
-        visibility: 1,
-        sound: "signal.wav",
-        vibration: true,
-      });
-      await p.createChannel({
-        id: CHANNEL_QUIET,
-        name: "Съобщения без звук",
-        description: "Тихо съобщение, когато приложението само е подало сигнала",
-        importance: 3,
-        visibility: 1,
-        vibration: false,
-      });
-    } catch {
-      // channels exist already / older Android
+      await createChannel(p);
+    } catch (e) {
+      logEvent(`канал: грешка ${e && e.message}`);
     }
     try {
       const perm = await p.requestPermissions();
+      logEvent(`известия: ${perm && perm.display}`);
       if (perm && perm.display === "granted" && !read(ASKED_KEY)) {
         write(ASKED_KEY, "1");
         const ex = p.checkExactNotificationSetting ? await p.checkExactNotificationSetting() : null;
+        logEvent(`точни аларми: ${ex && ex.exact_alarm}`);
         // Android 12+: exact alarms are a separate setting; it is asked for once (it opens the system screen)
         if (ex && ex.exact_alarm === "denied" && p.changeExactNotificationSetting) await p.changeExactNotificationSetting();
       }
-    } catch {
-      // the permission was refused: the alarms are then simply not shown
+    } catch (e) {
+      logEvent(`разрешения: грешка ${e && e.message}`);
     }
   })();
   return inited;
@@ -138,14 +146,13 @@ async function apply(p, group, wanted) {
   for (const [k, e] of [...entries]) {
     if (!k.startsWith(prefix)) continue;
     const w = wanted.get(k);
-    if (w && Math.abs(w.ts + BACKUP_MS - e.ts) <= MOVE_MS) continue; // the same moment
+    if (w && Math.abs(w.ts - e.ts) <= MOVE_MS) continue; // the same moment
     entries.delete(k);
-    if (e.ts - BACKUP_MS > now + MOVE_MS) {
-      drop.push({ id: e.id }); // the page's moment is still ahead: taken back (the cast ended, the time changed, the timer stopped)
+    if (e.ts > now + MOVE_MS) {
+      drop.push({ id: e.id }); // still ahead: taken back (the cast ended, the time changed, the timer stopped)
     } else {
-      // The page's moment has come: the page sounds it itself and, when it is in front, takes the backup back with alarmFired().
-      // Here the backup is left alone - the page may be in the background / frozen, and then the system must ring it - except when
-      // the countdown is over (the signal and what is left of it in the shade go away).
+      // its moment has come (it rang, or rings right now): left alone, except when its countdown is over - then the signal and
+      // what is left of it in the shade go away
       delivered.set(k, { id: e.id, group, slot: e.slot, follow: e.follow, at: e.ts });
     }
   }
@@ -158,29 +165,28 @@ async function apply(p, group, wanted) {
       delivered.delete(k); // a stage change / a rod reminder that has rung stays in the shade until the angler taps it
     }
   }
-  // the quiet notification of a countdown goes when the countdown is over
-  for (const [slot, q] of [...quiet]) {
-    if (q.group === group && q.follow && !alive.has(slot)) {
-      drop.push({ id: q.id });
-      quiet.delete(slot);
+  if (drop.length) {
+    try {
+      await p.cancel({ notifications: drop });
+      logEvent(`${group}: отменени ${drop.length}`);
+    } catch (e) {
+      logEvent(`${group}: cancel грешка ${e && e.message}`);
     }
   }
-  if (drop.length) await p.cancel({ notifications: drop });
   const add = [];
   const ordered = [...wanted].sort((a, b) => a[1].ts - b[1].ts);
   for (const [k, w] of ordered) {
     if (entries.has(k)) continue;
-    const at = w.ts + BACKUP_MS;
-    if (at <= now + 800) continue; // already gone: the page's own catch-up handles it
+    if (w.ts <= now + 800) continue; // already gone
     if (entries.size + add.length >= MAX_PENDING) break;
     const id = newId();
-    entries.set(k, { id, ts: at, slot: w.slot, follow: !!w.follow });
+    entries.set(k, { id, ts: w.ts, slot: w.slot, follow: !!w.follow });
     add.push({
       id,
       title: w.title,
       body: w.body,
       channelId: CHANNEL_LOUD,
-      schedule: { at: new Date(at), allowWhileIdle: true },
+      schedule: { at: new Date(w.ts), allowWhileIdle: true },
       autoCancel: true,
       extra: { k },
     });
@@ -188,7 +194,9 @@ async function apply(p, group, wanted) {
   if (add.length) {
     try {
       await p.schedule({ notifications: add });
-    } catch {
+      logEvent(`${group}: насрочени ${add.length}, първият в ${new Date(add[0].schedule.at).toLocaleTimeString("bg-BG")}`);
+    } catch (e) {
+      logEvent(`${group}: schedule ГРЕШКА ${e && e.message}`);
       for (const n of add) entries.delete(n.extra.k);
     }
   }
@@ -196,7 +204,9 @@ async function apply(p, group, wanted) {
 
 /**
  * Hands the moments of one group ("alerts" for the competition stages and the spot countdowns, "rods" for the reminders of the rods)
- * to the system. items: [{ key, slot, ts, title, body }] - ts = the moment the PAGE sounds it, slot = what its quiet notification is called. What is not in the list any more is cancelled.
+ * to the system. items: [{ key, slot, follow, ts, title, body }] - ts = the moment the signal rings, slot = what the moment belongs to
+ * (a countdown / a rod), follow = a countdown (its signals leave the shade when it ends). What is not in the list any more is
+ * taken back.
  */
 export function syncAlarms(group, items) {
   const p = plugin();
@@ -206,52 +216,83 @@ export function syncAlarms(group, items) {
   chain = chain.then(() => apply(p, group, wanted)).catch(() => {});
 }
 
-/**
- * The page sounded this moment itself (on time, or caught up late): the backup is cancelled and, when `info` is given, a quiet
- * notification (info: { title, body, slot, follow }) shows it in the shade / on the lock screen.
- */
-export function alarmFired(group, key, info) {
+// --- for the "Диагностика на сигналите" card --------------------------------------------------------------------------------------
+
+/** the state of everything the signals depend on, as the phone reports it */
+export async function diagnose() {
   const p = plugin();
-  if (!p) return;
-  chain = chain
-    .then(async () => {
-      await init(p);
-      const k = `${group}|${key}`;
-      const e = entries.get(k) || delivered.get(k);
-      if (e) {
-        entries.delete(k);
-        delivered.delete(k);
-        await p.cancel({ notifications: [{ id: e.id }] });
-      }
-      if (info) {
-        const slot = `${group}|${info.slot || key}`;
-        let q = quiet.get(slot);
-        if (!q) {
-          q = { id: newId(), group, follow: !!info.follow };
-          quiet.set(slot, q);
-        }
-        await p.schedule({
-          notifications: [
-            {
-              id: q.id,
-              title: info.title,
-              body: info.body,
-              channelId: CHANNEL_QUIET,
-              schedule: { at: new Date(Date.now() + 500), allowWhileIdle: true },
-              autoCancel: true,
-            },
-          ],
-        });
-      }
-    })
-    .catch(() => {});
+  if (!p) return null;
+  await init(p).catch(() => {});
+  const out = { native: true, errors: [] };
+  const grab = async (name, fn) => {
+    try {
+      out[name] = await fn();
+    } catch (e) {
+      out.errors.push(`${name}: ${e && e.message}`);
+    }
+  };
+  await grab("permissions", () => p.checkPermissions());
+  await grab("exact", () => p.checkExactNotificationSetting());
+  await grab("channels", async () => (await p.listChannels()).channels || []);
+  await grab("pending", async () => (await p.getPending()).notifications || []);
+  out.log = getAlarmLog();
+  out.now = Date.now();
+  return out;
+}
+
+/** a signal in `sec` seconds that does not depend on the page at all (lock the screen and wait) */
+export async function testAlarm(sec = 15) {
+  const p = plugin();
+  if (!p) return false;
+  await init(p);
+  const at = Date.now() + sec * 1000;
+  try {
+    await p.schedule({
+      notifications: [
+        {
+          id: newId(),
+          title: "Тест на сигнала",
+          body: "Ако чувате това със заключен екран, сигналите работят.",
+          channelId: CHANNEL_LOUD,
+          schedule: { at: new Date(at), allowWhileIdle: true },
+          autoCancel: true,
+        },
+      ],
+    });
+    logEvent(`тест: насрочен за ${new Date(at).toLocaleTimeString("bg-BG")}`);
+    return true;
+  } catch (e) {
+    logEvent(`тест: ГРЕШКА ${e && e.message}`);
+    return false;
+  }
+}
+
+export async function askNotificationPermission() {
+  const p = plugin();
+  if (!p) return null;
+  try {
+    return await p.requestPermissions();
+  } catch {
+    return null;
+  }
+}
+
+/** opens the system screen of the "exact alarms" permission (Android 12+) */
+export async function openExactAlarmSettings() {
+  const p = plugin();
+  if (!p || !p.changeExactNotificationSetting) return null;
+  try {
+    return await p.changeExactNotificationSetting();
+  } catch {
+    return null;
+  }
 }
 
 /** test helper: forgets the state (the harness starts every case from nothing) */
 export function __resetNativeAlarms() {
   entries.clear();
-  quiet.clear();
   delivered.clear();
   inited = null;
   chain = Promise.resolve();
+  logCache = null;
 }

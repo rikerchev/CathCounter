@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import * as sessionStore from "@/lib/sessionStore";
 import { scheduleBeeps, cancelScheduledBeeps, onAudioStateChange } from "@/lib/beep";
-import { isNativeApp, syncAlarms, alarmFired, pageInForeground } from "@/lib/nativeAlarms";
+import { isNativeApp, syncAlarms } from "@/lib/nativeAlarms";
 import {
   resolveTimes,
   getBoundaries,
@@ -46,9 +46,8 @@ const LATE_MS = 2500; // a signal later than this after its moment was missed by
 //     repeats go on as usual.
 // (The inaudible keep-alive tone that v7.021 also played in the background was taken out again in v7.023: it cost battery.)
 
-// v7.022 - in the Android app (see lib/nativeAlarms.js) every moment is also handed to the system clock as a backup 2 s after the
-// page's own signal: a page that sounds on time cancels it (alarmFired), a page that is frozen leaves it to ring. There the page does
-// not play a missed signal itself on wake (the system has already rung it).
+// v7.026 - in the Android app (see lib/nativeAlarms.js) the SYSTEM clock gives every signal at its exact moment (sound + vibration, locked
+// screen included); the page keeps that schedule right and does not beep, vibrate or play a missed signal itself there.
 
 const STAGE_TITLE = {
   settle: "sesscomp.stageSettle",
@@ -97,6 +96,7 @@ export function useCompetitionAlerts() {
     }
 
     function playNow() {
+      if (isNativeApp()) return;
       try {
         scheduleBeeps(Date.now() + 30, SIGNAL_COUNT, SIGNAL_SEC);
       } catch {
@@ -105,6 +105,7 @@ export function useCompetitionAlerts() {
     }
 
     function fire(entry) {
+      if (isNativeApp()) return; // the system rings it
       const tt = tRef.current;
       // the timer woke up late (the page was frozen): the beeps scheduled on the audio clock were not heard at the right moment
       const late = Date.now() - entry.ts > LATE_MS;
@@ -113,9 +114,6 @@ export function useCompetitionAlerts() {
         sounded.set(entry.cast, Date.now());
         if (late && !already && !isNativeApp()) playNow();
       } else if (late && !isNativeApp()) playNow();
-      // Android app: page in front and on time -> the system backup is cancelled and a quiet notification stays; late -> the system has
-      // rung already; page NOT in front (screen locked, another app) -> the backup is left alone: the system rings it with its sound
-      if (entry.id && (!isNativeApp() || pageInForeground())) alarmFired("alerts", entry.id, late ? null : infoOf(entry));
       if (entry.cast != null) {
         fireAlert({
           title: tt("spot.notifTitle"),
@@ -201,8 +199,8 @@ export function useCompetitionAlerts() {
       );
       for (const [id, w] of wanted) {
         if (scheduled.has(id)) continue;
-        // Android app and not in front: no page beeps (the system rings; both would only sound twice)
-        const entry = { ...w, id, osc: isNativeApp() && !pageInForeground() ? null : scheduleBeeps(w.ts, SIGNAL_COUNT, SIGNAL_SEC) };
+        // Android app: no page beeps (the system rings, both would only sound twice)
+        const entry = { ...w, id, osc: isNativeApp() ? null : scheduleBeeps(w.ts, SIGNAL_COUNT, SIGNAL_SEC) };
         entry.timer = setTimeout(() => fire(entry), Math.max(0, w.ts - Date.now()));
         scheduled.set(id, entry);
       }
@@ -222,20 +220,7 @@ export function useCompetitionAlerts() {
     });
     const interval = setInterval(sync, 30000);
     const onVisible = () => {
-      if (!document.hidden && pageInForeground()) {
-        wake();
-        return;
-      }
-      // Android app, the page went to the background / the screen was locked: the page's beeps are cancelled, the system rings
-      if (isNativeApp()) {
-        const t = Date.now();
-        for (const entry of scheduled.values()) {
-          if (entry.ts > t && entry.osc) {
-            cancelScheduledBeeps(entry.osc);
-            entry.osc = null;
-          }
-        }
-      }
+      if (!document.hidden) wake();
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("pageshow", onVisible);

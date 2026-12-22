@@ -6,6 +6,8 @@ import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
 import { useAppLockPrompt } from "@/hooks/useAppLockPrompt";
 import AppLockPrompt from "@/components/AppLockPrompt";
+import NativeAlarmsCard from "@/components/NativeAlarmsCard";
+import { isNativeApp } from "@/lib/nativeAlarms";
 import { useBatteryPrompt } from "@/hooks/useBatteryPrompt";
 import BatteryOptimizationPrompt from "@/components/BatteryOptimizationPrompt";
 import { useKeepScreenAwakePref } from "@/hooks/useKeepScreenAwakePref";
@@ -280,6 +282,8 @@ export default function AppSettings() {
           )}
         </Row>
       </Card>
+
+      {isNativeApp() && <NativeAlarmsCard Card={Card} Row={Row} />}
 
       <AppLockPrompt open={appLock.open} onOpenChange={(v) => (v ? appLock.setOpen(true) : appLock.dismiss())} platform={appLock.platform} />
       <BatteryOptimizationPrompt open={batteryPrompt.open} onOpenChange={(v) => (v ? batteryPrompt.setOpen(true) : batteryPrompt.dismiss())} />
