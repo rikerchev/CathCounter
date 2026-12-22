@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw, BellRing } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { diagnose, testAlarm, askNotificationPermission, openExactAlarmSettings } from "@/lib/nativeAlarms";
+import { diagnose, testAlarm, askNotificationPermission, openExactAlarmSettings, openSystemSettings } from "@/lib/nativeAlarms";
 
-// v7.026 - "Диагностика на сигналите": shown only in the Android app. It asks the phone itself what the signals depend on (the
-// permission for notifications, the exact alarms, the channel with the sound, what is waiting for its moment) and has a test that
-// rings by the SYSTEM clock without the page - lock the screen with the power button and wait.
+// v7.026 / v7.028 - "Диагностика на сигналите": shown only in the Android app. It asks the phone itself what the signals depend on (the
+// permission for notifications, the exact alarms, the ringer mode, the alarm volume, do-not-disturb, the battery limits, what is
+// waiting for its moment) and has a test that rings by the SYSTEM clock without the page - lock the screen and wait.
 const time = (ms) => new Date(ms).toLocaleTimeString("bg-BG", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 export default function NativeAlarmsCard({ Card, Row }) {
@@ -42,13 +42,17 @@ export default function NativeAlarmsCard({ Card, Row }) {
     );
   }
 
-  const notif = info.permissions && info.permissions.display;
-  const exact = info.exact && info.exact.exact_alarm;
-  const channel = (info.channels || []).find((c) => c.id === "cc-alarm") || (info.channels || []).find((c) => c.id === "cc-signal");
+  const notif = info.notifications;
+  const exact = info.exact;
+  const channel = info.channel;
+  const st = info.state;
   const pending = info.pending || [];
+  const ringer = st ? ["Безшумен", "Вибрация", "Със звук"][st.ringerMode] || String(st.ringerMode) : "";
+  const dnd = st ? { 1: "Изключен", 2: "Само приоритетни (алармите по подразбиране са разрешени)", 3: "Пълна тишина - блокира и алармите!", 4: "Само аларми" }[st.interruptionFilter] || "Неизвестен" : "";
 
   return (
     <Card icon={BellRing} title="Диагностика на сигналите">
+      <Row testId="na-mode" tone={info.mode === "alarm" ? "ok" : "warn"} title="Вид на сигнала" text={info.mode === "alarm" ? "Аларма като на будилник (звук и вибрация от самото приложение)" : "Само известия на системата (стара версия на приложението - инсталирайте новата)"} />
       <Row testId="na-notif" tone={notif === "granted" ? "ok" : "bad"} title="Известия" text={notif === "granted" ? "Разрешени" : `Не са разрешени (${notif || "неизвестно"}). Без тях няма сигнали.`}>
         {notif !== "granted" && (
           <Button size="sm" variant="outline" className="min-h-[40px]" onClick={async () => { await askNotificationPermission(); refresh(); }}>
@@ -63,13 +67,35 @@ export default function NativeAlarmsCard({ Card, Row }) {
           </Button>
         )}
       </Row>
+      {st && (
+        <>
+          <Row testId="na-volume" tone={st.alarmVolume > 0 ? "ok" : "bad"} title="Сила на алармата" text={st.alarmVolume > 0 ? `${st.alarmVolume} от ${st.alarmVolumeMax} (настройва се от звука на телефона, на „Аларма“)` : "Нула - алармата няма да се чуе. Усилете „Аларма“ от звука на телефона."} />
+          <Row testId="na-ringer" tone="info" title="Режим на звънеца" text={`${ringer}. Алармата звучи и при вибрация/безшумен (като будилника).`} />
+          <Row testId="na-dnd" tone={st.interruptionFilter === 3 ? "bad" : "info"} title="Не безпокойте" text={dnd} />
+          <Row
+            testId="na-battery"
+            tone={st.batteryUnrestricted && !st.powerSave ? "ok" : "warn"}
+            title="Батерия"
+            text={`${st.batteryUnrestricted ? "Приложението е без ограничения" : "Приложението е с оптимизация на батерията (при някои телефони това отлага сигнали)"}${st.powerSave ? ". Включен е режим „Икономия на батерията“." : "."}`}
+          >
+            {!st.batteryUnrestricted && (
+              <Button size="sm" variant="outline" className="min-h-[40px]" onClick={async () => { await openSystemSettings("battery"); }}>
+                Отвори настройката
+              </Button>
+            )}
+          </Row>
+          <Row testId="na-device" tone="info" title="Телефон" text={`${st.manufacturer} ${st.model}, Android API ${st.sdk}`} />
+        </>
+      )}
       <Row
         testId="na-channel"
         tone={channel && channel.importance >= 4 ? "ok" : channel ? "warn" : "bad"}
-        title="Канал на сигнала"
+        title="Канал на известието"
         text={
           channel
-            ? `Важност ${channel.importance} (трябва 5), звук: ${channel.sound ? "да" : "НЕ"}, вибрация: ${channel.vibration ? "да" : "НЕ"}. Ако сте го променяли в настройките на телефона, там е решението.`
+            ? channel.shade
+              ? `Важност ${channel.importance} (трябва 4 или 5). Ако сте го променяли в настройките на телефона, там е решението.`
+              : `Важност ${channel.importance} (трябва 5), звук: ${channel.sound ? "да" : "НЕ"}, вибрация: ${channel.vibration ? "да" : "НЕ"}. Ако сте го променяли в настройките на телефона, там е решението.`
             : "Каналът не е създаден."
         }
       />
@@ -77,7 +103,7 @@ export default function NativeAlarmsCard({ Card, Row }) {
         testId="na-pending"
         tone="info"
         title="Чакащи сигнали"
-        text={pending.length ? `${pending.length}: ${pending.slice(0, 4).map((n) => (n.schedule && n.schedule.at ? time(new Date(n.schedule.at).getTime()) : "?")).join(", ")}${pending.length > 4 ? "..." : ""}` : "Няма"}
+        text={pending.length ? `${pending.length}: ${pending.slice(0, 4).map((n) => (n.at ? time(n.at) : "?")).join(", ")}${pending.length > 4 ? "..." : ""}` : "Няма"}
       />
       <div className="flex flex-wrap gap-2 pt-2">
         <Button size="sm" onClick={test} className="min-h-[44px]" data-testid="na-test">

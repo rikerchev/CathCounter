@@ -57,6 +57,24 @@ if (!chan.includes("AudioAttributes.USAGE_ALARM")) {
   fs.writeFileSync(chanJava, chan);
 }
 
+// 1в. родната аларма (v7.028): приставката CatchCountAlarm + приемникът AlarmReceiver, ПО-НАДЕЖДНИ от известията на приставката -------------
+// Алармата се насрочва със setAlarmClock (като будилник - Doze не я бави), а приемникът сам пуска звука (USAGE_ALARM) и вибрацията.
+const config = JSON.parse(fs.readFileSync(path.join(root, "capacitor.config.json"), "utf8"));
+const pkg = config.appId;
+if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(pkg || "")) throw new Error("Невалиден appId в capacitor.config.json: " + pkg);
+const javaDir = path.join(main, "java", ...pkg.split("."));
+fs.mkdirSync(javaDir, { recursive: true });
+for (const f of ["AlarmCore", "AlarmReceiver", "CatchCountAlarmPlugin", "MainActivity"]) {
+  const tpl = fs.readFileSync(path.join(root, "native", `${f}.java`), "utf8");
+  fs.writeFileSync(path.join(javaDir, `${f}.java`), tpl.replaceAll("__PACKAGE__", pkg));
+}
+manifest = fs.readFileSync(manifestPath, "utf8");
+if (!manifest.includes("AlarmReceiver")) {
+  if (!manifest.includes("</application>")) throw new Error("В манифеста няма </application>");
+  manifest = manifest.replace("</application>", `    <receiver android:name="${pkg}.AlarmReceiver" android:exported="false" />\n    </application>`);
+  fs.writeFileSync(manifestPath, manifest);
+}
+
 // 2. звукът на сигнала: 3 x 880 Hz по 0,8 s през 0,3 s (както в приложението) --------------------------------------------------------
 function signalWav() {
   const rate = 22050;
