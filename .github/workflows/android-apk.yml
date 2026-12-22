@@ -1,0 +1,64 @@
+name: Android тестов APK
+
+# Сглобява тестов (debug) APK на CatchCount. Пуска се на ръка: GitHub -> Actions -> "Android тестов APK" -> Run workflow.
+# Готовият файл е в долната част на страницата на изпълнението, в "Artifacts" (zip с един APK вътре).
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "android-wrapper/**"
+      - ".github/workflows/android-apk.yml"
+      - "public/icon-512.png"
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: android-wrapper
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: android-wrapper/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Инсталиране на пакетите
+        run: npm ci
+
+      - name: Създаване на Android проекта
+        run: npx cap add android
+
+      - name: Разрешения, звук на сигнала, икони
+        run: node scripts/prepare-android.mjs
+
+      - name: Синхронизиране
+        run: npx cap sync android
+
+      - name: Лицензи на Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+        working-directory: .
+
+      - name: Сглобяване на APK
+        working-directory: android-wrapper/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Преименуване
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "CatchCount-test-${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CatchCount-test-APK-${{ github.run_number }}
+          path: android-wrapper/CatchCount-test-${{ github.run_number }}.apk
+          retention-days: 14
+          if-no-files-found: error
