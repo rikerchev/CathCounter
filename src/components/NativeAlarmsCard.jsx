@@ -44,7 +44,7 @@ export default function NativeAlarmsCard({ Card, Row }) {
 
   const notif = info.permissions && info.permissions.display;
   const exact = info.exact && info.exact.exact_alarm;
-  const channel = (info.channels || []).find((c) => c.id === "cc-signal");
+  const channel = (info.channels || []).find((c) => c.id === "cc-alarm") || (info.channels || []).find((c) => c.id === "cc-signal");
   const pending = info.pending || [];
 
   return (

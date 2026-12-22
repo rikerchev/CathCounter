@@ -42,6 +42,21 @@ for (const line of perms) {
 }
 fs.writeFileSync(manifestPath, manifest);
 
+// 1б. звукът на канала да се пуска като БУДИЛНИК (не като известие): така се чува с телефон на вибрация/без звук (като будилника) -----------
+// Приставката @capacitor/local-notifications създава канала със звук с употреба USAGE_NOTIFICATION; тук това се сменя с USAGE_ALARM.
+const chanJava = path.join(
+  root,
+  "node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/NotificationChannelManager.java",
+);
+if (!fs.existsSync(chanJava)) throw new Error("Няма NotificationChannelManager.java - инсталирайте пакетите (npm ci)");
+let chan = fs.readFileSync(chanJava, "utf8");
+if (!chan.includes("AudioAttributes.USAGE_ALARM")) {
+  const from = ".setUsage(AudioAttributes.USAGE_NOTIFICATION)";
+  if (chan.split(from).length !== 2) throw new Error("Очаквана е точно една употреба USAGE_NOTIFICATION в NotificationChannelManager.java");
+  chan = chan.replace(from, ".setUsage(AudioAttributes.USAGE_ALARM)");
+  fs.writeFileSync(chanJava, chan);
+}
+
 // 2. звукът на сигнала: 3 x 880 Hz по 0,8 s през 0,3 s (както в приложението) --------------------------------------------------------
 function signalWav() {
   const rate = 22050;

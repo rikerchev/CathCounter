@@ -5,7 +5,7 @@
 // rings it whether the page is frozen, killed or alive.
 //
 // How it works (v7.026): in the Android app the SYSTEM gives every signal, always, at its exact moment: a local notification with
-// the signal sound and vibration of the "cc-signal" channel (3 x 880 Hz like the page's own beeps). The page does not beep in the
+// the signal sound and vibration of the "cc-alarm" channel (3 x 880 Hz like the page's own beeps). The page does not beep in the
 // app any more: it only keeps the system's schedule right (what is still ahead is handed over, what changed or ended is taken
 // back). No guessing whether the page is "in front" or the screen is locked - an earlier version (7.022-7.025) let the page cancel
 // the system signal when it thought it was in front, and with the screen locked nothing rang.
@@ -13,7 +13,12 @@
 // the site (the wrapper loads https://catchcount.app), no extra package is needed in the web build. In an ordinary browser or the
 // installed PWA window.Capacitor does not exist and every function here does nothing.
 
-export const CHANNEL_LOUD = "cc-signal";
+// "cc-alarm": a channel whose sound is played as an ALARM (the wrapper's build step switches the plugin's channel sound from the
+// "notification" to the "alarm" audio usage, see android-wrapper/scripts/prepare-android.mjs): it sounds at the alarm volume even when
+// the phone is on vibrate / silent, like the alarm clock. (v7.026 used "cc-signal", a notification-volume channel: with the phone on
+// vibrate only the vibration came.)
+export const CHANNEL_LOUD = "cc-alarm";
+const OLD_CHANNELS = ["cc-signal", "cc-info"];
 const MAX_PENDING = 60; // the system keeps a few hundred alarms per app, the page only ever needs the next ones
 const MOVE_MS = 1500; // a moment that moved by less than this is the same moment (the reminder of a rod is recomputed every second)
 const ASKED_KEY = "cc.nativeAlarmsAsked";
@@ -96,7 +101,7 @@ async function createChannel(p) {
   await p.createChannel({
     id: CHANNEL_LOUD,
     name: "Сигнали на таймерите",
-    description: "Звук и вибрация при край на брояч, етап на състезание и напомняне на въдица",
+    description: "Звук като на будилник и вибрация при край на брояч, етап на състезание и напомняне на въдица",
     importance: 5,
     visibility: 1,
     sound: "signal.wav",
@@ -116,6 +121,7 @@ async function init(p) {
       logEvent(`старт: getPending грешка ${e && e.message}`);
     }
     try {
+      for (const id of OLD_CHANNELS) if (p.deleteChannel) await p.deleteChannel({ id }).catch(() => {});
       await createChannel(p);
     } catch (e) {
       logEvent(`канал: грешка ${e && e.message}`);
