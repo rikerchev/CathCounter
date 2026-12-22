@@ -582,17 +582,19 @@ export default function ActiveSession() {
   };
 
   // Session controls (v4.001: in the competition only the groundbait mixer and "Close session")
+  // v7.019 - 44 px high buttons (were 34) and 5 rem of room under the page (see the root below): the last row used to end 12 px above the
+  // screen edge, under the invisible layer of the toasts (ui/toast.jsx), so the lower half of "Close session" did not react to a tap
   const sessionControls = (
     <div className="grid grid-cols-2 gap-1.5">
       {!competition.enabled && (
-        <Button variant="outline" onClick={addRod} disabled={rods.length >= MAX_SPOTS} className="text-xs min-h-[34px] h-auto py-1 px-2">
+        <Button variant="outline" onClick={addRod} disabled={rods.length >= MAX_SPOTS} className="text-xs min-h-[44px] h-auto py-1 px-2">
           <Plus className="w-3.5 h-3.5 mr-1" /> {t("spot.addSpot")}
         </Button>
       )}
-      <Button variant="outline" onClick={() => setMixerOpen(true)} className="text-xs min-h-[34px] h-auto py-1 px-2">
+      <Button variant="outline" onClick={() => setMixerOpen(true)} className="text-xs min-h-[44px] h-auto py-1 px-2">
         <Waves className="w-3.5 h-3.5 mr-1" /> {t("rod.groundbait")}
       </Button>
-      <Button variant="outline" onClick={resetTrip} disabled={!sessionActive} className="text-xs min-h-[34px] h-auto py-1 px-2">
+      <Button variant="outline" onClick={resetTrip} disabled={!sessionActive} className="text-xs min-h-[44px] h-auto py-1 px-2">
         <RotateCcw className="w-3.5 h-3.5 mr-1" /> {t("session.closeSession")}
       </Button>
       {!competition.enabled && (
@@ -600,7 +602,7 @@ export default function ActiveSession() {
           variant="outline"
           onClick={getAllLocations}
           disabled={locatingAll}
-          className="text-xs min-h-[34px] h-auto py-1 px-2"
+          className="text-xs min-h-[44px] h-auto py-1 px-2"
         >
           {locatingAll ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Navigation className="w-3.5 h-3.5 mr-1" />}
           {t("session.getMyLocation")}
@@ -723,7 +725,7 @@ export default function ActiveSession() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-3 space-y-2.5">
+    <div className="max-w-2xl mx-auto px-4 pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))] space-y-2.5">
       {/* v4.004 — the title + session time sit next to "Close session" (below) */}
       {/* v3.158 — competition mode switch; v3.185 — it and the advice button share one row;
           v4.004 — in the competition the time left of the running period is on the same row */}
