@@ -31,7 +31,10 @@ public final class AlarmCore {
     public static final String ACTION = "app.catchcount.ALARM";
     // the notification channel of the shade: important (lights up the screen / goes to the watch) but SILENT - the sound and the
     // vibration are made by the receiver itself with the "alarm" audio usage
-    public static final String CHANNEL = "cc-alarm-shade";
+    // v7.029: the channel VIBRATES now (v7.028 had it silent: a silent phone notification is not alerted on a smartwatch). Android does not
+    // change the settings of a channel that exists, so it is a new id; the old one is deleted.
+    public static final String CHANNEL = "cc-alarm-shade2";
+    private static final String OLD_CHANNEL = "cc-alarm-shade";
     private static final String PREFS = "catchcount_alarms";
     private static final String KEY = "list";
     private static final long[] PATTERN = {0, 800, 300, 800, 300, 800};
@@ -151,11 +154,13 @@ public final class AlarmCore {
     public static void ensureChannel(Context c) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm.getNotificationChannel(OLD_CHANNEL) != null) nm.deleteNotificationChannel(OLD_CHANNEL);
         if (nm.getNotificationChannel(CHANNEL) != null) return;
         NotificationChannel ch = new NotificationChannel(CHANNEL, "Сигнали на таймерите", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("Известието при край на брояч, етап на състезание и напомняне на въдица (звукът и вибрацията са отделно, като на будилник)");
+        ch.setDescription("Известието при край на брояч, етап на състезание и напомняне на въдица (звукът е отделно, като на будилник; вибрацията е и тук, за да вибрира и часовникът)");
         ch.setSound(null, null);
-        ch.enableVibration(false);
+        ch.enableVibration(true);
+        ch.setVibrationPattern(PATTERN); // the alarm's own vibration (USAGE_ALARM) starts right after and takes over on the phone
         ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(ch);
     }
