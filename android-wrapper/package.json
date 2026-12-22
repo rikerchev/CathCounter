@@ -1,0 +1,18 @@
+{
+  "name": "catchcount-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Android обвивка (Capacitor) за CatchCount",
+  "dependencies": {
+    "@capacitor/android": "^7.4.0",
+    "@capacitor/cli": "^7.4.0",
+    "@capacitor/core": "^7.4.0",
+    "@capacitor/local-notifications": "^7.0.0"
+  },
+  "scripts": {
+    "prepare-android": "node scripts/prepare-android.mjs"
+  },
+  "devDependencies": {
+    "sharp": "^0.34.0"
+  }
+}

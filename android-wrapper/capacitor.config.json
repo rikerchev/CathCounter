@@ -1,0 +1,19 @@
+{
+  "appId": "app.catchcount.android",
+  "appName": "CatchCount",
+  "webDir": "www",
+  "server": {
+    "url": "https://catchcount.app",
+    "cleartext": false,
+    "allowNavigation": ["catchcount.app", "*.catchcount.app"]
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_catchcount",
+      "iconColor": "#0E7490"
+    }
+  }
+}

@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import * as sessionStore from "@/lib/sessionStore";
-import { scheduleBeeps, cancelScheduledBeeps } from "@/lib/beep";
+import { scheduleBeeps, cancelScheduledBeeps, onAudioStateChange } from "@/lib/beep";
+import { isNativeApp, syncAlarms, alarmFired } from "@/lib/nativeAlarms";
 import {
   resolveTimes,
   getBoundaries,
   isCountdownRunning,
   countdownDue,
   signalMoments,
+  REPEAT_MS,
   SIGNAL_COUNT,
   SIGNAL_SEC,
 } from "@/lib/competition";
@@ -34,6 +36,19 @@ import { useKeepScreenAwakePref } from "@/hooks/useKeepScreenAwakePref";
 // (every spot has its own): at its zero, then every minute until that spot's cast is
 // closed. Only one kind runs at a time (the competition hides the spot countdowns).
 const PLAYING_GRACE_MS = 15000;
+const LATE_MS = 2500; // a signal later than this after its moment was missed by the audio clock (the phone was locked / frozen)
+
+// v7.021 - the screen locked by the power button hides the page and freezes it: the audio clock and the timers stand still, the
+// signals come late or not at all. Two things work against it:
+//  1. when the page / the audio clock wakes up, every signal that is still ahead is scheduled AGAIN (the clock of a suspended
+//     audio context stands still, so the old schedule is late by the whole suspension);
+//  2. a signal that was due while it slept and has not sounded is played at once (and the pop-up is shown), then the minute
+//     repeats go on as usual.
+// (The inaudible keep-alive tone that v7.021 also played in the background was taken out again in v7.023: it cost battery.)
+
+// v7.022 - in the Android app (see lib/nativeAlarms.js) every moment is also handed to the system clock as a backup 2 s after the
+// page's own signal: a page that sounds on time cancels it (alarmFired), a page that is frozen leaves it to ring. There the page does
+// not play a missed signal itself on wake (the system has already rung it).
 
 const STAGE_TITLE = {
   settle: "sesscomp.stageSettle",
@@ -52,11 +67,14 @@ export function useCompetitionAlerts() {
   // id -> { osc, ts, timer, cast, spot, tag } — cast = key of the countdown's cast (null for a stage change)
   const scheduledRef = useRef(new Map());
   const alertTagsRef = useRef(new Set());
+  // cast key -> when its signal last sounded (or was played late)
+  const soundedRef = useRef(new Map());
 
   useWakeLock(awake && onActiveSessionPage && keepScreenAwake);
 
   useEffect(() => {
     const scheduled = scheduledRef.current;
+    const sounded = soundedRef.current;
 
     function drop(id, entry) {
       cancelScheduledBeeps(entry.osc);
@@ -64,8 +82,39 @@ export function useCompetitionAlerts() {
       scheduled.delete(id);
     }
 
+    // what the signal of a scheduled moment says (the page's notification and the system backup use the same words)
+    function infoOf(w) {
+      const tt = tRef.current;
+      if (w.cast != null) {
+        return {
+          title: tt("spot.notifTitle"),
+          body: tt("spot.notifBody").replace("{spot}", `${tt("spot.spot")} ${w.spot}`),
+          slot: `cd:${w.cast}`,
+          follow: true,
+        };
+      }
+      return { title: w.key === "end" ? tt("sesscomp.finished") : tt(STAGE_TITLE[w.key]), body: tt("sesscomp.title"), slot: `stage:${w.key}`, follow: false };
+    }
+
+    function playNow() {
+      try {
+        scheduleBeeps(Date.now() + 30, SIGNAL_COUNT, SIGNAL_SEC);
+      } catch {
+        // no audio
+      }
+    }
+
     function fire(entry) {
       const tt = tRef.current;
+      // the timer woke up late (the page was frozen): the beeps scheduled on the audio clock were not heard at the right moment
+      const late = Date.now() - entry.ts > LATE_MS;
+      if (entry.cast != null) {
+        const already = (sounded.get(entry.cast) || 0) >= entry.ts - LATE_MS;
+        sounded.set(entry.cast, Date.now());
+        if (late && !already && !isNativeApp()) playNow();
+      } else if (late && !isNativeApp()) playNow();
+      // Android app: on time -> the system backup is cancelled and a quiet notification stays; late -> the system has rung already
+      if (entry.id) alarmFired("alerts", entry.id, late ? null : infoOf(entry));
       if (entry.cast != null) {
         fireAlert({
           title: tt("spot.notifTitle"),
@@ -101,6 +150,24 @@ export function useCompetitionAlerts() {
       }
       const live = new Set(cds.map((x) => x.key));
       setAwake(stageBounds.length > 0 || cds.length > 0);
+      // a signal of a countdown that was due while the page slept and has not sounded: now (once per moment)
+      for (const cd of cds) {
+        if (cd.due == null || now < cd.due) continue;
+        const k = Math.floor((now - cd.due) / REPEAT_MS);
+        const m = cd.due + k * REPEAT_MS;
+        const last = sounded.get(cd.key) || 0;
+        if (now - m > LATE_MS && last < m - LATE_MS) {
+          sounded.set(cd.key, now);
+          if (isNativeApp()) continue; // the system rang it at its moment
+          playNow();
+          fireAlert({
+            title: tRef.current("spot.notifTitle"),
+            body: tRef.current("spot.notifBody").replace("{spot}", `${tRef.current("spot.spot")} ${cd.spot}`),
+            tag: cd.tag,
+          });
+        }
+      }
+      for (const key of [...sounded.keys()]) if (!live.has(key)) sounded.delete(key);
 
       const wanted = new Map();
       for (const b of stageBounds) wanted.set(`s:${b.key}:${b.ts}`, { ts: b.ts, key: b.key, cast: null });
@@ -127,25 +194,44 @@ export function useCompetitionAlerts() {
         if (entry.ts > now) drop(id, entry); // time changed / mode switched off
         else if (now - entry.ts > PLAYING_GRACE_MS) scheduled.delete(id); // already sounded — don't cut a playing beep
       }
+      syncAlarms(
+        "alerts",
+        [...wanted].map(([id, w]) => ({ key: id, ts: w.ts, ...infoOf(w) })),
+      );
       for (const [id, w] of wanted) {
         if (scheduled.has(id)) continue;
-        const entry = { ...w, osc: scheduleBeeps(w.ts, SIGNAL_COUNT, SIGNAL_SEC) };
+        const entry = { ...w, id, osc: scheduleBeeps(w.ts, SIGNAL_COUNT, SIGNAL_SEC) };
         entry.timer = setTimeout(() => fire(entry), Math.max(0, w.ts - Date.now()));
         scheduled.set(id, entry);
       }
     }
 
+    // the page / the audio clock woke up: what is still ahead is scheduled again, what was missed is caught up
+    function wake() {
+      const t = Date.now();
+      for (const [id, entry] of [...scheduled]) if (entry.ts > t) drop(id, entry);
+      sync();
+    }
+
     sync();
     const unsubscribe = sessionStore.subscribe(sync);
+    const unsubscribeAudio = onAudioStateChange((st) => {
+      if (st === "running") wake();
+    });
     const interval = setInterval(sync, 30000);
     const onVisible = () => {
-      if (!document.hidden) sync();
+      if (!document.hidden) wake();
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onVisible);
+    window.addEventListener("focus", onVisible);
     return () => {
       unsubscribe();
+      unsubscribeAudio();
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onVisible);
+      window.removeEventListener("focus", onVisible);
       for (const entry of scheduled.values()) {
         if (entry.timer) clearTimeout(entry.timer);
         if (entry.ts > Date.now()) cancelScheduledBeeps(entry.osc);

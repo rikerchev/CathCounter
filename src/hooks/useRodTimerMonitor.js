@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import * as sessionStore from "@/lib/sessionStore";
 import { playBeeps, stopBeeps, scheduleBeeps, cancelScheduledBeeps } from "@/lib/beep";
+import { syncAlarms, alarmFired } from "@/lib/nativeAlarms";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { useKeepScreenAwakePref } from "@/hooks/useKeepScreenAwakePref";
 import { useSingleBeepAlertPref } from "@/hooks/useSingleBeepAlertPref";
@@ -150,12 +151,27 @@ export function useRodTimerMonitor() {
       const running = sessionStore.getRunningTimers();
       setAnyRunning(running.length > 0);
 
+      // v7.022 - Android app: the reminders still ahead are also handed to the system clock (lib/nativeAlarms.js)
+      syncAlarms(
+        "rods",
+        running
+          .filter((tm) => tm.reminderMinutes && !tm.reminderTriggered)
+          .map((tm) => ({
+            key: `rod${tm.rodId}`,
+            slot: `rod${tm.rodId}`,
+            ts: Date.now() + tm.reminderRemaining * 1000,
+            title: "⏰ Време за презареждане!",
+            body: `Въдица ${tm.rodId}: таймерът изтече (${tm.reminderMinutes} мин).`,
+          })),
+      );
+
       const runningRodIds = new Set(running.map((timer) => timer.rodId));
       for (const rodId of Object.keys(scheduledRef.current)) {
         if (!runningRodIds.has(Number(rodId))) unscheduleRod(rodId);
       }
 
       for (const timer of running) {
+        const wasScheduled = scheduledRef.current[timer.rodId]; // (v7.022) read before the branch below drops it
         // Keep (or create) an audio-clock schedule for this rod's reminder,
         // as long as it hasn't gone off yet. Re-scheduling only happens
         // when the expected expiry actually moved (reminder just set or
@@ -189,6 +205,21 @@ export function useRodTimerMonitor() {
             // honor it at all, and in practice it wasn't noticeably firing
             // either. The beep (above, via the audio clock) and the system
             // notification itself remain the actual alert.
+            // Android app: on time -> the system backup is cancelled and a quiet notification stays; late (the page was frozen) -> the
+            // system has rung already, only the backup is cancelled
+            const lateMs = wasScheduled ? Date.now() - wasScheduled.expiryMs : 0;
+            alarmFired(
+              "rods",
+              `rod${timer.rodId}`,
+              lateMs > 2500
+                ? null
+                : {
+                    title: "⏰ Време за презареждане!",
+                    body: `Въдица ${timer.rodId}: таймерът изтече (${timer.reminderMinutes} мин).`,
+                    slot: `rod${timer.rodId}`,
+                    follow: false,
+                  },
+            );
             showReminderNotification("⏰ Време за презареждане!", {
               body: `Въдица ${timer.rodId}: таймерът изтече (${timer.reminderMinutes} мин).`,
               tag: `catchcount-rod-${timer.rodId}`,

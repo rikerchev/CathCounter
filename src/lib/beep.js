@@ -4,14 +4,27 @@
 let audioContext = null;
 let beepTimeouts = [];
 
+// v7.021 - who wants to know when the audio context was suspended / interrupted by the system (a locked phone) and woke up again:
+// its clock stands still while it is suspended, so the beeps scheduled on it come late by the whole suspension - they are rescheduled.
+const stateListeners = new Set();
+export function onAudioStateChange(fn) {
+  stateListeners.add(fn);
+  return () => stateListeners.delete(fn);
+}
+
 function getAudioContext() {
   if (!audioContext) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     audioContext = new AC();
+    try {
+      audioContext.addEventListener("statechange", () => stateListeners.forEach((fn) => fn(audioContext.state)));
+    } catch {
+      // old browser
+    }
   }
-  // Resume if suspended (mobile browsers require user gesture)
-  if (audioContext.state === "suspended") {
+  // Resume if suspended (mobile browsers require user gesture); iOS says "interrupted" after a lock
+  if (audioContext.state === "suspended" || audioContext.state === "interrupted") {
     audioContext.resume();
   }
   return audioContext;
@@ -38,7 +51,7 @@ export async function playBeeps(count, durationSec = 0.6) {
   stopBeeps();
   const ctx = getAudioContext();
   if (!ctx) return;
-  if (ctx.state === "suspended") {
+  if (ctx.state === "suspended" || ctx.state === "interrupted") {
     try { await ctx.resume(); } catch { /* ignore */ }
   }
   const intervalSec = 0.4;
@@ -64,7 +77,7 @@ export function scheduleBeeps(atDateNow, count, durationSec = 0.5) {
   const ctx = getAudioContext();
   if (!ctx) return null;
 
-  if (ctx.state === "suspended") {
+  if (ctx.state === "suspended" || ctx.state === "interrupted") {
     ctx.resume().catch(() => {});
   }
 
