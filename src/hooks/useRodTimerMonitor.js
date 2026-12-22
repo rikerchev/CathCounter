@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import * as sessionStore from "@/lib/sessionStore";
 import { playBeeps, stopBeeps, scheduleBeeps, cancelScheduledBeeps } from "@/lib/beep";
-import { syncAlarms, alarmFired } from "@/lib/nativeAlarms";
+import { isNativeApp, syncAlarms, alarmFired, pageInForeground } from "@/lib/nativeAlarms";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { useKeepScreenAwakePref } from "@/hooks/useKeepScreenAwakePref";
 import { useSingleBeepAlertPref } from "@/hooks/useSingleBeepAlertPref";
@@ -183,7 +183,8 @@ export function useRodTimerMonitor() {
           if (!existing || Math.abs(existing.expiryMs - expiryMs) > 1500) {
             if (existing) cancelScheduledBeeps(existing.oscillators);
             const beepCount = singleBeepAlertRef.current ? 1 : timer.reminderMinutes;
-            const oscillators = scheduleBeeps(expiryMs, beepCount, timer.beepDuration ?? 0.5);
+            // Android app and not in front (screen locked): no page beeps, the system alarm rings (lib/nativeAlarms.js)
+            const oscillators = isNativeApp() && !pageInForeground() ? null : scheduleBeeps(expiryMs, beepCount, timer.beepDuration ?? 0.5);
             scheduledRef.current[timer.rodId] = oscillators ? { oscillators, expiryMs } : null;
             if (!oscillators) delete scheduledRef.current[timer.rodId];
           }
@@ -208,7 +209,8 @@ export function useRodTimerMonitor() {
             // Android app: on time -> the system backup is cancelled and a quiet notification stays; late (the page was frozen) -> the
             // system has rung already, only the backup is cancelled
             const lateMs = wasScheduled ? Date.now() - wasScheduled.expiryMs : 0;
-            alarmFired(
+            const inFront = !isNativeApp() || pageInForeground();
+            if (inFront) alarmFired(
               "rods",
               `rod${timer.rodId}`,
               lateMs > 2500
@@ -234,7 +236,7 @@ export function useRodTimerMonitor() {
             // never actually set up (e.g. no Web Audio support at all).
             const hadSchedule = !!scheduledRef.current[timer.rodId];
             unscheduleRod(timer.rodId);
-            if (!hadSchedule) {
+            if (!hadSchedule && inFront) {
               const beepCount = singleBeepAlertRef.current ? 1 : (timer.reminderMinutes || 1);
               playBeeps(beepCount, timer.beepDuration ?? 0.5);
             }
@@ -272,7 +274,11 @@ export function useRodTimerMonitor() {
       syncInterval(check());
     });
 
-    const onVisibilityOrFocus = () => syncInterval(check());
+    const onVisibilityOrFocus = () => {
+      // Android app, the page went to the background / the screen was locked: the page's beeps are cancelled, the system rings
+      if (isNativeApp() && !pageInForeground()) for (const rodId of Object.keys(scheduledRef.current)) unscheduleRod(rodId);
+      syncInterval(check());
+    };
     document.addEventListener("visibilitychange", onVisibilityOrFocus);
     window.addEventListener("focus", onVisibilityOrFocus);
 

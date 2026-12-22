@@ -32,6 +32,19 @@ function plugin() {
   }
 }
 
+/**
+ * Is the page in front of the angler right now (visible AND focused)? A locked screen, another app or the shade pulled down make it
+ * false. In the Android app that decides who gives the signal: in front, the page's own beeps (and the backup is cancelled); otherwise
+ * the system alarm with its sound and vibration - the page's audio cannot be relied on with the screen locked.
+ */
+export function pageInForeground() {
+  try {
+    return !document.hidden && (typeof document.hasFocus !== "function" || document.hasFocus());
+  } catch {
+    return true;
+  }
+}
+
 /** true inside the Android app (the wrapper), false in a browser / the installed PWA */
 export function isNativeApp() {
   return !!plugin();
@@ -40,6 +53,9 @@ export function isNativeApp() {
 // "group|slot" -> { id, group, follow } of the quiet notification that shows what the page itself sounded (one per countdown / reminder
 // / stage: the next one replaces it; `follow` ones are taken away when their countdown is over).
 const quiet = new Map();
+// "group|key" -> { id, group, slot, follow, at } of a signal whose moment has come: a countdown one stays in the shade until its countdown is
+// over, the others until the angler taps them
+const delivered = new Map();
 // "group|key" -> { id, ts } of what is handed to the system now. The page is the source of truth: it is rebuilt from the page's own
 // state, so what an earlier run of the app left pending is cancelled once at the start (see init).
 const entries = new Map();
@@ -117,16 +133,32 @@ async function apply(p, group, wanted) {
   await init(p);
   const prefix = `${group}|`;
   const drop = [];
+  const now = Date.now();
+  const alive = new Set([...wanted.values()].map((w) => `${group}|${w.slot}`));
   for (const [k, e] of [...entries]) {
     if (!k.startsWith(prefix)) continue;
     const w = wanted.get(k);
-    if (!w || Math.abs(w.ts + BACKUP_MS - e.ts) > MOVE_MS) {
-      drop.push({ id: e.id });
-      entries.delete(k);
+    if (w && Math.abs(w.ts + BACKUP_MS - e.ts) <= MOVE_MS) continue; // the same moment
+    entries.delete(k);
+    if (e.ts - BACKUP_MS > now + MOVE_MS) {
+      drop.push({ id: e.id }); // the page's moment is still ahead: taken back (the cast ended, the time changed, the timer stopped)
+    } else {
+      // The page's moment has come: the page sounds it itself and, when it is in front, takes the backup back with alarmFired().
+      // Here the backup is left alone - the page may be in the background / frozen, and then the system must ring it - except when
+      // the countdown is over (the signal and what is left of it in the shade go away).
+      delivered.set(k, { id: e.id, group, slot: e.slot, follow: e.follow, at: e.ts });
+    }
+  }
+  for (const [k, d] of [...delivered]) {
+    if (d.group !== group) continue;
+    if (d.follow && !alive.has(`${group}|${d.slot}`)) {
+      drop.push({ id: d.id });
+      delivered.delete(k);
+    } else if (!d.follow && d.at < now - 10000) {
+      delivered.delete(k); // a stage change / a rod reminder that has rung stays in the shade until the angler taps it
     }
   }
   // the quiet notification of a countdown goes when the countdown is over
-  const alive = new Set([...wanted.values()].map((w) => `${group}|${w.slot}`));
   for (const [slot, q] of [...quiet]) {
     if (q.group === group && q.follow && !alive.has(slot)) {
       drop.push({ id: q.id });
@@ -135,7 +167,6 @@ async function apply(p, group, wanted) {
   }
   if (drop.length) await p.cancel({ notifications: drop });
   const add = [];
-  const now = Date.now();
   const ordered = [...wanted].sort((a, b) => a[1].ts - b[1].ts);
   for (const [k, w] of ordered) {
     if (entries.has(k)) continue;
@@ -143,7 +174,7 @@ async function apply(p, group, wanted) {
     if (at <= now + 800) continue; // already gone: the page's own catch-up handles it
     if (entries.size + add.length >= MAX_PENDING) break;
     const id = newId();
-    entries.set(k, { id, ts: at });
+    entries.set(k, { id, ts: at, slot: w.slot, follow: !!w.follow });
     add.push({
       id,
       title: w.title,
@@ -186,9 +217,10 @@ export function alarmFired(group, key, info) {
     .then(async () => {
       await init(p);
       const k = `${group}|${key}`;
-      const e = entries.get(k);
+      const e = entries.get(k) || delivered.get(k);
       if (e) {
         entries.delete(k);
+        delivered.delete(k);
         await p.cancel({ notifications: [{ id: e.id }] });
       }
       if (info) {
@@ -219,6 +251,7 @@ export function alarmFired(group, key, info) {
 export function __resetNativeAlarms() {
   entries.clear();
   quiet.clear();
+  delivered.clear();
   inited = null;
   chain = Promise.resolve();
 }

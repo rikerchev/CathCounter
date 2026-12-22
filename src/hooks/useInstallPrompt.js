@@ -1,11 +1,14 @@
 import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import { getDeferredPrompt, clearDeferredPrompt, subscribe } from "@/lib/pwaInstallBus";
+import { isNativeApp } from "@/lib/nativeAlarms";
 
 const DISMISS_KEY = "installPromptDismissedAt";
 const DISMISS_DAYS = 14;
 
 function isStandalone() {
   if (typeof window === "undefined") return false;
+  // v7.024 - the Android app (Capacitor wrapper) IS the installed app: no "add to the home screen" banner there
+  if (isNativeApp()) return true;
   return (
     window.matchMedia?.("(display-mode: standalone)").matches ||
     // iOS Safari's own flag — it never fires beforeinstallprompt or reports
