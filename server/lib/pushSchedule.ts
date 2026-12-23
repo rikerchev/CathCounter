@@ -1,4 +1,5 @@
 import { sql } from "../db.js";
+import { env } from "../env.js";
 import { tablesSecured, enableRls } from "./rls.js";
 import { getVapidKeys, ensurePushTables, sendWebPush } from "./webPush.js";
 import type { VapidKeys, PushSubscriptionRow } from "./webPush.js";
@@ -38,6 +39,8 @@ export function ensureScheduleTable(): Promise<void> {
   if (!ensured) {
     ensured = (async () => {
       await ensurePushTables(); // push_subscriptions
+      // 7.035: the column with what happened to the moment (shown by the check in Настройки); a table made by an earlier version gets it here
+      await sql.unsafe(`ALTER TABLE IF EXISTS scheduled_pushes ADD COLUMN IF NOT EXISTS result TEXT`).catch(() => {});
       // already in place (the normal case): nothing is run, see lib/rls.ts
       if (await tablesSecured(["scheduled_pushes"]).catch(() => false)) return;
       await sql.unsafe(`
@@ -52,6 +55,7 @@ export function ensureScheduleTable(): Promise<void> {
           body TEXT NOT NULL DEFAULT '',
           tag TEXT,
           sent_at TIMESTAMPTZ,
+          result TEXT,
           created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
           UNIQUE (endpoint, grp, key)
         )
@@ -184,6 +188,14 @@ export async function runDue(hooks: Hooks = {}): Promise<DueResult> {
   const now = hooks.now || (() => performance.now());
   const res: DueResult = { claimed: 0, sent: 0, failed: 0, removed: 0, stale: 0, lateMs: 0, leadMs: null };
   await ensureScheduleTable();
+  // what happened to a moment, kept in its row (the check in Настройки reads it)
+  const note = async (id: string, text: string) => {
+    try {
+      await sql`UPDATE scheduled_pushes SET result = ${text.slice(0, 300)} WHERE id = ${id}`;
+    } catch {
+      // only a note
+    }
+  };
   const claimed: DueRow[] = await sql<DueRow[]>`
     UPDATE scheduled_pushes SET sent_at = now()
     WHERE id IN (
@@ -211,6 +223,7 @@ export async function runDue(hooks: Hooks = {}): Promise<DueResult> {
       if (res.leadMs === null || lead < res.leadMs) res.leadMs = Math.round(lead);
       if (-lead > STALE_MS) {
         res.stale += group.length;
+        for (const c of group) await note(c.id, `пропуснат: сървърът го взе ${Math.round(-lead / 1000)} s след момента`);
         continue;
       }
       const wait = Math.min(lead - SEND_EARLY_MS - (now() - t0), MAX_WAIT_MS);
@@ -218,7 +231,10 @@ export async function runDue(hooks: Hooks = {}): Promise<DueResult> {
       await Promise.all(
         group.map(async (c) => {
           const sub = subOf.get(c.endpoint);
-          if (!sub) return; // the device is gone
+          if (!sub) {
+            await note(c.id, "устройството не е в сървъра (липсва абонамент)");
+            return; // the device is gone
+          }
           try {
             // due / sent: the moment it was meant to come and the moment the server handed it to the push service (the test notification of the app
             // shows them next to the moment the phone got it, to tell a late server from a late phone / push service)
@@ -226,6 +242,7 @@ export async function runDue(hooks: Hooks = {}): Promise<DueResult> {
             if (late > res.lateMs) res.lateMs = late;
             const sentAt = dueMs + late; // the database's clock
             const status = await send(sub, { kind: "timer", title: c.title, body: c.body, tag: c.tag || "catchcount-timer", url: "/", due: dueMs, sent: sentAt }, keys);
+            await note(c.id, `push услугата отговори ${status}; предадено ${late >= 0 ? late + " ms след" : -late + " ms преди"} момента`);
             if (status >= 200 && status < 300) res.sent++;
             else if (status === 404 || status === 410) {
               await sql`DELETE FROM push_subscriptions WHERE endpoint = ${c.endpoint}`;
@@ -237,6 +254,7 @@ export async function runDue(hooks: Hooks = {}): Promise<DueResult> {
             }
           } catch (e) {
             res.failed++;
+            await note(c.id, `грешка при изпращане: ${(e as Error)?.message || e}`);
             console.warn("[pushSchedule] send failed:", (e as Error)?.message);
           }
         }),
@@ -246,4 +264,26 @@ export async function runDue(hooks: Hooks = {}): Promise<DueResult> {
   // what has been done with is cleared after a day
   await sql`DELETE FROM scheduled_pushes WHERE sent_at < now() - interval '1 day' OR due_at < now() - interval '1 day'`;
   return res;
+}
+
+export interface DiagRow {
+  grp: string;
+  title: string;
+  due_in_s: number; // > 0: still ahead
+  claimed_after_due_s: number | null; // when the server took it (relative to the moment); null = not taken
+  result: string | null;
+  age_s: number;
+}
+
+/** what the server knows about one device: its latest moments and what happened to them (for the check in Настройки) */
+export async function diagnoseDevice(endpoint: string): Promise<{ secretSet: boolean; rows: DiagRow[] }> {
+  await ensureScheduleTable();
+  const rows = await sql<DiagRow[]>`
+    SELECT grp, title, result,
+           EXTRACT(EPOCH FROM (due_at - clock_timestamp()))::float8 AS due_in_s,
+           EXTRACT(EPOCH FROM (sent_at - due_at))::float8 AS claimed_after_due_s,
+           EXTRACT(EPOCH FROM (clock_timestamp() - created_at))::float8 AS age_s
+    FROM scheduled_pushes WHERE endpoint = ${endpoint} ORDER BY created_at DESC, id DESC LIMIT 8
+  `;
+  return { secretSet: String(env.PUSH_CRON_SECRET || "").length >= 16, rows: [...rows] };
 }

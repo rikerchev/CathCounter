@@ -187,3 +187,37 @@ export function __resetTimerPush() {
   lastError = "";
   lastOkAt = 0;
 }
+
+/**
+ * The check in Настройки: asks the server what it knows about this device (known? cron secret set? what happened to the latest moments?) and
+ * sends one push RIGHT NOW. Returns the lines to show (Bulgarian: it is a diagnostic text).
+ */
+export async function diagnoseTimerPush() {
+  const lines = [];
+  const status = await pushStatus().catch(() => "off");
+  lines.push(`Известия на устройството: ${status === "on" ? "включени" : status === "denied" ? "ЗАБРАНЕНИ от телефона/браузъра" : status === "unsupported" ? "не се поддържат" : "изключени"}`);
+  lines.push(`Сигнали от сървъра в тази страница: ${timerPushEnabled() ? "включени" : "ИЗКЛЮЧЕНИ"}`);
+  const endpoint = await endpointOfDevice().catch(() => null);
+  if (!endpoint) {
+    lines.push("Устройството няма абонамент за известия (натиснете Изключи, после Включи).");
+    return lines;
+  }
+  const d = await base44.push.diagnose(endpoint, true);
+  lines.push(`Устройството е познато на сървъра: ${d.device ? "да" : "НЕ (натиснете Изключи, после Включи)"}`);
+  lines.push(`Тайната на сървъра (PUSH_CRON_SECRET): ${d.secretSet ? "зададена" : "НЕ Е зададена във Vercel"}`);
+  if (d.direct !== undefined) {
+    const ok = typeof d.direct === "number" && d.direct >= 200 && d.direct < 300;
+    lines.push(`Известие веднага от сървъра: ${ok ? `изпратено (HTTP ${d.direct}) - трябва да го видите сега` : `НЕУСПЕХ (${d.direct})`}`);
+  }
+  const rows = Array.isArray(d.rows) ? d.rows : [];
+  if (rows.length === 0) lines.push("Последни насрочени сигнали: няма");
+  for (const r of rows) {
+    const ahead = r.due_in_s > 0;
+    const when = ahead ? `след ${Math.round(r.due_in_s)} s` : `преди ${Math.round(-r.due_in_s)} s`;
+    let what;
+    if (r.claimed_after_due_s === null || r.claimed_after_due_s === undefined) what = ahead ? "още чака" : "cron-ът НЕ го е взел";
+    else what = `взет от сървъра ${Math.abs(Math.round(r.claimed_after_due_s))} s ${r.claimed_after_due_s <= 0 ? "преди" : "след"} момента${r.result ? "; " + r.result : ""}`;
+    lines.push(`- ${r.grp}, ${when}: ${what}`);
+  }
+  return lines;
+}

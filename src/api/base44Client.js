@@ -324,6 +324,7 @@ export const base44 = {
     subscribe: (subscription) => apiFetch("/api/push/subscribe", { method: "POST", body: subscription }),
     unsubscribe: (endpoint) => apiFetch("/api/push/unsubscribe", { method: "POST", body: { endpoint } }),
     // v7.031 — the signals of the counters / stages / rods at their exact moment, sent by the server (server/lib/pushSchedule.ts); now = the clock of the phone
+    diagnose: (endpoint, direct) => apiFetch("/api/push/diagnose", { method: "POST", body: { endpoint, direct: !!direct }, retry: false }),
     schedule: (endpoint, group, items, now) => apiFetch("/api/push/schedule", { method: "POST", body: { endpoint, group, items, now } }),
     competitionPause: (competitionId) => apiFetch("/api/push/competition-pause", { method: "POST", body: { competition_id: competitionId } }),
     // v6.013 — the message of the organizer (saved in Competition.race_notice first)

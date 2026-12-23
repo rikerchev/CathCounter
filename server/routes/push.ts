@@ -4,7 +4,7 @@ import { isAdmin } from "../middleware/auth.js";
 import { ensureNotifyColumn } from "../lib/competitionNotify.js";
 import { ensurePushTables, getVapidKeys, sendWebPush } from "../lib/webPush.js";
 import { pauseText } from "../lib/pushText.js";
-import { cleanItems, saveSchedule, runDue, clientClock, GROUPS } from "../lib/pushSchedule.js";
+import { cleanItems, saveSchedule, runDue, clientClock, diagnoseDevice, GROUPS } from "../lib/pushSchedule.js";
 import type { PushGroup } from "../lib/pushSchedule.js";
 import { countEvents, recordEvent } from "../lib/rateLimit.js";
 import { env } from "../env.js";
@@ -153,6 +153,30 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     const saved = await saveSchedule(user.id, endpoint, group, cleanItems(body.items, clientNow ?? Date.now()), clientNow);
     if (!saved) return json({ error: "No subscription" }, 400);
     return json({ ok: true, count: saved.count });
+  }
+
+  // v7.035 - the check in Настройки: is this device known to the server, did the cron take its latest moments, and a push RIGHT NOW (tells a
+  // broken delivery path from a broken schedule)
+  if (action === "diagnose" && req.method === "POST") {
+    const body = await req.json().catch(() => ({}));
+    const endpoint = typeof body.endpoint === "string" ? body.endpoint : "";
+    if (!endpoint || endpoint.length > 2000) return json({ error: "Invalid request" }, 400);
+    if ((await countEvents("push_schedule", user.id, 10)) > 300) return json({ error: "Too many requests" }, 429);
+    await recordEvent("push_schedule", user.id);
+    await ensurePushTables();
+    const subs = await sql<{ endpoint: string; p256dh: string; auth: string }[]>`SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE endpoint = ${endpoint} AND user_id = ${user.id}`;
+    const out: Record<string, unknown> = { device: subs.length > 0 };
+    Object.assign(out, await diagnoseDevice(endpoint));
+    if (subs.length > 0 && body.direct) {
+      try {
+        const status = await sendWebPush(subs[0], { kind: "timer", title: "CatchCount", body: "Проверка: известие, изпратено веднага от сървъра", tag: "catchcount-timer-diag", url: "/" }, await getVapidKeys());
+        out.direct = status;
+        if (status === 404 || status === 410) await sql`DELETE FROM push_subscriptions WHERE endpoint = ${endpoint}`;
+      } catch (e) {
+        out.direct = `грешка: ${(e as Error)?.message || e}`;
+      }
+    }
+    return json(out);
   }
 
   if (action === "subscribe" && req.method === "POST") {

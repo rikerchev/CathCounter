@@ -26,9 +26,11 @@ create table if not exists public.scheduled_pushes (
   body text not null default '',
   tag text,
   sent_at timestamptz,
+  result text,
   created_at timestamptz not null default now(),
   unique (endpoint, grp, key)
 );
+alter table public.scheduled_pushes add column if not exists result text; -- какво е станало със сигнала (показва се от "Проверка" в Настройки)
 create index if not exists idx_scheduled_pushes_due on public.scheduled_pushes (due_at) where sent_at is null;
 alter table public.scheduled_pushes enable row level security; -- без политики: достъп има само сървърът
 

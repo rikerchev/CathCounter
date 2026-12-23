@@ -3,7 +3,7 @@ import { BellRing, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/lib/i18n";
 import { pushStatus, pushSupported } from "@/lib/pushClient";
-import { onTimerPushChange, scheduleTestPush, setTimerPush, timerPushEnabled } from "@/lib/pushSchedule";
+import { diagnoseTimerPush, onTimerPushChange, scheduleTestPush, setTimerPush, timerPushEnabled } from "@/lib/pushSchedule";
 
 // v7.031 - "Сигнали при заключен екран" in the settings page (PWA / browser only): the server sends the signals of the counters,
 // the stages and the rod reminders as a push at their exact moment. Off by default; a test signal in 20 seconds.
@@ -13,6 +13,7 @@ export default function TimerPushCard({ Card, Row }) {
   const [on, setOn] = useState(timerPushEnabled());
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [diag, setDiag] = useState(null);
 
   const refresh = useCallback(async () => {
     setOn(timerPushEnabled());
@@ -52,6 +53,17 @@ export default function TimerPushCard({ Card, Row }) {
     setBusy(false);
   }
 
+  async function check() {
+    setBusy(true);
+    setDiag(["Проверява се..."]);
+    try {
+      setDiag(await diagnoseTimerPush());
+    } catch (e) {
+      setDiag([`Проверката не успя: ${(e && e.message) || "грешка"}`]);
+    }
+    setBusy(false);
+  }
+
   return (
     <Card icon={BellRing} title={t("tp.title")}>
       <Row testId="tp-row" tone={tone} title={t("tp.row")} text={text}>
@@ -64,7 +76,17 @@ export default function TimerPushCard({ Card, Row }) {
             {t("tp.btn.test")}
           </Button>
         )}
+        <Button size="sm" variant="outline" className="min-h-[44px]" disabled={busy} data-testid="tp-check" onClick={check}>
+          Проверка
+        </Button>
       </Row>
+      {diag && (
+        <div className="rounded-lg bg-slate-50 dark:bg-muted p-2 text-xs text-slate-700 dark:text-foreground space-y-0.5" data-testid="tp-diag">
+          {diag.map((l, i) => (
+            <p key={i} className="break-words">{l}</p>
+          ))}
+        </div>
+      )}
       {msg && (
         <p className="px-0.5 text-xs text-slate-700 dark:text-foreground" data-testid="tp-msg">
           {msg}
