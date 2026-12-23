@@ -4,7 +4,7 @@ import { isAdmin } from "../middleware/auth.js";
 import { ensureNotifyColumn } from "../lib/competitionNotify.js";
 import { ensurePushTables, getVapidKeys, sendWebPush } from "../lib/webPush.js";
 import { pauseText } from "../lib/pushText.js";
-import { cleanItems, saveSchedule, runDue, GROUPS } from "../lib/pushSchedule.js";
+import { cleanItems, saveSchedule, runDue, clientClock, GROUPS } from "../lib/pushSchedule.js";
 import type { PushGroup } from "../lib/pushSchedule.js";
 import { countEvents, recordEvent } from "../lib/rateLimit.js";
 import { env } from "../env.js";
@@ -148,7 +148,9 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     // a device that sends too much (a loop in the page) is slowed down: the page itself sends only when something changed
     if ((await countEvents("push_schedule", user.id, 10)) > 300) return json({ error: "Too many requests" }, 429);
     await recordEvent("push_schedule", user.id);
-    const saved = await saveSchedule(user.id, endpoint, group, cleanItems(body.items));
+    // the moments are in the clock of the page; body.now = that clock when the request was made (see saveSchedule)
+    const clientNow = body.now === undefined ? undefined : clientClock(body.now);
+    const saved = await saveSchedule(user.id, endpoint, group, cleanItems(body.items, clientNow ?? Date.now()), clientNow);
     if (!saved) return json({ error: "No subscription" }, 400);
     return json({ ok: true, count: saved.count });
   }

@@ -87,8 +87,12 @@ async function flush(group) {
   const gen = generation;
   const now = Date.now();
   const list = (wanted.get(group) || []).filter((it) => it.ts > now + MIN_AHEAD_MS).sort((a, b) => a.ts - b.ts).slice(0, MAX_ITEMS);
-  const sent = sentSets.get(group) || new Map();
-  if (sameSet(list, sent)) return;
+  // What this page has handed over before (undefined = nothing yet since the page was loaded). The server may still hold the moments of an
+  // EARLIER page (a reload, an update, an app that was closed and opened again): the first time a group is synced in this page it is sent
+  // even when it is empty, otherwise a counter that was reset in between would keep ringing from the server.
+  const known = sentSets.get(group);
+  if (known && sameSet(list, known)) return;
+  const sent = known || new Map();
   const endpoint = await endpointOfDevice().catch(() => null);
   if (!endpoint || gen !== generation) return;
   // what did not move keeps the moment the server already has (a moment is the same one when it moved by less than MOVE_MS)
@@ -97,7 +101,7 @@ async function flush(group) {
     return o && Math.abs(o.ts - it.ts) < MOVE_MS ? { ...it, ts: o.ts } : it;
   });
   try {
-    await base44.push.schedule(endpoint, group, items.map((it) => ({ key: it.key, at: it.ts, title: it.title, body: it.body, tag: it.tag })));
+    await base44.push.schedule(endpoint, group, items.map((it) => ({ key: it.key, at: it.ts, title: it.title, body: it.body, tag: it.tag })), Date.now());
     if (gen !== generation) return;
     sentSets.set(group, new Map(items.map((it) => [it.key, it])));
     lastError = "";
@@ -166,8 +170,10 @@ export async function scheduleTestPush(seconds = 20) {
   if (status !== "on") throw new Error(status === "denied" ? "denied" : "unsupported");
   const endpoint = await endpointOfDevice();
   if (!endpoint) throw new Error("no subscription");
-  const at = Date.now() + seconds * 1000;
-  await base44.push.schedule(endpoint, "test", [{ key: `test${at}`, at, title: "CatchCount", body: "", tag: "catchcount-timer-test" }]);
+  const t = Date.now();
+  const at = t + seconds * 1000;
+  // the second argument "now" is the clock of this phone: the server counts the moment from it, so a phone whose clock is off still gets it on time
+  await base44.push.schedule(endpoint, "test", [{ key: `test${at}`, at, title: "CatchCount", body: "", tag: "catchcount-timer-test" }], t);
   return at;
 }
 

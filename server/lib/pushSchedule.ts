@@ -22,6 +22,8 @@ const FUTURE_MAX_MS = 36 * 3600 * 1000;
 const STALE_MS = 90 * 1000; // a claimed moment that is later than this is dropped (the cron was down): a late "the countdown is over" misleads
 const SEND_EARLY_MS = 400; // the push service needs a moment to deliver: sent a little before
 const MAX_WAIT_MS = 7500;
+const SAME_MOMENT_MS = 1500; // a moment that moved by less than this is the same one (the page resends it)
+const CLIENT_CLOCK_MAX_OFF_MS = 7 * 24 * 3600 * 1000;
 
 export interface ScheduleItem {
   key: string;
@@ -97,7 +99,17 @@ export function cleanItems(raw: unknown, nowMs = Date.now()): ScheduleItem[] {
  * Replaces the moments of one group of one device with `items`. Returns null when the device is not a subscription of this user.
  * A moment that is already sent stays sent (it is not sent again when the page repeats it); the same key with ANOTHER moment is a new one.
  */
-export async function saveSchedule(userId: string, endpoint: string, group: PushGroup, items: ScheduleItem[]): Promise<{ count: number } | null> {
+/**
+ * The moments are in the CLOCK OF THE PAGE (items[].at). clientNowMs = that clock at the moment of the request: the server stores each
+ * moment as "the database's clock now + (at - clientNowMs)", so a phone whose clock is some seconds off (the carrier's time) still
+ * gets its signal when the page itself would have rung. Without clientNowMs the moments are taken as they are.
+ */
+export function clientClock(raw: unknown, serverNow = Date.now()): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && Math.abs(n - serverNow) < CLIENT_CLOCK_MAX_OFF_MS ? Math.round(n) : serverNow;
+}
+
+export async function saveSchedule(userId: string, endpoint: string, group: PushGroup, items: ScheduleItem[], clientNowMs?: number): Promise<{ count: number } | null> {
   await ensureScheduleTable();
   const own = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM push_subscriptions WHERE endpoint = ${endpoint} AND user_id = ${userId}`;
   if (!own[0] || own[0].n === 0) return null;
@@ -108,12 +120,15 @@ export async function saveSchedule(userId: string, endpoint: string, group: Push
     }
     const keys = items.map((i) => i.key);
     await tx`DELETE FROM scheduled_pushes WHERE endpoint = ${endpoint} AND grp = ${group} AND key NOT IN ${tx(keys)}`;
+    // the clock of the database is the one that decides when a moment comes (not the clock of the phone, nor of the function)
+    const [{ db_now }] = await tx<{ db_now: number }[]>`SELECT (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::float8 AS db_now`;
+    const offset = clientNowMs === undefined ? 0 : Number(db_now) - clientNowMs;
     const rows = items.map((i) => ({
       user_id: userId,
       endpoint,
       grp: group,
       key: i.key,
-      due_at: new Date(i.at),
+      due_at: new Date(Math.round(i.at + offset)),
       title: i.title,
       body: i.body,
       tag: i.tag,
@@ -122,8 +137,9 @@ export async function saveSchedule(userId: string, endpoint: string, group: Push
       INSERT INTO scheduled_pushes ${tx(rows, "user_id", "endpoint", "grp", "key", "due_at", "title", "body", "tag")}
       ON CONFLICT (endpoint, grp, key) DO UPDATE SET
         user_id = EXCLUDED.user_id,
-        sent_at = CASE WHEN scheduled_pushes.due_at = EXCLUDED.due_at THEN scheduled_pushes.sent_at ELSE NULL END,
-        due_at = EXCLUDED.due_at, title = EXCLUDED.title, body = EXCLUDED.body, tag = EXCLUDED.tag
+        sent_at = CASE WHEN abs(EXTRACT(EPOCH FROM (scheduled_pushes.due_at - EXCLUDED.due_at))) < ${SAME_MOMENT_MS / 1000} THEN scheduled_pushes.sent_at ELSE NULL END,
+        due_at = CASE WHEN abs(EXTRACT(EPOCH FROM (scheduled_pushes.due_at - EXCLUDED.due_at))) < ${SAME_MOMENT_MS / 1000} THEN scheduled_pushes.due_at ELSE EXCLUDED.due_at END,
+        title = EXCLUDED.title, body = EXCLUDED.body, tag = EXCLUDED.tag
     `;
   });
   return { count: items.length };
@@ -135,6 +151,10 @@ export interface DueResult {
   failed: number;
   removed: number;
   stale: number;
+  /** the worst delay between the moment and the hand-over to the push service, ms (server side only) */
+  lateMs: number;
+  /** how long before the first moment this call started, ms; negative = the call (the cron) came after the moment; null = nothing claimed */
+  leadMs: number | null;
 }
 
 interface DueRow {
@@ -144,6 +164,7 @@ interface DueRow {
   title: string;
   body: string;
   tag: string | null;
+  lead_ms: number; // from the database's clock at the claim: how many ms until the moment (negative = already past)
 }
 
 interface Hooks {
@@ -159,8 +180,9 @@ interface Hooks {
 export async function runDue(hooks: Hooks = {}): Promise<DueResult> {
   const send = hooks.send || sendWebPush;
   const sleep = hooks.sleep || ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const now = hooks.now || Date.now;
-  const res: DueResult = { claimed: 0, sent: 0, failed: 0, removed: 0, stale: 0 };
+  // a monotonic clock: only differences are used (how long this call has been waiting), so a clock of the function that is off or jumps changes nothing
+  const now = hooks.now || (() => performance.now());
+  const res: DueResult = { claimed: 0, sent: 0, failed: 0, removed: 0, stale: 0, lateMs: 0, leadMs: null };
   await ensureScheduleTable();
   const claimed: DueRow[] = await sql<DueRow[]>`
     UPDATE scheduled_pushes SET sent_at = now()
@@ -169,7 +191,7 @@ export async function runDue(hooks: Hooks = {}): Promise<DueResult> {
       WHERE sent_at IS NULL AND due_at <= now() + make_interval(secs => ${LOOK_AHEAD_S})
       ORDER BY due_at LIMIT 100 FOR UPDATE SKIP LOCKED
     )
-    RETURNING id, endpoint, due_at, title, body, tag
+    RETURNING id, endpoint, due_at, title, body, tag, (EXTRACT(EPOCH FROM (due_at - clock_timestamp())) * 1000)::float8 AS lead_ms
   `;
   res.claimed = claimed.length;
   if (claimed.length > 0) {
@@ -177,26 +199,33 @@ export async function runDue(hooks: Hooks = {}): Promise<DueResult> {
     const subs = await sql<PushSubscriptionRow[]>`SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE endpoint IN ${sql(endpoints)}`;
     const subOf = new Map(subs.map((s) => [s.endpoint, s]));
     const keys = await getVapidKeys();
-    // the moments in order; every group of the same moment goes out together
+    // the moments in order; every group of the same moment goes out together. lead = ms from the claim to the moment (the database's clock)
     const byMoment = new Map<number, DueRow[]>();
-    for (const c of [...claimed].sort((a, b) => new Date(a.due_at).getTime() - new Date(b.due_at).getTime())) {
+    for (const c of [...claimed].sort((a, b) => a.lead_ms - b.lead_ms)) {
       const t = new Date(c.due_at).getTime();
       byMoment.set(t, [...(byMoment.get(t) || []), c]);
     }
-    const started = now();
+    const t0 = now();
     for (const [dueMs, group] of byMoment) {
-      if (started - dueMs > STALE_MS) {
+      const lead = Math.min(...group.map((c) => Number(c.lead_ms)));
+      if (res.leadMs === null || lead < res.leadMs) res.leadMs = Math.round(lead);
+      if (-lead > STALE_MS) {
         res.stale += group.length;
         continue;
       }
-      const wait = Math.min(dueMs - SEND_EARLY_MS - now(), MAX_WAIT_MS);
+      const wait = Math.min(lead - SEND_EARLY_MS - (now() - t0), MAX_WAIT_MS);
       if (wait > 0) await sleep(wait);
       await Promise.all(
         group.map(async (c) => {
           const sub = subOf.get(c.endpoint);
           if (!sub) return; // the device is gone
           try {
-            const status = await send(sub, { kind: "timer", title: c.title, body: c.body, tag: c.tag || "catchcount-timer", url: "/" }, keys);
+            // due / sent: the moment it was meant to come and the moment the server handed it to the push service (the test notification of the app
+            // shows them next to the moment the phone got it, to tell a late server from a late phone / push service)
+            const late = Math.round(now() - t0 - lead); // > 0: after the moment, < 0: before it (normally about -400)
+            if (late > res.lateMs) res.lateMs = late;
+            const sentAt = dueMs + late; // the database's clock
+            const status = await send(sub, { kind: "timer", title: c.title, body: c.body, tag: c.tag || "catchcount-timer", url: "/", due: dueMs, sent: sentAt }, keys);
             if (status >= 200 && status < 300) res.sent++;
             else if (status === 404 || status === 410) {
               await sql`DELETE FROM push_subscriptions WHERE endpoint = ${c.endpoint}`;

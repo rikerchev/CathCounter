@@ -198,9 +198,15 @@ self.addEventListener("push", (event) => {
   // v6.020 — "inbox": a message / a scale fish alert of a participant, for the organizer (3 x 1.2 s, stays until touched)
   // v6.061 — "message": a message of an organizer in the inbox of the app (a short double vibration, no pause signal)
   if (data.kind === "timer") {
+    // the test notification of Настройки tells when it was meant to come, when the server handed it over and when this phone got it
+    let body = data.body || "";
+    if (data.tag === "catchcount-timer-test" && data.due && data.sent) {
+      const hms = (ms) => new Date(ms).toLocaleTimeString("bg-BG");
+      body = `Планирано ${hms(data.due)} · сървърът го изпрати ${hms(data.sent)} · телефонът го получи ${hms(Date.now())}`;
+    }
     event.waitUntil(
       self.registration.showNotification(data.title || "CatchCount", {
-        body: data.body || "",
+        body,
         tag: data.tag || "catchcount-timer",
         renotify: true,
         requireInteraction: true,
