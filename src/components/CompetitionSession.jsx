@@ -415,7 +415,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
               onChange={(e) => setManualVal(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && applyManual()}
               inputMode="decimal"
-              placeholder="7:30"
+              placeholder={formatPreset(sessionStore.DEFAULT_QUICK_PRESETS[editSlot])}
               aria-label={t("spot.manualMinutes")}
               className="h-9 text-sm bg-white"
               autoFocus
