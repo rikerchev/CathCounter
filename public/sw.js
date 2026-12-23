@@ -182,6 +182,10 @@ const PAUSE_VIBRATE = [];
 for (let i = 0; i < 10; i++) PAUSE_VIBRATE.push(1200, 300);
 // v6.017 — the race is resumed: 3 x 1.2 s
 const RESUME_VIBRATE = [1200, 300, 1200, 300, 1200, 300];
+// v7.031 - "timer": a signal of a counter / a stage / a rod reminder, sent by the server at its exact moment (server/lib/pushSchedule.ts)
+// for a PWA whose page is frozen with a locked screen. 3 x 0.8 s like the beeps of the page; stays until touched. It does not tell
+// the open page anything (the page has its own beeps) and uses the tag of the page's own notification, so it replaces it.
+const TIMER_VIBRATE = [800, 300, 800, 300, 800];
 
 self.addEventListener("push", (event) => {
   let data = {};
@@ -193,6 +197,22 @@ self.addEventListener("push", (event) => {
   // v6.013 — kind: "pause" | "resume" | "notice" (the message of the organizer, same signal as a pause)
   // v6.020 — "inbox": a message / a scale fish alert of a participant, for the organizer (3 x 1.2 s, stays until touched)
   // v6.061 — "message": a message of an organizer in the inbox of the app (a short double vibration, no pause signal)
+  if (data.kind === "timer") {
+    event.waitUntil(
+      self.registration.showNotification(data.title || "CatchCount", {
+        body: data.body || "",
+        tag: data.tag || "catchcount-timer",
+        renotify: true,
+        requireInteraction: true,
+        silent: false,
+        vibrate: TIMER_VIBRATE,
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        data: { url: data.url || "/" },
+      }),
+    );
+    return;
+  }
   const kind = data.kind === "resume" ? "resume" : data.kind === "notice" ? "notice" : data.kind === "inbox" ? "inbox" : data.kind === "message" ? "message" : "pause";
   const pause = kind !== "resume" && kind !== "inbox" && kind !== "message";
   const title = data.title || "CatchCount";

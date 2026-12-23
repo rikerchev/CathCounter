@@ -18,6 +18,8 @@
 // silent notification for the lock screen / the watch. It is used whenever it exists. "LocalNotifications" (the Capacitor plugin,
 // used by the APKs of 7.022-7.027) stays as the fallback and is still the one that asks for the notifications permission.
 
+import { syncTimerPush } from "@/lib/pushSchedule";
+
 // "cc-alarm": a channel whose sound is played as an ALARM (the wrapper's build step switches the plugin's channel sound from the
 // "notification" to the "alarm" audio usage, see android-wrapper/scripts/prepare-android.mjs): it sounds at the alarm volume even when
 // the phone is on vibrate / silent, like the alarm clock. (v7.026 used "cc-signal", a notification-volume channel: with the phone on
@@ -280,7 +282,11 @@ async function apply(b, group, wanted) {
  */
 export function syncAlarms(group, items) {
   const b = backend();
-  if (!b.n && !b.ln) return;
+  if (!b.n && !b.ln) {
+    // v7.031 - a PWA / a browser: the server sends the signals as a push at their moment (when the user turned it on)
+    syncTimerPush(group, items);
+    return;
+  }
   const wanted = new Map();
   for (const it of items) wanted.set(`${group}|${it.key}`, it);
   chain = chain.then(() => apply(b, group, wanted)).catch(() => {});

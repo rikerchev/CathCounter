@@ -162,6 +162,7 @@ export function useRodTimerMonitor() {
             ts: Date.now() + tm.reminderRemaining * 1000,
             title: "⏰ Време за презареждане!",
             body: `Въдица ${tm.rodId}: таймерът изтече (${tm.reminderMinutes} мин).`,
+            tag: `catchcount-rod-${tm.rodId}`, // v7.031 - the push of the server replaces the page's own notification (same tag)
           })),
       );
 

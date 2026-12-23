@@ -4,6 +4,11 @@ import { isAdmin } from "../middleware/auth.js";
 import { ensureNotifyColumn } from "../lib/competitionNotify.js";
 import { ensurePushTables, getVapidKeys, sendWebPush } from "../lib/webPush.js";
 import { pauseText } from "../lib/pushText.js";
+import { cleanItems, saveSchedule, runDue, GROUPS } from "../lib/pushSchedule.js";
+import type { PushGroup } from "../lib/pushSchedule.js";
+import { countEvents, recordEvent } from "../lib/rateLimit.js";
+import { env } from "../env.js";
+import { timingSafeEqual } from "node:crypto";
 import { saveRaceCopy, applyPushTally } from "./messages.js";
 
 // v6.071 — the push services of the browsers: Chrome / Edge / Samsung (FCM), Firefox, Safari, Windows
@@ -121,7 +126,32 @@ export async function handlePushRoute(req: Request, path: string[], user: AuthUs
     return json({ publicKey: keys.publicKey });
   }
 
+  // v7.031 - called by Supabase Cron (not by a signed-in user): sends the timer signals that are due, see lib/pushSchedule.ts
+  if (action === "due" && req.method === "POST") {
+    const secret = String(env.PUSH_CRON_SECRET || "");
+    if (secret.length < 16) return json({ error: "Not configured" }, 503); // no secret = nothing is ever sent from here
+    const given = Buffer.from((req.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""));
+    const want = Buffer.from(secret);
+    if (given.length !== want.length || !timingSafeEqual(given, want)) return json({ error: "Forbidden" }, 403);
+    return json(await runDue());
+  }
+
   if (!user) return json({ error: "Not authenticated" }, 401);
+
+  // v7.031 - the page of a signed-in user hands over the moments of its timer signals (the whole set of one group; what is not in it is
+  // taken back). Sent as a push at the moment while the phone is locked.
+  if (action === "schedule" && req.method === "POST") {
+    const body = await req.json().catch(() => ({}));
+    const endpoint = typeof body.endpoint === "string" ? body.endpoint : "";
+    const group = String(body.group || "") as PushGroup;
+    if (!endpoint || endpoint.length > 2000 || !(GROUPS as readonly string[]).includes(group)) return json({ error: "Invalid request" }, 400);
+    // a device that sends too much (a loop in the page) is slowed down: the page itself sends only when something changed
+    if ((await countEvents("push_schedule", user.id, 10)) > 300) return json({ error: "Too many requests" }, 429);
+    await recordEvent("push_schedule", user.id);
+    const saved = await saveSchedule(user.id, endpoint, group, cleanItems(body.items));
+    if (!saved) return json({ error: "No subscription" }, 400);
+    return json({ ok: true, count: saved.count });
+  }
 
   if (action === "subscribe" && req.method === "POST") {
     const body = await req.json().catch(() => ({}));

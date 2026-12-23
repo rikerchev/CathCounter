@@ -90,9 +90,10 @@ export function useCompetitionAlerts() {
           body: tt("spot.notifBody").replace("{spot}", `${tt("spot.spot")} ${w.spot}`),
           slot: `cd:${w.cast}`,
           follow: true,
+          tag: w.tag || "catchcount-comp-countdown", // v7.031 - the push of the server replaces the page's own notification (same tag)
         };
       }
-      return { title: w.key === "end" ? tt("sesscomp.finished") : tt(STAGE_TITLE[w.key]), body: tt("sesscomp.title"), slot: `stage:${w.key}`, follow: false };
+      return { title: w.key === "end" ? tt("sesscomp.finished") : tt(STAGE_TITLE[w.key]), body: tt("sesscomp.title"), slot: `stage:${w.key}`, follow: false, tag: `catchcount-comp-${w.key}` };
     }
 
     function playNow() {

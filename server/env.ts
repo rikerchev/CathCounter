@@ -70,6 +70,10 @@ export const env = {
   // acceptable since all it does is run a trivial read-only query.
   CRON_SECRET: optional("CRON_SECRET"),
 
+  // --- v7.031 timer push (server/lib/pushSchedule.ts, POST /api/push/due): the secret that Supabase Cron sends as "Authorization: Bearer <value>".
+  // Without it /api/push/due answers 503 (nothing is sent). A long random value, only in Vercel and in the SQL of the Supabase cron job.
+  PUSH_CRON_SECRET: optional("PUSH_CRON_SECRET"),
+
   // --- v6.083 phone number check (server/lib/phoneLookup.ts): OPTIONAL online check of a new phone number with Veriphone (free key from veriphone.io,
   // 1 000 checks a month). Empty = only the offline check of the format. PHONE_LOOKUP_BLOCK=false = a number reported as not valid is only logged.
   PHONE_LOOKUP_KEY: optional("PHONE_LOOKUP_KEY"),
