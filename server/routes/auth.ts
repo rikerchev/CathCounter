@@ -6,6 +6,7 @@ import { verifyToken } from "../lib/jwt.js";
 import { issueSession, renewSession } from "../lib/sessionPolicy.js";
 import { passwordProblem } from "../lib/passwordPolicy.js";
 import { checkPhone } from "../lib/phone.js";
+import { isDisposableEmail } from "../lib/disposableEmail.js";
 import { phoneAllowedOnline } from "../lib/phoneLookup.js";
 import { randomOtpCode, randomToken, sha256Hex } from "../lib/hash.js";
 import { sendEmail } from "../lib/email.js";
@@ -330,6 +331,10 @@ export async function handleAuthRoute(
     const regIp = clientIp(req);
     if (await isLimited("register", regIp, 10, 60)) return tooMany();
     await recordEvent("register", regIp);
+    // v7.037 - a throw-away address (mailinator, guerrillamail ...) cannot register; the front end shows `error` as it is
+    if (isDisposableEmail(email)) {
+      return json({ error: "Този имейл адрес е за еднократна употреба. Моля, регистрирайте се с Вашия постоянен имейл адрес.", code: "disposable_email" }, 400);
+    }
     // v2.98 — the checkbox is required client-side too (Register.jsx), this
     // is the actual enforcement. A Google sign-in has no registration form
     // of its own to carry a checkbox, so those accounts (and every account
