@@ -20,6 +20,7 @@ export const en = {
     "nav.reservations": "Reservations",
     "nav.adminUsers": "User Management",
     "nav.adminTraffic": "Site Traffic",
+    "nav.adminRegistrations": "Registration attempts",
     "nav.adminSetup": "Integrations Setup",
     "nav.adminTraders": "Traders",
     "nav.approvedTraders": "Traders",

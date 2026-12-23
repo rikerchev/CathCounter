@@ -19,6 +19,7 @@ export const cs = {
   "nav.reservations": "Rezervace",
   "nav.adminUsers": "Správa uživatelů",
   "nav.adminTraffic": "Návštěvnost webu",
+  "nav.adminRegistrations": "Pokusy o registraci",
   "nav.adminSetup": "Nastavení integrací",
   "nav.approveWaterBodies": "Schválit vodní plochy",
   "nav.roleRequests": "Žádosti rolí",

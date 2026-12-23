@@ -20,6 +20,7 @@ export const bg = {
     "nav.reservations": "Резервации",
     "nav.adminUsers": "Управление на потребители",
     "nav.adminTraffic": "Посещаемост на сайта",
+    "nav.adminRegistrations": "Опити за регистрация",
     "nav.adminSetup": "Настройка на интеграциите",
     "nav.adminTraders": "Търговци",
     "nav.approvedTraders": "Търговци",

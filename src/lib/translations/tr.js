@@ -19,6 +19,7 @@ export const tr = {
   "nav.reservations": "Rezervasyonlar",
   "nav.adminUsers": "Kullanıcı yönetimi",
   "nav.adminTraffic": "Site ziyaretleri",
+  "nav.adminRegistrations": "Kayıt denemeleri",
   "nav.adminSetup": "Entegrasyon Ayarları",
   "nav.approveWaterBodies": "Suları onayla",
   "nav.roleRequests": "Rol talepleri",

@@ -7,6 +7,7 @@ import { issueSession, renewSession } from "../lib/sessionPolicy.js";
 import { passwordProblem } from "../lib/passwordPolicy.js";
 import { checkPhone } from "../lib/phone.js";
 import { isDisposableEmail } from "../lib/disposableEmail.js";
+import { logRegistrationAttempt, listRegistrationAttempts, RETENTION_DAYS as ATTEMPT_DAYS, type AttemptResult } from "../lib/registrationAttempts.js";
 import { phoneAllowedOnline } from "../lib/phoneLookup.js";
 import { randomOtpCode, randomToken, sha256Hex } from "../lib/hash.js";
 import { sendEmail } from "../lib/email.js";
@@ -331,9 +332,12 @@ export async function handleAuthRoute(
     const regIp = clientIp(req);
     if (await isLimited("register", regIp, 10, 60)) return tooMany();
     await recordEvent("register", regIp);
+    // v7.038 - every attempt from here on is written down for Администрация -> Опити за регистрация (best effort, never throws)
+    const att = (result: AttemptResult, detail = "") => logRegistrationAttempt(req, { email, full_name, phone, result, detail });
     // v7.037 - a throw-away address (mailinator, guerrillamail ...) cannot register; the front end shows `error` as it is
     if (isDisposableEmail(email)) {
-      return json({ error: "Този имейл адрес е за еднократна употреба. Моля, регистрирайте се с Вашия постоянен имейл адрес.", code: "disposable_email" }, 400);
+      await att("blocked_disposable");
+      return json({ error: "Този имейл адрес е за еднократна употреба. Моля, регистрирайте се с Вашия постоянен имейл адрес. / This is a disposable e-mail address. Please register with your permanent e-mail address.", code: "disposable_email" }, 400);
     }
     // v2.98 — the checkbox is required client-side too (Register.jsx), this
     // is the actual enforcement. A Google sign-in has no registration form
@@ -341,6 +345,7 @@ export async function handleAuthRoute(
     // that existed before v2.98) are instead caught by the app-wide
     // TermsGate.jsx the first time they use the app post-login.
     if (!acceptedTerms) {
+      await att("invalid", "без приети условия");
       return json({ error: "Трябва да приемете общите условия" }, 400);
     }
     // v3.03 — Name + Phone, shown right after the terms checkbox
@@ -348,17 +353,22 @@ export async function handleAuthRoute(
     // registers for always has a direct-contact option (see also
     // Competitions.jsx's auto-fill of these on the first registration).
     if (!full_name || !String(full_name).trim() || !phone || !String(phone).trim()) {
+      await att("invalid", "липсва име или телефон");
       return json({ error: "Име и телефон са задължителни" }, 400);
     }
     // v6.083 — the number must look like a real one (country code, length of the country, no repeated / sequential digits); stored as +359888123456
     const regPhoneCheck = checkPhone(phone);
-    if (!regPhoneCheck.ok) return json({ error: "Invalid phone number", code: "invalid_phone", reason: (regPhoneCheck as { reason: string }).reason }, 400);
+    if (!regPhoneCheck.ok) {
+      await att("invalid", `телефон: ${(regPhoneCheck as { reason: string }).reason}`);
+      return json({ error: "Invalid phone number", code: "invalid_phone", reason: (regPhoneCheck as { reason: string }).reason }, 400);
+    }
 
     const existing = await sql<{ id: string; email_verified: boolean }[]>`
       SELECT id, email_verified FROM users WHERE email = ${email}
     `;
     if (existing.length) {
       if (existing[0].email_verified) {
+        await att("exists");
         return json({ error: "Този имейл вече е регистриран" }, 409);
       }
       // An unverified account for this email already exists — most likely
@@ -373,11 +383,15 @@ export async function handleAuthRoute(
         subject: "Потвърдете имейла си — CatchCount",
         text: `Вашият код за потвърждение е: ${code} (валиден ${OTP_TTL_MINUTES} минути)`,
       });
+      await att("resent");
       return json({ success: true });
     }
 
     // v6.083 — optional online check (only the number leaves; fails open) - after the checks that need no credit
-    if (!(await phoneAllowedOnline(regPhoneCheck.e164))) return json({ error: "Invalid phone number", code: "invalid_phone", reason: "lookup" }, 400);
+    if (!(await phoneAllowedOnline(regPhoneCheck.e164))) {
+      await att("invalid", "телефон: проверката онлайн го отхвърли");
+      return json({ error: "Invalid phone number", code: "invalid_phone", reason: "lookup" }, 400);
+    }
 
     const first = await isFirstUser();
     const passwordHash = await hashPassword(password);
@@ -409,6 +423,7 @@ export async function handleAuthRoute(
     // Best-effort, never blocks registration — see notifyAdminsOfNewUser.
     const referredBy = await resolveReferralLabel({ ref, merchant });
     void notifyAdminsOfNewUser({ email: u.email, full_name: u.full_name, phone: u.phone, referredBy });
+    await att("created");
 
     if (first) {
       await recordLogin(u.id, ipCountry(req));
@@ -870,6 +885,16 @@ export async function handleAuthRoute(
       }
       throw e;
     }
+  }
+
+  // ---- GET /api/auth/registration-attempts?days=1|7|30|90&result=... (admin only) - v7.038 ----
+  if (action === "registration-attempts" && req.method === "GET") {
+    if (!isAdmin(user)) return json({ error: "Forbidden" }, 403);
+    const q = new URL(req.url).searchParams;
+    const d = Number(q.get("days"));
+    const days = [1, 7, 30, ATTEMPT_DAYS].includes(d) ? d : 7;
+    const out = await listRegistrationAttempts(days, q.get("result"));
+    return json({ days, retention_days: ATTEMPT_DAYS, ...out });
   }
 
   // ---- POST /api/auth/invite { email, role } (admin only) ----

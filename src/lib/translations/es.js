@@ -19,6 +19,7 @@ export const es = {
   "nav.reservations": "Reservas",
   "nav.adminUsers": "Gestión usuarios",
   "nav.adminTraffic": "Visitas del sitio",
+  "nav.adminRegistrations": "Intentos de registro",
   "nav.adminSetup": "Configuración de integraciones",
   "nav.approveWaterBodies": "Aprobar aguas",
   "nav.roleRequests": "Solicitudes de roles",

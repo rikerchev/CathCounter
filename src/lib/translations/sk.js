@@ -19,6 +19,7 @@ export const sk = {
   "nav.reservations": "Rezervácie",
   "nav.adminUsers": "Správa používateľov",
   "nav.adminTraffic": "Návštevnosť webu",
+  "nav.adminRegistrations": "Pokusy o registráciu",
   "nav.adminSetup": "Nastavenie integrácií",
   "nav.approveWaterBodies": "Schváliť vodné plochy",
   "nav.roleRequests": "Žiadosti rolí",

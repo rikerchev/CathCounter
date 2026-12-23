@@ -19,6 +19,7 @@ export const uk = {
   "nav.reservations": "Бронювання",
   "nav.adminUsers": "Управління користувачами",
   "nav.adminTraffic": "Відвідуваність сайту",
+  "nav.adminRegistrations": "Спроби реєстрації",
   "nav.adminSetup": "Налаштування інтеграцій",
   "nav.approveWaterBodies": "Затвердження водойм",
   "nav.roleRequests": "Запити на ролі",

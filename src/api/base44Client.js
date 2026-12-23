@@ -299,6 +299,11 @@ export const base44 = {
     navTop: (days) => apiFetch(`/api/analytics/nav-top?days=${days}`),
   },
 
+  // v7.038 - Администрация -> Опити за регистрация (server/lib/registrationAttempts.ts), admin only
+  registrationAttempts: {
+    list: (days, result) => apiFetch(`/api/auth/registration-attempts?days=${days}${result ? `&result=${encodeURIComponent(result)}` : ""}`),
+  },
+
   // v7.008 — Администрация → Имейли (server/routes/adminEmails.ts): e-mails of the administrator to the users who have not opened the app for a while.
   adminEmails: {
     config: (preset) => apiFetch(`/api/admin/emails/config${preset ? `?preset=${encodeURIComponent(preset)}` : ""}`),

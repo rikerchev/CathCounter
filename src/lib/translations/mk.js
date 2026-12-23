@@ -19,6 +19,7 @@ export const mk = {
   "nav.reservations": "Резервации",
   "nav.adminUsers": "Управување корисници",
   "nav.adminTraffic": "Посетеност на сајтот",
+  "nav.adminRegistrations": "Обиди за регистрација",
   "nav.adminSetup": "Поставување интеграции",
   "nav.approveWaterBodies": "Одобрување водоеми",
   "nav.roleRequests": "Барања за улоги",

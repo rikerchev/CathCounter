@@ -19,6 +19,7 @@ export const nl = {
   "nav.reservations": "Reserveringen",
   "nav.adminUsers": "Gebruikersbeheer",
   "nav.adminTraffic": "Sitebezoeken",
+  "nav.adminRegistrations": "Registratiepogingen",
   "nav.adminSetup": "Integraties instellen",
   "nav.approveWaterBodies": "Wateren goedkeuren",
   "nav.roleRequests": "Rolverzoeken",

@@ -45,6 +45,7 @@ const SUBMENU_OF = {
   "/admin-role-requests": "admin",
   "/admin-setup": "admin",
   "/admin-traffic": "admin",
+  "/admin-registrations": "admin",
   "/admin-emails": "admin",
   "/admin-data-export": "admin",
   "/admin-translations": "admin",

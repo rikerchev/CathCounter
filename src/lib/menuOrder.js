@@ -65,7 +65,7 @@ export const DEFAULT_MENU_ORDER = {
     competitions: ["/competition-live", "/leagues"],
     places: ["/water-bodies", "/sector-reservations", "/commercial-venues", "/advertisers"],
     business: ["/water-body-management", "/trader-venues", "/trader-advertisers", "/advertise", "/my-ad-requests"],
-    admin: ["/admin-users", "/admin-role-requests", "/admin-setup", "/admin-traffic", "/admin-emails", "/admin-data-export", "/admin-translations"],
+    admin: ["/admin-users", "/admin-role-requests", "/admin-setup", "/admin-traffic", "/admin-registrations", "/admin-emails", "/admin-data-export", "/admin-translations"],
     adsAdmin: ["/custom-ads", "/admin-ad-slots", "/admin-ad-requests"],
   },
 };

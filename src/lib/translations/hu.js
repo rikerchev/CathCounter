@@ -19,6 +19,7 @@ export const hu = {
   "nav.reservations": "Foglalások",
   "nav.adminUsers": "Felhasználókezelés",
   "nav.adminTraffic": "Oldallátogatottság",
+  "nav.adminRegistrations": "Regisztrációs kísérletek",
   "nav.adminSetup": "Integrációk beállítása",
   "nav.approveWaterBodies": "Vizek jóváhagyása",
   "nav.roleRequests": "Szerepkérelmek",

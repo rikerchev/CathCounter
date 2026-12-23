@@ -19,6 +19,7 @@ export const ro = {
   "nav.reservations": "Rezervări",
   "nav.adminUsers": "Gestionare utilizatori",
   "nav.adminTraffic": "Vizite pe site",
+  "nav.adminRegistrations": "Încercări de înregistrare",
   "nav.adminSetup": "Configurare integrări",
   "nav.approveWaterBodies": "Aprobare bazine",
   "nav.roleRequests": "Cereri roluri",

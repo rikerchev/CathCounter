@@ -37,6 +37,7 @@ import Advertise from './pages/Advertise';
 import CustomAds from './pages/CustomAds';
 import AdminUsers from './pages/AdminUsers';
 import AdminTraffic from './pages/AdminTraffic';
+import AdminRegistrations from './pages/AdminRegistrations';
 import AdminEmails from './pages/AdminEmails';
 import AdminSetup from './pages/AdminSetup';
 import WaterBodies from './pages/WaterBodies';
@@ -151,6 +152,7 @@ const AuthenticatedApp = () => {
           <Route path="/custom-ads" element={<CustomAds />} />
           <Route path="/admin-users" element={<AdminUsers />} />
           <Route path="/admin-traffic" element={<AdminTraffic />} />
+          <Route path="/admin-registrations" element={<AdminRegistrations />} />
           <Route path="/admin-emails" element={<AdminEmails />} />
           <Route path="/admin-setup" element={<AdminSetup />} />
           <Route path="/water-bodies" element={<WaterBodies />} />
