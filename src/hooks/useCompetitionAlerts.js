@@ -74,6 +74,23 @@ export function useCompetitionAlerts() {
   useEffect(() => {
     const scheduled = scheduledRef.current;
     const sounded = soundedRef.current;
+    // v7.036 - a page that was asleep (or has just been opened) may hold a stale counter: it was reset / landed on ANOTHER device meanwhile.
+    // The late "catch-up" signal of a countdown waits until the cloud copy of the session has been looked at (the store polls it when
+    // the page becomes visible), so a counter that is no longer running does not beep. The signals of the running ones are not delayed.
+    const SETTLE_MS = 4000;
+    let settleUntil = Date.now() + SETTLE_MS;
+    let settleTimer = null;
+    function settling() {
+      const left = settleUntil - Date.now();
+      if (left <= 0) return false;
+      if (!settleTimer) {
+        settleTimer = setTimeout(() => {
+          settleTimer = null;
+          sync();
+        }, left + 100);
+      }
+      return true;
+    }
 
     function drop(id, entry) {
       cancelScheduledBeeps(entry.osc);
@@ -110,6 +127,8 @@ export function useCompetitionAlerts() {
       const tt = tRef.current;
       // the timer woke up late (the page was frozen): the beeps scheduled on the audio clock were not heard at the right moment
       const late = Date.now() - entry.ts > LATE_MS;
+      // a late countdown signal right after waking: first let the cloud copy say whether the counter still runs (sync() catches it up)
+      if (late && entry.cast != null && settling()) return;
       if (entry.cast != null) {
         const already = (sounded.get(entry.cast) || 0) >= entry.ts - LATE_MS;
         sounded.set(entry.cast, Date.now());
@@ -157,6 +176,7 @@ export function useCompetitionAlerts() {
         const m = cd.due + k * REPEAT_MS;
         const last = sounded.get(cd.key) || 0;
         if (now - m > LATE_MS && last < m - LATE_MS) {
+          if (settling()) continue; // wait for the cloud copy (see SETTLE_MS)
           sounded.set(cd.key, now);
           if (isNativeApp()) continue; // the system rang it at its moment
           playNow();
@@ -209,6 +229,12 @@ export function useCompetitionAlerts() {
 
     // the page / the audio clock woke up: what is still ahead is scheduled again, what was missed is caught up
     function wake() {
+      settleUntil = Date.now() + SETTLE_MS;
+      try {
+        sessionStore.syncNow();
+      } catch {
+        // the store polls by itself anyway
+      }
       const t = Date.now();
       for (const [id, entry] of [...scheduled]) if (entry.ts > t) drop(id, entry);
       sync();
@@ -230,6 +256,7 @@ export function useCompetitionAlerts() {
       unsubscribe();
       unsubscribeAudio();
       clearInterval(interval);
+      if (settleTimer) clearTimeout(settleTimer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onVisible);
       window.removeEventListener("focus", onVisible);

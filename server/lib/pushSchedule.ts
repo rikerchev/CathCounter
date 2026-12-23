@@ -155,6 +155,8 @@ export interface DueResult {
   failed: number;
   removed: number;
   stale: number;
+  /** moments not sent because the counter / rod reminder is no longer running in the account's session (reset or stopped on another device) */
+  cancelled: number;
   /** the worst delay between the moment and the hand-over to the push service, ms (server side only) */
   lateMs: number;
   /** how long before the first moment this call started, ms; negative = the call (the cron) came after the moment; null = nothing claimed */
@@ -163,12 +165,55 @@ export interface DueResult {
 
 interface DueRow {
   id: string;
+  user_id: string;
+  grp: string;
+  key: string;
+  created_at: Date;
   endpoint: string;
   due_at: Date;
   title: string;
   body: string;
   tag: string | null;
   lead_ms: number; // from the database's clock at the claim: how many ms until the moment (negative = already past)
+}
+
+/**
+ * Is the thing this moment belongs to still going on in the account's session (the one the devices mirror through the cloud)?
+ * true / false, or null = cannot tell (an unknown kind of moment). The moments of a countdown are keyed "c:<c<castId>|p<spot>:<castId>>:<ts>",
+ * of a rod reminder "rod<id>". A counter reset / landed / replaced by a new cast on ANOTHER device makes its old moments false.
+ */
+export function stillGoing(grp: string, key: string, state: any): boolean | null {
+  if (!state || typeof state !== "object") return false; // no live session any more
+  if (grp === "alerts") {
+    let m = /^c:c(\d+):\d+$/.exec(key);
+    if (m) {
+      const c = state.competition;
+      const cd = c && c.enabled ? c.cd : null;
+      return !!(cd && cd.startTs && !cd.landingAt && Number(cd.castId) === Number(m[1]));
+    }
+    m = /^c:p(\d+):(\d+):\d+$/.exec(key);
+    if (m) {
+      const tm = state.spotLog && state.spotLog.timers ? state.spotLog.timers[m[1]] : null;
+      return !!(tm && tm.startTs && !tm.landingAt && Number(tm.castId) === Number(m[2]));
+    }
+    return null;
+  }
+  if (grp === "rods") {
+    const m = /^rod(\d+)$/.exec(key);
+    if (!m) return null;
+    const t = state.rodTimers ? state.rodTimers[m[1]] : null;
+    return !!(t && t.isRunning && Number(t.reminderMinutes) > 0 && !t.reminderTriggered);
+  }
+  return null;
+}
+
+function parseSessionState(text: unknown): any {
+  try {
+    const v = JSON.parse(String(text ?? ""));
+    return v && typeof v === "object" ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 interface Hooks {
@@ -186,7 +231,7 @@ export async function runDue(hooks: Hooks = {}): Promise<DueResult> {
   const sleep = hooks.sleep || ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   // a monotonic clock: only differences are used (how long this call has been waiting), so a clock of the function that is off or jumps changes nothing
   const now = hooks.now || (() => performance.now());
-  const res: DueResult = { claimed: 0, sent: 0, failed: 0, removed: 0, stale: 0, lateMs: 0, leadMs: null };
+  const res: DueResult = { claimed: 0, sent: 0, failed: 0, removed: 0, stale: 0, cancelled: 0, lateMs: 0, leadMs: null };
   await ensureScheduleTable();
   // what happened to a moment, kept in its row (the check in Настройки reads it)
   const note = async (id: string, text: string) => {
@@ -203,9 +248,38 @@ export async function runDue(hooks: Hooks = {}): Promise<DueResult> {
       WHERE sent_at IS NULL AND due_at <= now() + make_interval(secs => ${LOOK_AHEAD_S})
       ORDER BY due_at LIMIT 100 FOR UPDATE SKIP LOCKED
     )
-    RETURNING id, endpoint, due_at, title, body, tag, (EXTRACT(EPOCH FROM (due_at - clock_timestamp())) * 1000)::float8 AS lead_ms
+    RETURNING id, user_id, grp, key, created_at, endpoint, due_at, title, body, tag, (EXTRACT(EPOCH FROM (due_at - clock_timestamp())) * 1000)::float8 AS lead_ms
   `;
   res.claimed = claimed.length;
+  // A counter that was reset / landed on ANOTHER device (or its session closed) must not ring here: look at the account's session in the
+  // cloud, which every device writes. Judged only when that copy is newer than the moment was scheduled (an older copy cannot know it).
+  if (claimed.length > 0) {
+    const verdicts = new Map<string, { state: any; at: number } | null>();
+    const keep: DueRow[] = [];
+    for (const c of claimed) {
+      let v = verdicts.get(c.user_id);
+      if (v === undefined) {
+        try {
+          const rows = await sql<{ session_data: string; is_active: boolean; at: number }[]>`
+            SELECT session_data, is_active, (EXTRACT(EPOCH FROM updated_at) * 1000)::float8 AS at
+            FROM session_syncs WHERE created_by_id = ${c.user_id} ORDER BY updated_at DESC LIMIT 1`;
+          v = rows[0] ? { state: rows[0].is_active ? parseSessionState(rows[0].session_data) : null, at: Number(rows[0].at) } : null;
+        } catch {
+          v = null; // no table / no answer: send as before
+        }
+        verdicts.set(c.user_id, v);
+      }
+      const scheduledAt = new Date(c.created_at).getTime();
+      if (v && v.at > scheduledAt + 1000 && stillGoing(c.grp, c.key, v.state) === false) {
+        res.cancelled++;
+        await note(c.id, "отменен: броячът е нулиран или спрян на друго устройство (сесията в облака вече не го съдържа)");
+        continue;
+      }
+      keep.push(c);
+    }
+    claimed.length = 0;
+    claimed.push(...keep);
+  }
   if (claimed.length > 0) {
     const endpoints = [...new Set(claimed.map((c) => c.endpoint))];
     const subs = await sql<PushSubscriptionRow[]>`SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE endpoint IN ${sql(endpoints)}`;
