@@ -43,6 +43,9 @@ export interface AuthUser {
   // "pending-migration") — that would show up as literal text in
   // Profile.jsx's phone field.
   phone_migration_pending?: boolean;
+  // v7.039 - false = the account has NO password (it was made with Google): App.jsx asks for one once (SetPasswordGate.jsx) so the person can
+  // also sign in with e-mail and password (the Android app cannot use Google sign-in). Never the hash itself.
+  has_password?: boolean;
 }
 
 const BASE_USER_COLUMNS = [
@@ -77,8 +80,11 @@ const PASSWORD_FP_SQL = "left(encode(sha256(convert_to(coalesce(password_hash, '
 // v6.130 — the single-device session id of an ordinary user (see lib/sessionPolicy.ts); the column exists after the migration v6.130-single-device
 const SESSION_SID_SQL = "session_sid AS sess_sid";
 
+// v7.039 - does the account have a password? (true/false only, the hash never leaves the server)
+const HAS_PASSWORD_SQL = "(password_hash IS NOT NULL AND password_hash <> '') AS has_password";
+
 async function selectUser(id: string, skip: OptionalUserColumn[], withSid = true): Promise<{ user: AuthUser; fp: string; sid: string | null } | null> {
-  const columns = [...BASE_USER_COLUMNS, ...OPTIONAL_USER_COLUMNS.filter((c) => !skip.includes(c)), PASSWORD_FP_SQL, ...(withSid ? [SESSION_SID_SQL] : [])];
+  const columns = [...BASE_USER_COLUMNS, ...OPTIONAL_USER_COLUMNS.filter((c) => !skip.includes(c)), PASSWORD_FP_SQL, HAS_PASSWORD_SQL, ...(withSid ? [SESSION_SID_SQL] : [])];
   try {
     const rows = await sql.unsafe<(AuthUser & { pw_fp?: string; sess_sid?: string | null })[]>(
       `SELECT ${columns.join(", ")} FROM users WHERE id = $1`,

@@ -9,6 +9,7 @@ import AppLockPrompt from "@/components/AppLockPrompt";
 import NativeAlarmsCard from "@/components/NativeAlarmsCard";
 import UpdateCard from "@/components/UpdateCard";
 import TimerPushCard from "@/components/TimerPushCard";
+import PasswordCard from "@/components/PasswordCard";
 import { isNativeApp } from "@/lib/nativeAlarms";
 import { useBatteryPrompt } from "@/hooks/useBatteryPrompt";
 import BatteryOptimizationPrompt from "@/components/BatteryOptimizationPrompt";
@@ -288,6 +289,8 @@ export default function AppSettings() {
       <UpdateCard Card={Card} Row={Row} />
 
       {isNativeApp() ? <NativeAlarmsCard Card={Card} Row={Row} /> : <TimerPushCard Card={Card} Row={Row} />}
+
+      <PasswordCard Card={Card} Row={Row} />
 
       <AppLockPrompt open={appLock.open} onOpenChange={(v) => (v ? appLock.setOpen(true) : appLock.dismiss())} platform={appLock.platform} />
       <BatteryOptimizationPrompt open={batteryPrompt.open} onOpenChange={(v) => (v ? batteryPrompt.setOpen(true) : batteryPrompt.dismiss())} />

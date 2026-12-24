@@ -66,6 +66,7 @@ import TermsGate from './components/TermsGate';
 import { termsAcceptanceNeeded } from './lib/termsVersion';
 import PublicLeague from '@/pages/PublicLeague';
 import PhoneGate from './components/PhoneGate';
+import SetPasswordGate from './components/SetPasswordGate';
 
 // v2.68/v2.69 — capture a ?ref=<code> (peer invite) or ?merchant=<type:id>
 // (printed brochure) param as early as possible (module load, before
@@ -121,6 +122,12 @@ const AuthenticatedApp = () => {
   // (admin included) out of the app before then.
   if (isAuthenticated && user && !user.phone && !user.phone_migration_pending) {
     return <PhoneGate />;
+  }
+
+  // v7.039 — an account made with Google has no password; the Android app cannot sign in with Google, so one must be set (once, no "later" —
+  // only "set it" or "sign out"). `has_password` is false only when the server says so; an older answer without it never gates.
+  if (isAuthenticated && user && user.has_password === false) {
+    return <SetPasswordGate />;
   }
 
   // Render the main app

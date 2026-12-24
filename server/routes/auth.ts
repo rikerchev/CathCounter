@@ -106,6 +106,8 @@ function publicUser(u0: AuthUser) {
   // (the sign-in handlers pass the raw database row)
   const { password_hash: _ph, google_id: _gi, session_sid: _ss, ...rest } = u0 as unknown as Record<string, unknown>; // eslint-disable-line @typescript-eslint/no-unused-vars
   const u = rest as unknown as AuthUser;
+  // v7.039 - the sign-in handlers pass the raw row: say only whether there is a password (the /me answer already carries has_password)
+  if (!("has_password" in (u as unknown as Record<string, unknown>))) (u as unknown as Record<string, unknown>).has_password = !!(_ph as string | null | undefined);
   // Never send password_hash/google_id to the client.
   // v3.05 — login (`SELECT *`) and insertNewUser's migration-not-applied
   // fallback both return a raw row that simply has no "phone" key at all
@@ -885,6 +887,32 @@ export async function handleAuthRoute(
       }
       throw e;
     }
+  }
+
+  // ---- POST /api/auth/set-password { password } -> { access_token, user } (v7.039) ----
+  // For an account that has NO password yet (made with Google): the person sets one, so e-mail + password sign-in works too (the Android
+  // app cannot use Google sign-in). An account that already has a password is refused (a change goes through "Забравена парола").
+  // The sign-in token carries a fingerprint of the password, so the answer brings a new token for this device (other devices sign in again).
+  if (action === "set-password" && req.method === "POST") {
+    if (!user) return json({ error: "Not authenticated" }, 401);
+    const { password } = await req.json().catch(() => ({}));
+    if (typeof password !== "string") return json({ error: "Invalid input" }, 400);
+    if (await isLimited("set_password", user.id, 10, 60)) return tooMany();
+    await recordEvent("set_password", user.id);
+    const problem = passwordProblem(password);
+    if (problem) return json({ error: problem }, 400);
+    const cur = await sql<{ password_hash: string | null }[]>`SELECT password_hash FROM users WHERE id = ${user.id}`;
+    if (!cur.length) return json({ error: "Not authenticated" }, 401);
+    if (cur[0].password_hash) return json({ error: "Паролата вече е зададена. За промяна ползвайте „Забравена парола“.", code: "password_exists" }, 409);
+    const hash = await hashPassword(password);
+    // only while there is still no password: two parallel requests cannot overwrite each other
+    const rows = await sql<Array<AuthUser & { password_hash: string | null }>>`
+      UPDATE users SET password_hash = ${hash} WHERE id = ${user.id} AND (password_hash IS NULL OR password_hash = '') RETURNING *
+    `;
+    if (!rows.length) return json({ error: "Паролата вече е зададена. За промяна ползвайте „Забравена парола“.", code: "password_exists" }, 409);
+    const oldTok = verifyToken(((req.headers.get("authorization") || "").match(/^Bearer (.+)$/) || [])[1] || "");
+    const token = await issueSession(rows[0] as never, { remember: oldTok?.rm !== 0 });
+    return json({ access_token: token, user: publicUser(rows[0]) });
   }
 
   // ---- GET /api/auth/registration-attempts?days=1|7|30|90&result=... (admin only) - v7.038 ----

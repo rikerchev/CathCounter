@@ -267,6 +267,12 @@ export const base44 = {
     register: (payload) => apiFetch("/api/auth/register", { method: "POST", body: payload }),
     // v2.98 — see server/routes/auth.ts's "accept-terms" action / TermsGate.jsx.
     acceptTerms: () => apiFetch("/api/auth/accept-terms", { method: "POST" }),
+    // v7.039 - an account made with Google sets a password (e-mail + password sign-in, the Android app); the answer brings a new token
+    setPassword: async (password) => {
+      const data = await apiFetch("/api/auth/set-password", { method: "POST", body: { password }, retry: false });
+      if (data && data.access_token) setToken(data.access_token);
+      return data;
+    },
     verifyOtp: (payload) => apiFetch("/api/auth/verify-otp", { method: "POST", body: payload }),
     resendOtp: (email) => apiFetch("/api/auth/resend-otp", { method: "POST", body: { email } }),
     resetPasswordRequest: (email) =>
