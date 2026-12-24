@@ -72,6 +72,9 @@ export default function AdminUsers() {
   const [activitySearch, setActivitySearch] = useState("");
   const [navOpenId, setNavOpenId] = useState(null); // v7.017 — the user whose opened menus are shown
   const [activityPeriod, setActivityPeriod] = useState("all");
+  // v7.040 — подреждане на списъка: "default" (както идва от сървъра),
+  // "active" (последно активни първо), "registered" (последно регистрирани първо).
+  const [userSort, setUserSort] = useState("default");
 
   useEffect(() => {
     loadUsers();
@@ -206,6 +209,25 @@ export default function AdminUsers() {
     } finally {
       setExportingActivity(false);
     }
+  }
+
+  // v7.040 — време за подреждане. "Последно активен" = последното отваряне на
+  // приложението (last_seen_at), а ако няма такова — последният вход. Без данни = най-отдолу.
+  function timeOf(value) {
+    if (!value) return 0;
+    const n = new Date(value).getTime();
+    return isNaN(n) ? 0 : n;
+  }
+  function sortUsers(list) {
+    if (userSort === "default") return list;
+    const key = userSort === "active"
+      ? (u) => Math.max(timeOf(u.last_seen_at), timeOf(u.last_login_at))
+      : (u) => timeOf(u.created_at);
+    const tie = (u) => timeOf(u.created_at);
+    return list
+      .map((u, i) => ({ u, i }))
+      .sort((a, b) => (key(b.u) - key(a.u)) || (tie(b.u) - tie(a.u)) || (a.i - b.i))
+      .map((x) => x.u);
   }
 
   async function loadUsers() {
@@ -432,6 +454,14 @@ export default function AdminUsers() {
                   ))}
                 </SelectContent>
               </Select>
+              <Select value={userSort} onValueChange={setUserSort}>
+                <SelectTrigger className="min-h-[40px] sm:w-64" data-testid="user-sort"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="default">Подредба: по подразбиране</SelectItem>
+                  <SelectItem value="active">Подредба: последно активни</SelectItem>
+                  <SelectItem value="registered">Подредба: последно регистрирани</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -476,12 +506,12 @@ export default function AdminUsers() {
             </div>
           ) : (
             <div className="space-y-2">
-              {users
+              {sortUsers(users
                 .filter((u) => {
                   const q = activitySearch.trim().toLowerCase();
                   if (!q) return true;
                   return (u.full_name || "").toLowerCase().includes(q) || (u.email || "").toLowerCase().includes(q);
-                })
+                }))
                 .map((u) => {
                 const userRoles = Array.isArray(u.roles) ? u.roles : (u.role && u.role !== "user" ? [u.role] : []);
                 const isAdmin = hasRole(u, "admin");
@@ -528,6 +558,9 @@ export default function AdminUsers() {
                         </p>
                         <p className="text-xs text-slate-400 truncate" title="Последно влизане с парола / код / Google">
                           Последен вход: <span className="text-slate-600 dark:text-foreground">{formatWhen(u.last_login_at)}</span>
+                        </p>
+                        <p className="text-xs text-slate-400 truncate" title="Кога е регистриран акаунтът">
+                          Регистриран: <span className="text-slate-600 dark:text-foreground">{formatWhen(u.created_at)}</span>
                         </p>
                         {/* v3.51 — who referred this user in (peer invite
                             or merchant QR/brochure) and when, if anyone —
