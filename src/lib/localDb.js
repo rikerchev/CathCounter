@@ -97,11 +97,37 @@ export async function deleteCatchLocal(id) {
   });
 }
 
+// v7.041 — a bait / rod / groundbait that belongs to ANOTHER account is never shown. Until now the server gave an
+// administrator every user's items, and the sync copied them into the administrator's local database. The server
+// is fixed; this removes what is already copied: an item with a known owner (created_by_id) that is not the user who is
+// signed in on this device is hidden and deleted from the local store. Items without an owner (made here, not
+// synced yet) are the user's own.
+const LAST_USER_KEY = "catchcount_last_local_user_id"; // set by AuthContext.guardLocalDataForUser
+function localUserId() {
+  try { return localStorage.getItem(LAST_USER_KEY) || null; } catch { return null; }
+}
+export function isForeignBait(item, userId) {
+  return !!userId && !!item && !!item.created_by_id && String(item.created_by_id) !== String(userId);
+}
+async function purgeBaitIds(ids) {
+  try {
+    const store = await tx(BAIT_STORE, "readwrite");
+    ids.forEach((id) => store.delete(id));
+  } catch { /* the next read tries again */ }
+}
+
 export async function getAllBait() {
   const store = await tx(BAIT_STORE, "readonly");
   return new Promise((resolve, reject) => {
     const request = store.getAll();
-    request.onsuccess = () => resolve(request.result || []);
+    request.onsuccess = () => {
+      const all = request.result || [];
+      const uid = isDemoMode() ? null : localUserId();
+      const foreign = all.filter((b) => isForeignBait(b, uid));
+      if (foreign.length === 0) return resolve(all);
+      purgeBaitIds(foreign.map((b) => b.id));
+      resolve(all.filter((b) => !isForeignBait(b, uid)));
+    };
     request.onerror = () => reject(request.error);
   });
 }

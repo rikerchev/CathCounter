@@ -312,7 +312,10 @@ function parseSort(sortParam: string | null): { column: string; dir: "ASC" | "DE
 // for an admin. SessionSync holds each account's live fishing session (timers,
 // rods); the app takes "the active row" from the list, so an admin's list used
 // to contain other users' sessions and could load one of them as its own.
-const ALWAYS_OWNER_SCOPED = new Set(["SessionSync"]);
+// v7.041 — Bait (Инвентар → „Инвентар“: въдици, захранки, стръв…) and UserInventory (Инвентар → „Ръчно въведени“) are
+// personal as well: an administrator used to get EVERY user's rows in the list (and then the app copied them into
+// the admin's own Инвентар). Nobody — the administrator included — sees another angler's inventory.
+const ALWAYS_OWNER_SCOPED = new Set(["SessionSync", "Bait", "UserInventory"]);
 
 // v3.150 — a fishing session nobody has touched for 10 h (no catch recorded,
 // and it started more than 10 h ago) is dead: the app closes it by itself at
@@ -1428,6 +1431,8 @@ export async function handleEntitiesRoute(
     const row = await fetchRow(table, sub);
     if (!row) return json({ error: "Not found" }, 404);
     if (!(await isAllowed(entity, "read", user, row))) return json({ error: "Forbidden" }, 403);
+    // v7.041 — another angler's inventory is not shown to anybody (the administrator included), not even by its id
+    if ((entityName === "Bait" || entityName === "UserInventory") && (row as unknown as Record<string, any>).created_by_id !== user?.id) return json({ error: "Not found" }, 404);
     if (entityName === "SessionSync") await deactivateDeadSessions([row as unknown as Record<string, any>]);
     const one = (await maskRows(entityName, [row as unknown as Record<string, any>], user))[0];
     if (!one) return json({ error: "Not found" }, 404); // v6.091 - a registration that waits for the approval is not shown to others

@@ -13,7 +13,9 @@ function json(body: unknown, status = 200): Response {
 //
 // Deliberately NOT the generic Catch entity endpoint (whose read rule is
 // "owner"): this returns only the fields statistics needs — no user id/name,
-// no notes, no photo, no rod/rig details — and rounds coordinates to 3 decimals
+// no notes, no photo, and nothing about the tackle but what was used to catch
+// (v7.041: bait, groundbait, distance; NO rod / rod model, NO hook size, NO line,
+// NO feeder basket / rig details) — and rounds coordinates to 3 decimals
 // (~100 m), enough to group by water body but not to pinpoint a swim, and
 // blanks a location that is just raw coordinates (would defeat the rounding). The
 // caller's own catches are excluded (the client already has them locally,
@@ -31,7 +33,7 @@ export async function handleCommunityRoute(
     const me = user.id;
     try {
       const rows = await sql`
-        SELECT id, species, bait, hook_size, line, feeder, feeder2, distance,
+        SELECT id, species, bait, feeder, feeder2, distance,
                CASE WHEN location ~ '^[[:space:]]*-?[0-9.]+[[:space:]]*,[[:space:]]*-?[0-9.]+[[:space:]]*$' THEN NULL ELSE location END AS location,
                ROUND(latitude::numeric, 3)::float8 AS latitude,
                ROUND(longitude::numeric, 3)::float8 AS longitude,
@@ -47,7 +49,7 @@ export async function handleCommunityRoute(
       // water_name column not created yet (v3.120 migration not applied) —
       // still serve everything else.
       const rows = await sql`
-        SELECT id, species, bait, hook_size, line, feeder, NULL::text AS feeder2, distance,
+        SELECT id, species, bait, feeder, NULL::text AS feeder2, distance,
                CASE WHEN location ~ '^[[:space:]]*-?[0-9.]+[[:space:]]*,[[:space:]]*-?[0-9.]+[[:space:]]*$' THEN NULL ELSE location END AS location,
                ROUND(latitude::numeric, 3)::float8 AS latitude,
                ROUND(longitude::numeric, 3)::float8 AS longitude,
