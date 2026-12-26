@@ -12,7 +12,7 @@ import RaceTimesFields, { EMPTY_TIMES } from "@/components/RaceTimesFields";
 import LeagueApprovalCard from "@/components/ApprovalSettings";
 import { cleanScoring, regroupError, regroupRegistrations, sectorsOfGroups } from "@/lib/roundSetup";
 import { parseSectorsConfig, sectorsSignature, stringifySectorsConfig } from "@/lib/competitionSectors";
-import { MAX_TEAM_SIZE, MIN_TEAM_SIZE, parseTeamConfig, stringifyTeamConfig } from "@/lib/competitionRounds";
+import { MAX_TEAM_SIZE, MIN_TEAM_SIZE, parseTeamConfig, stringifyTeamConfig, teamRulesOf } from "@/lib/competitionRounds";
 import { parseRaceTimes, stringifyRaceTimes } from "@/lib/competitionLink";
 import { parseCatchResults } from "@/lib/competitionResults";
 import PendingApprovals from "@/components/PendingApprovals";
@@ -59,7 +59,7 @@ export default function LeagueRoundSettings({ comp, onChanged }) {
       const err = regroupError(chosen, newSectors);
       if (err) { toast({ title: t(err), variant: "destructive" }); return; }
     }
-    const nextTeam = team ? stringifyTeamConfig({ size: Math.min(MAX_TEAM_SIZE, Math.max(MIN_TEAM_SIZE, Number(size) || 3)), teams: (tc && tc.teams) || [] }) : "";
+    const nextTeam = team ? stringifyTeamConfig({ size: Math.min(MAX_TEAM_SIZE, Math.max(MIN_TEAM_SIZE, Number(size) || 3)), teams: (tc && tc.teams) || [], ...teamRulesOf(comp.team_config) }) : "";
     // after the draw a competition cannot become a team one (or the other way round), nor change the size of the teams
     if (drawn.length > 0 && stringifyTeamConfig({ ...parseTeamConfig(nextTeam), teams: [] }) !== stringifyTeamConfig({ ...parseTeamConfig(comp.team_config), teams: [] })) {
       toast({ title: t("team.lockedMode"), variant: "destructive" });

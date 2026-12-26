@@ -53,7 +53,7 @@ import DatePicker from "@/components/DatePicker";
 import TeamsDialog from "@/components/TeamsDialog";
 import TeamPlaces from "@/components/TeamPlaces";
 import TeamStandings from "@/components/TeamStandings";
-import { isTeamComp, parseTeamConfig, stringifyTeamConfig, stringifyRoundDraw, MIN_TEAM_SIZE, MAX_TEAM_SIZE } from "@/lib/competitionRounds";
+import { isTeamComp, parseTeamConfig, stringifyTeamConfig, stringifyRoundDraw, teamRulesOf, MIN_TEAM_SIZE, MAX_TEAM_SIZE } from "@/lib/competitionRounds";
 import { drawTeamRounds, ERR_FEW_TEAMS, ERR_MEMBERS, ERR_BOXES, ERR_UNASSIGNED } from "@/lib/teamDraw";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -1365,7 +1365,7 @@ export default function WaterBodyManagement() {
       scoring_system: compForm.scoring_system === "french" ? "french" : "classic",
       // v6.045 — a team competition: the size of a team + the teams (the teams of an edited competition are kept)
       team_config: compForm.team_mode
-        ? stringifyTeamConfig({ size: Math.min(MAX_TEAM_SIZE, Math.max(MIN_TEAM_SIZE, Number(compForm.team_size) || 3)), teams: compEditing ? (parseTeamConfig(compEditing.team_config)?.teams || []) : [] })
+        ? stringifyTeamConfig({ size: Math.min(MAX_TEAM_SIZE, Math.max(MIN_TEAM_SIZE, Number(compForm.team_size) || 3)), teams: compEditing ? (parseTeamConfig(compEditing.team_config)?.teams || []) : [], ...teamRulesOf(compEditing ? compEditing.team_config : null) })
         : "",
     };
     // v6.005 — the times of the race: they become the timers of every participant ("" = none set).

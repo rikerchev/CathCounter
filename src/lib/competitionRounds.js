@@ -23,17 +23,36 @@ export function parseTeamConfig(json) {
     const teams = (Array.isArray(raw.teams) ? raw.teams : [])
       .filter((x) => x && x.id)
       .map((x, i) => ({ id: String(x.id), name: String(x.name || `${i + 1}`), color: String(x.color || TEAM_COLORS[i % TEAM_COLORS.length]) }));
-    return { size, draw: TEAM_DRAW, teams };
+    return { size, draw: TEAM_DRAW, teams, ...cleanRules(raw) };
   } catch {
     return null;
   }
+}
+
+// v7.042 — the conditions of the organizer for the random composition of the teams (ids of registrations):
+//   together: [[id, id, ...], ...]  groups of ANY size (2 .. a team) that must be in one team
+//   apart:    [[id, id, ...], ...]  groups of ANY size: no two of them in one team
+function cleanRules(raw) {
+  const groups = (g) => (Array.isArray(g) ? g : []).filter(Array.isArray).map((x) => [...new Set(x.map(String))]).filter((x) => x.length >= 2);
+  return { together: groups(raw && raw.together), apart: groups(raw && raw.apart) };
+}
+
+// the conditions of a stored team_config, to be carried over when the config is written again (the form of the competition and
+// the settings of a league round write only the size and the teams)
+export function teamRulesOf(json) {
+  const cfg = parseTeamConfig(json);
+  return cfg ? { together: cfg.together, apart: cfg.apart } : { together: [], apart: [] };
 }
 
 export function stringifyTeamConfig(cfg) {
   if (!cfg) return "";
   const size = Math.round(Number(cfg.size));
   if (!Number.isFinite(size) || size < MIN_TEAM_SIZE || size > MAX_TEAM_SIZE) return "";
-  return JSON.stringify({ size, draw: TEAM_DRAW, teams: (cfg.teams || []).map((x) => ({ id: x.id, name: x.name, color: x.color })) });
+  const out = { size, draw: TEAM_DRAW, teams: (cfg.teams || []).map((x) => ({ id: x.id, name: x.name, color: x.color })) };
+  const rules = cleanRules(cfg);
+  if (rules.together.length) out.together = rules.together; // only when there are some: an old config stays byte for byte the same
+  if (rules.apart.length) out.apart = rules.apart;
+  return JSON.stringify(out);
 }
 
 export const isTeamComp = (comp) => !!comp && !!parseTeamConfig(comp.team_config);
