@@ -11,6 +11,7 @@ import { getCatch, deleteCatch } from "@/lib/catchRepository";
 import { getPendingPhotosByCatch, uploadPendingPhoto } from "@/lib/pendingPhotos";
 import { parseCatchDate } from "@/lib/dateUtils";
 import { translateSpecies } from "@/lib/speciesUtils";
+import { catchOriginFor } from "@/lib/backNavigation";
 
 const formatDuration = (s) => {
   if (!s && s !== 0) return "—";
@@ -23,6 +24,8 @@ export default function CatchDetails() {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const id = new URLSearchParams(window.location.search).get("id");
+  // v7.046 — the "Назад" arrow returns to the page the catch was opened from (Сесии, История, Табло …), not always to "История"
+  const backTo = catchOriginFor(window.location.search) || "/catch-history";
   const [catchItem, setCatchItem] = useState(null);
   const [loading, setLoading] = useState(true);
   const [pendingPhotos, setPendingPhotos] = useState([]);
@@ -101,7 +104,7 @@ export default function CatchDetails() {
       <div className="max-w-2xl mx-auto px-4 py-16 text-center">
         <Fish className="w-12 h-12 text-slate-200 mx-auto mb-3" />
         <p className="text-slate-400 font-medium">{t("details.notFound")}</p>
-        <Link to="/catch-history" className="text-cyan-600 text-sm mt-2 inline-block hover:underline">
+        <Link to={backTo} className="text-cyan-600 text-sm mt-2 inline-block hover:underline">
           {t("details.backToHistory")}
         </Link>
       </div>
@@ -128,7 +131,7 @@ export default function CatchDetails() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-4">
-      <Link to="/catch-history" className="inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-700">
+      <Link to={backTo} className="inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-700">
         <ChevronLeft className="w-4 h-4" /> {t("common.back")}
       </Link>
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
   Loader2, MapPin, Thermometer, Wind, Clock, Weight, Trophy,
@@ -18,6 +18,7 @@ import { syncRodCasts } from "@/lib/syncEngine";
 import SessionCalendar from "@/components/SessionCalendar";
 
 import { parseCatchDate } from "@/lib/dateUtils";
+import { saveSessionsView, peekSessionsView, forgetSessionsView, dayKey, dateFromDayKey } from "@/lib/sessionsView";
 import { translateSpecies } from "@/lib/speciesUtils";
 // Grouping logic moved to src/lib/sessions.js so it's shared with the
 // backup/export code (src/lib/photoNaming.js) instead of living only here —
@@ -77,7 +78,7 @@ function formatCatchDuration(s) {
   return `${m}м ${sec}с`;
 }
 
-function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onDeleteSession, onDeleteCatch }) {
+function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onDeleteSession, onDeleteCatch, onOpenCatch }) {
   const startTs = parseDate(session[0]);
   const endTs = parseDate(session[session.length - 1]);
   const durationMs = endTs - startTs;
@@ -201,8 +202,8 @@ function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onD
       {expanded && (
         <div className="divide-y divide-slate-50 border-t border-slate-50">
           {session.map((c) => (
-            <div key={c.id} className="flex items-center gap-3 px-4 py-2.5">
-              <Link to={`/catch-details?id=${c.id}`} className="flex items-center gap-3 flex-1 min-w-0">
+            <div key={c.id} className="flex items-center gap-3 px-4 py-2.5" data-catch-row={c.id}>
+              <Link to={`/catch-details?id=${c.id}`} onClick={() => onOpenCatch && onOpenCatch(c.id)} className="flex items-center gap-3 flex-1 min-w-0">
                 <SpotBadge rod={c.rod} className="w-8 h-8" />
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-slate-700 text-sm truncate">{translateSpecies(c.species, t) || t("common.unknown")}</div>
@@ -260,8 +261,12 @@ export default function Sessions() {
   const [sessions, setSessions] = useState([]);
   const [casts, setCasts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedDate, setSelectedDate] = useState(null);
-  const [expandedIdx, setExpandedIdx] = useState(null);
+  // v7.046 — the session that was open when a catch was opened from it (see lib/sessionsView.js): coming back shows it open again
+  const restored = useRef(undefined);
+  if (restored.current === undefined) restored.current = peekSessionsView();
+  const [selectedDate, setSelectedDate] = useState(() => dateFromDayKey(restored.current?.date));
+  const [expandedKey, setExpandedKey] = useState(() => restored.current?.sessionKey ?? null);
+  const scrolledRef = useRef(false);
   const { toast } = useToast();
 
   const load = useCallback(async () => {
@@ -308,7 +313,7 @@ export default function Sessions() {
         await deleteCatch(c.id);
       }
       toast({ title: t("sessions.deleted") });
-      setExpandedIdx(null);
+      setExpandedKey(null);
       await load();
     } catch {
       toast({ title: t("sessions.deleteFailed"), variant: "destructive" });
@@ -325,6 +330,20 @@ export default function Sessions() {
       toast({ title: t("sessions.deleteFailed"), variant: "destructive" });
     }
   };
+
+  // v7.046 — once the list is drawn: bring the catch that was looked at into view and forget the saved state (it is used once)
+  useEffect(() => {
+    if (loading || scrolledRef.current) return;
+    scrolledRef.current = true;
+    const v = restored.current;
+    if (!v) return;
+    forgetSessionsView();
+    const row = v.catchId ? document.querySelector(`[data-catch-row="${CSS.escape(v.catchId)}"]`) : null;
+    if (row && row.scrollIntoView) row.scrollIntoView({ block: "center" });
+  }, [loading, sessions.length]);
+
+  const sessionKeyOf = (session) => String(session[0].id);
+  const openCatch = (session, catchId) => saveSessionsView({ sessionKey: sessionKeyOf(session), catchId, date: dayKey(selectedDate) });
 
   const sessionDateStrings = new Set(
     sessions.map((s) => new Date(parseDate(s[0])).toDateString())
@@ -377,15 +396,16 @@ export default function Sessions() {
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredSessions.map((session, idx) => (
+          {filteredSessions.map((session) => (
             <SessionCard
-              key={idx}
+              key={sessionKeyOf(session)}
               session={session}
               sessionNumber={sessions.indexOf(session) + 1}
               casts={castsBySession.get(sessions.indexOf(session) + 1)}
               t={t}
-              expanded={expandedIdx === idx}
-              onToggle={() => setExpandedIdx(expandedIdx === idx ? null : idx)}
+              expanded={expandedKey === sessionKeyOf(session)}
+              onToggle={() => setExpandedKey(expandedKey === sessionKeyOf(session) ? null : sessionKeyOf(session))}
+              onOpenCatch={(catchId) => openCatch(session, catchId)}
               onDeleteSession={() => handleDeleteSession(session)}
               onDeleteCatch={handleDeleteCatch}
             />
