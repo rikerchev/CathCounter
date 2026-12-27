@@ -22,7 +22,7 @@ import {
   LayoutDashboard, Timer, History, CalendarRange, BarChart3, MapPin, Trophy, Boxes, User,
   Megaphone, ShieldCheck, Waves, Medal, Settings2, Settings, CalendarCheck, UserCog, FileText, Package,
   ClipboardList, Download, Languages, Store, Mail, ClipboardCheck, Briefcase, Radio, BellRing, BookOpen,
-  Compass, Building2, Landmark, Send, UserPlus,
+  Compass, Building2, Landmark, Send, UserPlus, ListChecks,
 } from "lucide-react";
 import { hasRole, hasAnyRole } from "@/lib/roles";
 import { isMenuItemAllowed } from "@/lib/menuItems";
@@ -45,6 +45,9 @@ export const MENU_ITEMS = [
   { to: "/inventory/my-inventory", labelKey: "nav.manualItems", icon: ClipboardList, group: "prepare", vis: "all" },
 
   // Състезания
+  // v7.044 — "Състезания" is a menu item of its own: the page where an ordinary user finds a competition and registers for it
+  // (before, it was reachable only through the header of the group, which nobody saw as a link).
+  { to: "/competitions", labelKey: "nav.competitionsList", icon: ListChecks, group: "competitions", vis: "all" },
   { to: "/competition-live", labelKey: "nav.competitionLive", icon: Radio, group: "competitions", vis: "all", free: true },
   { to: "/leagues", labelKey: "nav.leagues", icon: Trophy, group: "competitions", vis: "all" },
 
