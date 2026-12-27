@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
-import { ancestorsOf, isAppPage, parentOf } from "@/lib/backNavigation";
+import { ancestorsOf, catchOriginFor, forgetCatchOrigin, isAppPage, parentOf, rememberCatchOrigin } from "@/lib/backNavigation";
 
 // v3.121 — makes the browser/device "back" follow the menu hierarchy (see
 // src/lib/backNavigation.js) instead of the visited-pages history. Renders
@@ -42,6 +42,9 @@ export default function HierarchicalBack() {
   // Menu state to put on the Home entry once a "return to the bottom of the
   // stack" (history.go) has landed there — see the back branch below.
   const pendingStateRef = useRef(null);
+  // v7.045 — set while a "return to the bottom of the stack" (history.go) is under way: the Home it lands on is the target, not a
+  // step back from the page the jump started on (without it, Back from a catch opened on the Табло bounced to the catch again)
+  const jumpingRef = useRef(false);
 
   // 2. give a freshly opened deep page a parent chain underneath it
   useEffect(() => {
@@ -52,6 +55,7 @@ export default function HierarchicalBack() {
     if ((idx ?? 0) > 0 || !isAppPage(location.pathname) || location.pathname === "/") return;
     const chain = ancestorsOf(location.pathname, location.search);
     if (chain.length === 0) return;
+    forgetCatchOrigin(); // v7.045 — a freshly opened deep link has no "came from" page; the default chain is put under it
     // v7.003 — phone: Табло → меню → страница, so Back goes page → menu → Табло
     if (isPhoneView() && chain[0].to === "/" && chain[0].state?.openMenuGroup) chain.unshift({ to: "/", state: null });
     try {
@@ -81,6 +85,17 @@ export default function HierarchicalBack() {
     prevRef.current = { pathname: location.pathname, search: location.search, idx };
     if (!prev || !isAuthenticated) return;
 
+    // v7.045 — remember which page a catch was opened from (Сесии, История, Табло …), so Back returns there
+    if (navType === "PUSH" && location.pathname === "/catch-details" && prev.pathname !== "/edit-catch" && prev.pathname !== "/catch-details") {
+      rememberCatchOrigin(prev.pathname, prev.search, location.search);
+    }
+
+    // Arrived at the bottom Home after a return-to-base without a submenu: nothing more to do.
+    if (jumpingRef.current && navType === "POP" && location.pathname === "/" && (idx ?? 0) === 0 && !pendingStateRef.current) {
+      jumpingRef.current = false;
+      return;
+    }
+
     // Arrived at the bottom Home after a return-to-base: add the submenu state.
     if (
       pendingStateRef.current !== undefined && pendingStateRef.current !== null &&
@@ -88,6 +103,7 @@ export default function HierarchicalBack() {
     ) {
       const st = pendingStateRef.current;
       pendingStateRef.current = null;
+      jumpingRef.current = false;
       if (!location.state?.openMenuGroup) {
         // phone: the menu is a step above the Табло (Back from it shows the Табло); desktop: same screen, no extra step
         if (isPhoneView() && st.openMenuGroup) navigate("/", { state: st });
@@ -107,13 +123,14 @@ export default function HierarchicalBack() {
     const wentBack = idx == null || prev.idx == null ? true : idx < prev.idx;
     if (!wentBack) return; // forward button — leave alone
     if (prev.pathname === location.pathname) return; // same page, only query/state differs
-    const parent = parentOf(prev.pathname, prev.search);
+    const parent = parentOf(prev.pathname, prev.search, prev.pathname === "/catch-details" ? catchOriginFor(prev.search) : null);
     if (!parent) return; // Home (or a non-menu page): normal back
     // The parent is Home and the stack's bottom entry IS Home: go straight to
     // it instead of leaving a second Home above it — otherwise the user would
     // have to press "back" twice to leave the app.
     if (parent.to === "/" && (idx ?? 0) > 0 && isBaseHome()) {
       pendingStateRef.current = parent.state || null;
+      jumpingRef.current = true;
       window.history.go(-idx);
       return;
     }

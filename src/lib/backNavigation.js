@@ -8,8 +8,8 @@
 //     submenu expanded (Home + `openMenuGroup`, see Layout.jsx);
 //   • v7.003 — on a phone that menu is its own step: Back from the menu (the open drawer) shows the Табло
 //     (HierarchicalBack.jsx puts a plain Home under the menu entry);
-//   • a detail page → the list it belongs to (catch details → history,
-//     edit → details);
+//   • a detail page → the page it was opened from (v7.045: catch details opened from "Сесии" go back to
+//     "Сесии", from the Табло back to the Табло, otherwise to "История на уловите"; edit → details);
 //   • any other menu page → Home;
 //   • Home → nothing (back leaves the app, as usual).
 // HierarchicalBack.jsx applies this to the browser's back button.
@@ -75,13 +75,45 @@ export function isAppPage(pathname) {
  * The parent of a page, as `{ to, state }` for navigate(), or null when the
  * page has none (Home) or isn't one of the app's menu pages.
  */
-export function parentOf(pathname, search = "") {
+// v7.045 — where the page of a catch was opened from. HierarchicalBack.jsx writes it when the catch page is opened
+// from another page of the app, and "back" from the catch page (and, one step later, from the page it came from) follows
+// the menu again: catch → Сесии → submenu Дневник → Табло. It is kept per catch id, so an old value never misleads.
+const ORIGIN_KEY = "ccCatchOrigin";
+const NO_ORIGIN = new Set(["/catch-details", "/edit-catch", "/log-catch"]);
+
+export function catchIdOf(search = "") {
+  return new URLSearchParams(search).get("id") || "";
+}
+
+export function rememberCatchOrigin(fromPath, fromSearch, catchSearch) {
+  const id = catchIdOf(catchSearch);
+  if (!id || NO_ORIGIN.has(fromPath) || !isAppPage(fromPath)) return;
+  try { sessionStorage.setItem(ORIGIN_KEY, JSON.stringify({ id, to: `${fromPath}${fromSearch || ""}` })); } catch { /* ignore */ }
+}
+
+export function forgetCatchOrigin() {
+  try { sessionStorage.removeItem(ORIGIN_KEY); } catch { /* ignore */ }
+}
+
+export function catchOriginFor(catchSearch = "") {
+  try {
+    const o = JSON.parse(sessionStorage.getItem(ORIGIN_KEY) || "null");
+    if (o && o.id && o.id === catchIdOf(catchSearch) && typeof o.to === "string") return o.to;
+  } catch { /* ignore */ }
+  return null;
+}
+
+export function parentOf(pathname, search = "", catchOrigin = null) {
   if (!isAppPage(pathname) || pathname === "/") return null;
 
   const group = SUBMENU_OF[pathname];
   if (group) return { to: "/", state: { openMenuGroup: group } };
 
-  if (pathname === "/catch-details") return { to: "/catch-history", state: null };
+  if (pathname === "/catch-details") {
+    // the page the catch was opened from ("/" = the Табло; "/" has no menu state, the parent of a menu page has)
+    if (catchOrigin && catchOrigin !== "/catch-details") return { to: catchOrigin, state: null };
+    return { to: "/catch-history", state: null };
+  }
   if (pathname === "/edit-catch") {
     const id = new URLSearchParams(search).get("id");
     return { to: id ? `/catch-details?id=${encodeURIComponent(id)}` : "/catch-history", state: null };
