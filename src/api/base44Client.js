@@ -16,8 +16,11 @@ import { getPendingReferralCode, getPendingMerchantCode } from "@/lib/referral";
 // v4.035 — demo mode: every request is answered from memory, see src/lib/demo/.
 import { isDemoMode } from "@/lib/demo/demoMode";
 import { demoFetch } from "@/lib/demo/demoServer";
+import { APP_VERSION } from "@/lib/version";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
+// v7.043 - the page tells the server which version of the app it runs (shown to the administrator in Управление на потребители)
+const ME_PATH = `/api/auth/me?cv=${encodeURIComponent(APP_VERSION)}`;
 const TOKEN_KEY = "token";
 
 // Builds an absolute URL for a same-API path — needed by callers that fetch
@@ -230,13 +233,13 @@ export const base44 = {
     isAuthenticated: async () => {
       if (!getToken()) return false;
       try {
-        await apiFetch("/api/auth/me");
+        await apiFetch(ME_PATH);
         return true;
       } catch {
         return false;
       }
     },
-    me: () => apiFetch("/api/auth/me"),
+    me: () => apiFetch(ME_PATH),
     updateMe: (patch) => apiFetch("/api/auth/me", { method: "PUT", body: patch }),
     // v6.130 - `remember` = "Stay signed in" (the default): a longer sign-in for an ordinary user (see lib/authSession.js)
     loginViaEmailPassword: async (email, password, remember = true) => {

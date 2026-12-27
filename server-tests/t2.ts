@@ -1,0 +1,57 @@
+import { sql } from "../server/db.js";
+import { handlePushRoute } from "../server/routes/push.js";
+import { env } from "../server/env.js";
+import { seedPushUsers } from "./_users.js";
+await seedPushUsers();
+let ok = 0, bad = 0;
+const chk = (n: string, c: unknown, x?: unknown) => { if (c) { ok++; console.log("ok  ", n); } else { bad++; console.log("FAIL", n, x === undefined ? "" : JSON.stringify(x).slice(0, 600)); } };
+const A = "11111111-1111-1111-1111-111111111111";
+const user: any = { id: A, email: "a@test.local", role: "user" };
+const EP = "https://fcm.googleapis.com/fcm/send/ROUTE1";
+await sql`DELETE FROM scheduled_pushes`; await sql`DELETE FROM push_subscriptions`; await sql`DELETE FROM rate_events`.catch(() => {});
+const req = (path: string, body: unknown, headers: Record<string, string> = {}) => new Request("http://x/api/push/" + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+const call = async (path: string[], body: unknown, u: any = user, headers: Record<string, string> = {}) => { const r = await handlePushRoute(req(path.join("/"), body, headers), path, u); return { status: r.status, body: await r.json().catch(() => null) as any }; };
+const at = Date.now() + 60000;
+// schedule
+let r = await call(["schedule"], { endpoint: EP, group: "alerts", items: [] }, null);
+chk("schedule: not signed in -> 401", r.status === 401, r);
+r = await call(["schedule"], { endpoint: EP, group: "nope", items: [] });
+chk("schedule: bad group -> 400", r.status === 400, r);
+r = await call(["schedule"], { endpoint: "", group: "alerts", items: [] });
+chk("schedule: no endpoint -> 400", r.status === 400, r);
+r = await call(["schedule"], { endpoint: EP, group: "alerts", items: [{ key: "a", at, title: "T" }] });
+chk("schedule: the device is not subscribed -> 400", r.status === 400 && r.body.error === "No subscription", r);
+r = await call(["subscribe"], { endpoint: EP, keys: { p256dh: "p", auth: "a" } });
+chk("subscribe still works", r.status === 200 && r.body.ok === true, r);
+r = await call(["schedule"], { endpoint: EP, group: "alerts", items: [{ key: "a", at, title: "T", body: "B", tag: "catchcount-spot-2" }, { key: "bad", at: 5, title: "gone" }] });
+chk("schedule: ok, only the valid item kept", r.status === 200 && r.body.count === 1, r);
+chk("schedule: row in the table", (await sql`SELECT title, tag FROM scheduled_pushes WHERE key = 'a'`)[0]?.tag === "catchcount-spot-2");
+r = await call(["schedule"], { endpoint: EP, group: "alerts", items: [] });
+chk("schedule: empty set clears", r.status === 200 && (await sql`SELECT 1 FROM scheduled_pushes`).length === 0, r);
+// rate limit
+await call(["schedule"], { endpoint: EP, group: "alerts", items: [] }); // makes the table
+await sql`INSERT INTO rate_events (kind, key) SELECT 'push_schedule', ${A} FROM generate_series(1, 301)`;
+r = await call(["schedule"], { endpoint: EP, group: "alerts", items: [] });
+chk("schedule: more than 300 in 10 min -> 429", r.status === 429, r);
+// due: secret
+const dueCall = async (headers: Record<string, string>) => call(["due"], {}, null, headers);
+(env as any).PUSH_CRON_SECRET = "";
+r = await dueCall({ authorization: "Bearer whatever-whatever-1234" });
+chk("due: no secret configured -> 503", r.status === 503, r);
+(env as any).PUSH_CRON_SECRET = "short";
+r = await dueCall({ authorization: "Bearer short" });
+chk("due: a too short secret counts as not configured -> 503", r.status === 503, r);
+(env as any).PUSH_CRON_SECRET = "a-long-random-secret-0123456789";
+r = await dueCall({});
+chk("due: no header -> 403", r.status === 403, r);
+r = await dueCall({ authorization: "Bearer a-long-random-secret-012345678X" });
+chk("due: wrong secret (same length) -> 403", r.status === 403, r);
+r = await dueCall({ authorization: "Bearer a-long-random-secret" });
+chk("due: wrong secret (other length) -> 403", r.status === 403, r);
+r = await dueCall({ authorization: "Bearer a-long-random-secret-0123456789" });
+chk("due: the right secret -> 200 with counts (nothing due: no network)", r.status === 200 && r.body.claimed === 0 && r.body.sent === 0, r);
+const get = await handlePushRoute(new Request("http://x/api/push/due", { method: "GET" }), ["due"], null);
+chk("due: GET is not accepted (401 as any other unknown route without a user)", get.status === 401);
+console.log(`\n${ok} ok, ${bad} failed`);
+await sql.end();
+process.exit(bad ? 1 : 0);

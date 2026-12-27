@@ -17,6 +17,8 @@ import { useLanguage } from "@/lib/i18n";
 import { parseMenuItems } from "@/lib/menuItems";
 import MenuGroupDialog from "@/components/MenuGroupDialog";
 import UserNavPanel from "@/components/UserNavPanel";
+import { APP_VERSION } from "@/lib/version";
+import { isOlderVersion } from "@/lib/appVersionCompare";
 import { groupCatchesIntoSessions } from "@/lib/sessions";
 import { parseCatchDate } from "@/lib/dateUtils";
 import { exportWithHints } from "@/lib/excelUtils";
@@ -561,6 +563,12 @@ export default function AdminUsers() {
                         </p>
                         <p className="text-xs text-slate-400 truncate" title="Кога е регистриран акаунтът">
                           Регистриран: <span className="text-slate-600 dark:text-foreground">{formatWhen(u.created_at)}</span>
+                        </p>
+                        {/* v7.043 — the version of the app at the last opening (sent by the page with /api/auth/me). "—" = not recorded yet:
+                            the user has an older app than 7.043 or has not opened it since. */}
+                        <p className="text-xs text-slate-400 truncate" title="Версия на приложението при последното отваряне. Няма запис = стара версия (преди 7.043) или не е отваряно след обновяването.">
+                          Версия: <span data-testid="user-app-version" className={isOlderVersion(u.app_version, APP_VERSION) ? "text-amber-600" : "text-slate-600 dark:text-foreground"}>{u.app_version || "—"}</span>
+                          {isOlderVersion(u.app_version, APP_VERSION) ? <span className="text-amber-600"> (остаряла)</span> : null}
                         </p>
                         {/* v3.51 — who referred this user in (peer invite
                             or merchant QR/brochure) and when, if anyone —

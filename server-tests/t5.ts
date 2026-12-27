@@ -1,0 +1,20 @@
+import { sql } from "../server/db.js";
+import { handlePushRoute } from "../server/routes/push.js";
+import { seedPushUsers } from "./_users.js";
+await seedPushUsers();
+let ok = 0, bad = 0; const chk = (n: string, c: unknown, x?: unknown) => { if (c) { ok++; console.log("ok  ", n); } else { bad++; console.log("FAIL", n, JSON.stringify(x)); } };
+const A = "11111111-1111-1111-1111-111111111111"; const user: any = { id: A, email: "a@test.local", role: "user" };
+const EP = "https://fcm.googleapis.com/fcm/send/ROUTE5";
+await sql`DELETE FROM scheduled_pushes`; await sql`DELETE FROM push_subscriptions`; await sql`DELETE FROM rate_events`;
+const call = async (path: string[], body: unknown) => { const r = await handlePushRoute(new Request("http://x/api/push/" + path.join("/"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), path, user); return { status: r.status, body: await r.json() as any }; };
+await call(["subscribe"], { endpoint: EP, keys: { p256dh: "p", auth: "a" } });
+const phone = Date.now() - 15000; // the phone is 15 s behind
+let r = await call(["schedule"], { endpoint: EP, group: "test", items: [{ key: "a", at: phone + 20000, title: "T" }], now: phone });
+console.log("resp", JSON.stringify(r), (await sql`SELECT count(*) FROM scheduled_pushes`)[0].count);
+const d = Number((await sql`SELECT EXTRACT(EPOCH FROM (due_at - clock_timestamp()))*1000 AS d FROM scheduled_pushes WHERE key='a'`)[0].d);
+chk("route: a phone 15 s behind still gets its moment 20 s from now", r.status === 200 && r.body.count === 1 && Math.abs(d - 20000) < 1500, [r, d]);
+r = await call(["schedule"], { endpoint: EP, group: "test", items: [{ key: "b", at: Date.now() + 20000, title: "T" }] });
+chk("route: without now -> as before (accepted)", r.status === 200 && r.body.count === 1, r);
+r = await call(["schedule"], { endpoint: EP, group: "test", items: [{ key: "c", at: Date.now() + 20000, title: "T" }], now: "garbage" });
+chk("route: garbage now -> the server's clock", r.status === 200 && r.body.count === 1, r);
+console.log(`\n${ok} ok, ${bad} failed`); await sql.end(); process.exit(bad ? 1 : 0);

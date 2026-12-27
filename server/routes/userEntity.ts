@@ -34,7 +34,7 @@ const BASE_COLUMNS = [
   "id", "email", "full_name", "phone", "role", "roles", "country", "menu_group_id",
   "email_verified", "created_at", "updated_at",
 ];
-const OPTIONAL_COLUMNS = ["premium_until", "language", "last_login_at", "last_seen_at"];
+const OPTIONAL_COLUMNS = ["premium_until", "language", "last_login_at", "last_seen_at", "app_version"];
 
 async function withSafeColumns<T>(
   run: (columns: string) => Promise<T>,

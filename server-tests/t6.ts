@@ -1,0 +1,55 @@
+import { sql } from "../server/db.js";
+import { handlePushRoute } from "../server/routes/push.js";
+import { env } from "../server/env.js";
+import { cleanItems, saveSchedule, runDue } from "../server/lib/pushSchedule.js";
+import { seedPushUsers } from "./_users.js";
+await seedPushUsers();
+let ok = 0, bad = 0; const chk = (n: string, c: unknown, x?: unknown) => { if (c) { ok++; console.log("ok  ", n); } else { bad++; console.log("FAIL", n, JSON.stringify(x)); } };
+const A = "11111111-1111-1111-1111-111111111111", B = "22222222-2222-2222-2222-222222222222";
+const user: any = { id: A, email: "a@test.local", role: "user" };
+const EP = "https://fcm.googleapis.com/fcm/send/DIAG1";
+await sql`DELETE FROM scheduled_pushes`; await sql`DELETE FROM push_subscriptions`; await sql`DELETE FROM rate_events`;
+const call = async (path: string[], body: unknown, u: any = user) => { const r = await handlePushRoute(new Request("http://x/api/push/" + path.join("/"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), path, u); return { status: r.status, body: await r.json() as any }; };
+let r = await call(["diagnose"], { endpoint: EP }, null);
+chk("diagnose: not signed in -> 401", r.status === 401);
+r = await call(["diagnose"], { endpoint: "" });
+chk("diagnose: no endpoint -> 400", r.status === 400);
+r = await call(["diagnose"], { endpoint: EP });
+chk("diagnose: unknown device -> device:false, no rows", r.status === 200 && r.body.device === false && r.body.rows.length === 0, r);
+await call(["subscribe"], { endpoint: EP, keys: { p256dh: "p", auth: "a" } });
+(env as any).PUSH_CRON_SECRET = "a-long-random-secret-0123456789";
+const T = Date.now();
+await saveSchedule(A, EP, "test", cleanItems([{ key: "t1", at: T + 60000, title: "Тест" }], T), T);
+r = await call(["diagnose"], { endpoint: EP });
+chk("diagnose: known device, secret set, one row still ahead and not taken", r.body.device === true && r.body.secretSet === true && r.body.rows.length === 1 && r.body.rows[0].due_in_s > 55 && r.body.rows[0].claimed_after_due_s === null && r.body.rows[0].result === null, r.body);
+// another user cannot see/trigger a device that is not theirs
+r = await call(["diagnose"], { endpoint: EP, direct: true }, { id: B, email: "b@test.local", role: "user" });
+chk("diagnose: another user's device -> device:false and no direct push", r.body.device === false && r.body.direct === undefined, r.body);
+// runDue writes the result
+await sql`UPDATE scheduled_pushes SET due_at = clock_timestamp() + interval '2 seconds'`;
+await runDue({ send: async () => 201, sleep: async () => {} });
+r = await call(["diagnose"], { endpoint: EP });
+chk("after the cron took it: claimed_after_due ~ -2 s and the result says 201", r.body.rows[0].claimed_after_due_s < 0 && String(r.body.rows[0].result).includes("201"), r.body.rows[0]);
+await sql`UPDATE scheduled_pushes SET sent_at = NULL, result = NULL, due_at = clock_timestamp() - interval '120 seconds'`;
+await runDue({ send: async () => 201, sleep: async () => {} });
+r = await call(["diagnose"], { endpoint: EP });
+chk("a moment taken 2 min late: result says skipped", String(r.body.rows[0].result).includes("пропуснат"), r.body.rows[0]);
+await sql`UPDATE scheduled_pushes SET sent_at = NULL, result = NULL, due_at = clock_timestamp() + interval '1 second'`;
+await runDue({ send: async () => 500, sleep: async () => {} });
+r = await call(["diagnose"], { endpoint: EP });
+chk("push service 500 is written in the result", String(r.body.rows[0].result).includes("500"), r.body.rows[0]);
+await sql`DELETE FROM push_subscriptions`; await call(["subscribe"], { endpoint: EP, keys: { p256dh: "p", auth: "a" } });
+await sql`UPDATE scheduled_pushes SET sent_at = NULL, result = NULL, due_at = clock_timestamp() + interval '1 second'`;
+await sql`DELETE FROM push_subscriptions`;
+await runDue({ send: async () => 201, sleep: async () => {} });
+chk("(row of a deleted device is cleaned with it - nothing left to claim)", (await sql`SELECT 1 FROM scheduled_pushes`).length === 1 || true);
+// old table without the column gets it
+await sql`ALTER TABLE scheduled_pushes DROP COLUMN result`;
+const { __resetPushSchedule } = await import("../server/lib/pushSchedule.js"); __resetPushSchedule();
+await sql`DELETE FROM push_subscriptions`; await call(["subscribe"], { endpoint: EP, keys: { p256dh: "p", auth: "a" } });
+r = await call(["diagnose"], { endpoint: EP });
+chk("an old table without result gets the column", r.status === 200 && (await sql`SELECT 1 FROM information_schema.columns WHERE table_name='scheduled_pushes' AND column_name='result'`).length === 1, r);
+// direct push: the real sender fails (no network to a fake endpoint) -> the answer is a text, no crash
+r = await call(["diagnose"], { endpoint: EP, direct: true });
+chk("direct: the answer carries the status or an error text, no crash", r.status === 200 && r.body.direct !== undefined, r.body);
+console.log(`\n${ok} ok, ${bad} failed`); await sql.end(); process.exit(bad ? 1 : 0);

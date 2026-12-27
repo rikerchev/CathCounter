@@ -13,11 +13,11 @@ import { addColumns } from "./columns.js";
 //
 // The columns are added on first use if the admin hasn't applied the
 // "v3.163" migration yet (same harmless statement the migration runs).
-const COLUMN_RE = /last_login_at|last_seen_at|last_country/;
+const COLUMN_RE = /last_login_at|last_seen_at|last_country|app_version/;
 
 async function ensureColumns(): Promise<void> {
   // v6.082 — without waiting for the lock of the table of the accounts (lib/columns.ts)
-  await addColumns("users", [{ name: "last_login_at", type: "TIMESTAMPTZ" }, { name: "last_seen_at", type: "TIMESTAMPTZ" }, { name: "last_country", type: "TEXT" }], "userActivity");
+  await addColumns("users", [{ name: "last_login_at", type: "TIMESTAMPTZ" }, { name: "last_seen_at", type: "TIMESTAMPTZ" }, { name: "last_country", type: "TEXT" }, { name: "app_version", type: "TEXT" }], "userActivity");
 }
 
 async function runWithColumnRetry(run: () => Promise<unknown>): Promise<void> {
@@ -46,6 +46,14 @@ export function ipCountry(req: Request): string | null {
   return /^[A-Z]{2}$/.test(c) ? c : null;
 }
 
+// v7.043 - the version of the app the page was loaded with ("7.043"), sent by the page itself with GET /api/auth/me (?cv=).
+// Only a short "number.number" is kept; anything else (or nothing) = null. Shown to the administrator in Управление на потребители
+// to see who still works with an old version of the app.
+export function cleanAppVersion(raw: unknown): string | null {
+  const v = typeof raw === "string" ? raw.trim() : "";
+  return /^\d{1,3}\.\d{1,4}$/.test(v) ? v : null;
+}
+
 export async function recordLogin(userId: string, country: string | null = null): Promise<void> {
   await runWithColumnRetry(
     () => country
@@ -61,8 +69,8 @@ const TOUCH_MEMORY_MS = 10 * 60 * 1000;
 const lastTouched = new Map<string, string>();
 const lastTouchedAt = new Map<string, number>();
 
-export async function touchLastSeen(userId: string, country: string | null = null): Promise<void> {
-  const key = `${country || ""}`;
+export async function touchLastSeen(userId: string, country: string | null = null, version: string | null = null): Promise<void> {
+  const key = `${country || ""}|${version || ""}`;
   const prev = lastTouched.get(userId);
   const stamp = lastTouchedAt.get(userId) || 0;
   if (prev === key && Date.now() - stamp < TOUCH_MEMORY_MS) return;
@@ -72,18 +80,18 @@ export async function touchLastSeen(userId: string, country: string | null = nul
   }
   lastTouched.set(userId, key);
   lastTouchedAt.set(userId, Date.now());
+  // one statement for every combination: a missing country / version (null) never overwrites what is stored;
+  // the row is written when the last "seen" is older than 30 minutes, or the country, or (v7.043) the version of the app changed
   await runWithColumnRetry(
-    () => country
-      ? sql`
-          UPDATE users SET last_seen_at = now(), last_country = ${country}
-          WHERE id = ${userId}
-            AND (last_seen_at IS NULL OR last_seen_at < now() - interval '30 minutes'
-                 OR last_country IS DISTINCT FROM ${country})
-        `
-      : sql`
-          UPDATE users SET last_seen_at = now()
-          WHERE id = ${userId}
-            AND (last_seen_at IS NULL OR last_seen_at < now() - interval '30 minutes')
-        `,
+    () => sql`
+      UPDATE users SET
+        last_seen_at = now(),
+        last_country = COALESCE(${country}::text, last_country),
+        app_version = COALESCE(${version}::text, app_version)
+      WHERE id = ${userId}
+        AND (last_seen_at IS NULL OR last_seen_at < now() - interval '30 minutes'
+             OR (${country}::text IS NOT NULL AND last_country IS DISTINCT FROM ${country}::text)
+             OR (${version}::text IS NOT NULL AND app_version IS DISTINCT FROM ${version}::text))
+    `,
   );
 }

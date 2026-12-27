@@ -1,0 +1,59 @@
+name: Сървърни тестове
+
+# Пуска се при всеки push към main и при pull request: прилага server/schema/schema.sql върху НОВА тестова база (Postgres 16 в контейнер,
+# изчезва след изпълнението) и пуска всички server-tests/t*.ts. Нищо не се свързва с Supabase или catchcount.app.
+# Файлът трябва да лежи в .github/workflows/server-tests.yml (копира се на ръка, защото тази папка не се пише от Claude).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  server-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: cctest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/cctest
+      JWT_SECRET: ci-test-secret-ci-test-secret-123456
+      PUBLIC_APP_URL: http://localhost
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # само пакетите, които ползва сървърът (версиите са като в package.json) + инструментите за тестовете;
+      # package.json и package-lock не се пипат, целият сайт (React) не се инсталира
+      - run: >-
+          npm install --no-save --no-package-lock --no-audit --no-fund
+          postgres@^3.4.5 bcryptjs@^2.4.3 jsonwebtoken@^9.0.2 nodemailer@^6.9.16 @vercel/functions@^2.0.3 @whatwg-node/server@^0.9.0
+          @types/bcryptjs @types/jsonwebtoken @types/nodemailer @types/node@22 tsx@4 typescript@5
+
+      - name: Схема на тестовата база
+        run: |
+          command -v psql >/dev/null || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f server/schema/schema.sql
+
+      - name: Сървърни тестове
+        run: node server-tests/run.mjs
+
+      # Само информативно: при писането на този файл в сървъра имаше 4-5 стари типови грешки (nodemailer, entities.ts, leagueRoundBoxes.ts).
+      # Когато се оправят, махнете continue-on-error.
+      - name: Типова проверка на сървъра (tsc, строга)
+        continue-on-error: true
+        run: npx --no-install tsc -p tsconfig.server.json

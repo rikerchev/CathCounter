@@ -1,0 +1,14 @@
+# Тайни и ключове - никога в хранилището
+.env
+server/.env
+*.jks
+*.keystore
+*.p12
+*.pem
+
+# Генерирани папки
+node_modules/
+dist/
+strix_runs/
+android-wrapper/android/
+.vercel/

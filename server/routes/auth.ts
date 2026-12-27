@@ -16,7 +16,7 @@ import { buildGoogleAuthUrl, exchangeGoogleCode, isGoogleConfigured } from "../l
 import type { AuthUser } from "../middleware/auth.js";
 import { isAdmin } from "../middleware/auth.js";
 import { findRoleGroupId, DEFAULT_GROUP_KEY } from "../lib/roleGroups.js";
-import { ipCountry, recordLogin, touchLastSeen } from "../lib/userActivity.js";
+import { ipCountry, recordLogin, touchLastSeen, cleanAppVersion } from "../lib/userActivity.js";
 import { unsubscribePageText } from "../lib/competitionMailText.js";
 import {
   ensureNotifyColumn, isMissingNotifyColumn, setNotifyCompetitions, verifyUnsubscribeToken,
@@ -756,7 +756,7 @@ export async function handleAuthRoute(
     // v4.002 — the answer must never wait for this bookkeeping: at most 1.5 s, then
     // the user is returned anyway (the UPDATE finishes or fails on its own).
     await Promise.race([
-      touchLastSeen(user.id, ipCountry(req)).catch(() => {}),
+      touchLastSeen(user.id, ipCountry(req), cleanAppVersion(url.searchParams.get("cv"))).catch(() => {}),
       new Promise<void>((resolve) => setTimeout(resolve, 1500)),
     ]);
     return json(publicUser(user));
