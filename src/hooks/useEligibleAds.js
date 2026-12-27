@@ -43,10 +43,19 @@ const PLACEMENT_MAP = {
   "/water-bodies": "water_bodies",
   "/competitions": "competitions",
   "/competition-live": "competitions",
+  "/leagues": "leagues", // v7.047 — "CatchCount League"; its public pages (/league/<id>) use the same placement, see placementForPath()
   "/sector-reservations": "sector_reservations",
   "/advertise": "advertise",
   "/profile": "profile",
 };
+
+// v7.047 — the placement of a page: the menu page itself, the public page of a league (/league/<id>) counts as "CatchCount League",
+// anything else is "all". Exported for the test.
+export function placementForPath(pathname) {
+  if (PLACEMENT_MAP[pathname]) return PLACEMENT_MAP[pathname];
+  if (typeof pathname === "string" && pathname.startsWith("/league/")) return "leagues";
+  return "all";
+}
 
 const EMPTY_ZONES = {
   top: { sourceType: "custom", adUnitId: null, adUnitLayoutKey: null, ads: [] },
@@ -180,7 +189,7 @@ export function useEligibleAds() {
   const { lang } = useLanguage();
   const { isPremium } = usePremium();
   const location = useLocation();
-  const placement = PLACEMENT_MAP[location.pathname] || "all";
+  const placement = placementForPath(location.pathname);
   const { publisherId } = useAdSenseInfo();
 
   const [zones, setZones] = useState(() => (isPremium ? EMPTY_ZONES : getInitialZones(placement, lang)));

@@ -5,6 +5,8 @@ import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
+import AdBanner from "@/components/AdBanner";
+import BottomAdBanner from "@/components/BottomAdBanner";
 import LeagueBoard, { useLeagueData } from "@/components/LeagueBoard";
 import { parseLeagueConfig, leagueCompsFor, leagueStandings, leagueFinance } from "@/lib/league";
 
@@ -126,7 +128,9 @@ export default function PublicLeague() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-sky-50 via-white to-cyan-50 dark:from-background dark:via-background dark:to-background" data-testid="public-league">
+    <div className="min-h-screen bg-gradient-to-b from-sky-50 via-white to-cyan-50 dark:from-background dark:via-background dark:to-background" style={{ paddingBottom: "var(--bottom-ads-h, 0px)" }} data-testid="public-league">
+      {/* v7.047 — the banners of "CatchCount League" (the sponsors of the leagues) are shown here too, not only in the menu */}
+      <AdBanner />
       <div className="max-w-2xl mx-auto px-4 py-6 space-y-5">
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm font-bold text-cyan-700 dark:text-cyan-400">CatchCount League</p>
@@ -151,6 +155,7 @@ export default function PublicLeague() {
           </>
         )}
       </div>
+      <BottomAdBanner />
     </div>
   );
 }

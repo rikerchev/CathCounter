@@ -14,6 +14,7 @@ import MerchantBanner from "@/components/MerchantBanner";
 import PageSaveBar from "@/components/PageSaveBar";
 import { merchantSnapshot, MERCHANT_ENTITY } from "@/lib/merchantBanner";
 import { rotationUiToSeconds, findSlotForPosition, setLastAdSyncAt } from "@/lib/adCache";
+import { dbPlacementFor } from "@/lib/adPlacements";
 
 // v4.025 — "Собствени реклами", redesigned: an ad is only a TITLE. The banners
 // themselves are the merchants attached to it (logo, name, link, description and
@@ -33,6 +34,7 @@ const PLACEMENT_KEYS = {
   bait_inventory: "nav.tackleInventory",
   water_bodies: "nav.waterBodies",
   competitions: "nav.competitions",
+  leagues: "nav.leagues", // v7.047 — banners for "CatchCount League" (the page in the menu and the public page of a league)
   sector_reservations: "nav.sectorReservations",
   advertise: "nav.advertise",
   profile: "nav.profile",
@@ -306,8 +308,8 @@ export default function CustomAdsManager() {
     if (form.language !== "all" && form.countries.length === 0) return toast({ title: "Избери поне една държава" });
     setSaving(true);
     try {
-      const enumKeys = Object.keys(PLACEMENT_KEYS);
-      const firstValid = form.placements.includes("all") ? "all" : form.placements.find((p) => enumKeys.includes(p)) || "all";
+      // v7.047 — `placement` (one value, a fixed list in the database) never gets the menus that exist only in `placements`
+      const firstValid = dbPlacementFor(form.placements, Object.keys(PLACEMENT_KEYS));
       // Refresh every attached merchant from its live record right before saving.
       const merchants = form.merchants.map((m) => {
         const live = poolByKey[`${m.type}:${m.id}`];
