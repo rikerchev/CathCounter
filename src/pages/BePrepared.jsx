@@ -496,7 +496,7 @@ export default function BePrepared() {
               </Button>
               {chartData && (
                 <div className="rounded-xl border border-slate-200 dark:border-border bg-white dark:bg-card px-2 py-2">
-                  <PlanChart data={chartData} sel={chartSel} onSel={setChartSel} title={chartData.fromNow ? t("fa.chart.title") : undefined} />
+                  <PlanChart data={chartData} sel={chartSel} onSel={setChartSel} title={chartData.fromNow ? t("plan.chart.titleNow") : undefined} note={chartData.fromNow ? t("plan.chart.noteNow") : undefined} />
                 </div>
               )}
             </div>

@@ -478,7 +478,9 @@ export function forecastSeries(f, dateStr, bestIds = []) {
   const areas = PERIODS.filter((p) => bestIds.includes(p.id))
     .map((p) => ({ id: p.id, x1: dayStart + p.from * 3600000, x2: Math.min(dayStart + p.to * 3600000, end) }))
     .filter((a) => a.x1 < a.x2);
-  return { points, dayStart, areas, fromNow };
+  // v7.052 — for today: the moment "now" (the current hour) on the chart; the part after it is the forecast for the rest of the day
+  const nowT = fromNow ? utcMs(f.times[nowIdx]) : null;
+  return { points, dayStart, areas, fromNow, nowT };
 }
 
 // ---- saved plans (this device only) -------------------------------------------

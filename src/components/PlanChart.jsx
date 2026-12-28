@@ -96,6 +96,9 @@ export default function PlanChart({ data, sel, onSel, title, note }) {
               <ReferenceArea key={a.id} yAxisId="temp" x1={a.x1} x2={a.x2} fill={dark ? "#34d399" : "#10b981"} fillOpacity={0.16} stroke="none" />
             ))}
             {data.dayStart != null && <ReferenceLine yAxisId="temp" x={data.dayStart} stroke={axisText} strokeDasharray="4 3" />}
+            {data.nowT != null && data.nowT > data.points[0].t && data.nowT < data.points[data.points.length - 1].t && (
+              <ReferenceLine yAxisId="temp" x={data.nowT} stroke={axisText} strokeWidth={2} label={{ value: t("plan.chart.now"), position: "insideTopRight", fill: axisText, fontSize: 10, fontWeight: 700 }} />
+            )}
             <Tooltip content={<ChartTooltip t={t} dark={dark} />} />
             {Object.keys(SERIES).map((k) => (
               <Line
