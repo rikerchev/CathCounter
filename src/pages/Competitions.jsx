@@ -32,6 +32,7 @@ import LeagueView from "@/components/LeagueView";
 import { hasRole } from "@/lib/roles";
 import { canDrawLots } from "@/lib/leagueOrganizer";
 import { checkPhoneText, serverPhoneText, prefillPhone, prefillName, looksLikePhoneOnly } from "@/lib/phoneText";
+import SponsorBanners from "@/components/SponsorBanners";
 
 // v2.83 — fishing_type used to be a fixed enum; competition creation now
 // takes free text instead (see WaterBodyManagement.jsx). Old competitions
@@ -495,6 +496,9 @@ export default function Competitions() {
                         </span>
                       )}
                     </div>
+
+                    {/* v7.048 — the sponsor banner(s) of this competition */}
+                    <SponsorBanners value={c.sponsor_banners} className="mt-3" />
 
                     <div className="grid grid-cols-2 gap-2 mt-3 text-xs text-slate-500 dark:text-muted-foreground">
                       <div className="flex items-center gap-1.5">

@@ -131,7 +131,8 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   // live_all (BOOLEAN): every user may open "Състезание в реално време" of it (NULL = no, only organizer / admin / participants)
   // v6.045 — team_config (TEXT): a team competition - the size of a team and the teams (JSON, see src/lib/competitionRounds.js)
   // v6.048 — league_id (TEXT, the id of a League) + league_round (TEXT, the number of the round): the competition is a round of the league
-  competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system", "team_config", "league_id", "league_round", "approval_mode", "member_list"],
+  // v7.048 — sponsor_banners (TEXT): the sponsor banners of the competition (JSON { seconds, items: [{ name, description, logo_url, logo_size, link, bg }] }, see src/lib/sponsorBanners.js)
+  competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system", "team_config", "league_id", "league_round", "approval_mode", "member_list", "sponsor_banners"],
   // v6.081 — the request of a league to a water body and the answer of its owner (see guardLeagueRound, lib/leagueRound.ts)
   league_rounds: ["expected_participants", "date_from", "date_to", "request_note", "offer_sectors", "offer_date_from", "offer_date_to", "owner_note", "request_sectors", "comp_sectors", "comp_scoring", "comp_times"], // v6.084 - request_sectors: the boxes the organizer holds; v6.097 - the setup of the competition
 };

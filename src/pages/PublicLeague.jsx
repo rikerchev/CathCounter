@@ -7,6 +7,7 @@ import { useLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import AdBanner from "@/components/AdBanner";
 import BottomAdBanner from "@/components/BottomAdBanner";
+import SponsorBanners from "@/components/SponsorBanners";
 import LeagueBoard, { useLeagueData } from "@/components/LeagueBoard";
 import { parseLeagueConfig, leagueCompsFor, leagueStandings, leagueFinance } from "@/lib/league";
 
@@ -151,6 +152,7 @@ export default function PublicLeague() {
                 <Button size="sm" variant="outline" onClick={copy} className="min-h-[36px] text-xs" data-testid="public-copy"><Link2 className="w-3.5 h-3.5 mr-1" /> {copied ? t("lg.pub.copied") : t("lg.pub.copy")}</Button>
               </div>
             </div>
+            <SponsorBanners value={cfg.sponsorBanners} />
             <Body league={league} />
           </>
         )}

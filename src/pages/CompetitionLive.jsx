@@ -25,6 +25,7 @@ import { hasRole } from "@/lib/roles";
 import { latestEvent, competitionEvents, clearedLiveJson } from "@/lib/competitionLink";
 import { markAckManual } from "@/lib/eventAck";
 import { markActivity } from "@/lib/authSession";
+import SponsorBanners from "@/components/SponsorBanners";
 import { canFollow, buildRows, isDrawn, isAssigned, groupBySector, byCatch, rowsByPin, fmtKg } from "@/lib/competitionLive";
 
 // v6.001 — "Състезание в реално време": the results of the participants of an announced competition, live
@@ -534,6 +535,7 @@ export default function CompetitionLive() {
           <div className="rounded-xl bg-white border border-slate-100 dark:bg-card dark:border-border p-3 shadow-sm space-y-1">
             <h2 className="font-bold text-sm text-slate-800 dark:text-foreground">{comp.title}</h2>
             <p className="text-[11px] text-slate-400">{comp.water_body_name || wb?.name || ""}{comp.scoring_system === "french" ? ` · ${t("sc.badge")}` : ""}</p>
+            <SponsorBanners value={comp.sponsor_banners} className="py-1" />
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-muted-foreground">
               <span className="inline-flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {formatDate(comp.date, lang)}</span>
               <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {t("cl.participants")}: {rows.length}</span>

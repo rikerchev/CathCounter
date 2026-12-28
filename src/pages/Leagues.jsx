@@ -7,6 +7,7 @@ import { useLanguage } from "@/lib/i18n";
 import { hasAnyRole, hasRole } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
 import LeagueBoard from "@/components/LeagueBoard";
+import SponsorBanners from "@/components/SponsorBanners";
 import LeagueManager from "@/components/LeagueManager";
 import LeagueJoin from "@/components/LeagueJoin";
 import LeagueChampions from "@/components/LeagueChampions";
@@ -154,6 +155,7 @@ export default function Leagues() {
             {cfg.archived && <LeagueChampions league={l} />}
             {cfg.series && <p className="text-xs text-cyan-700 dark:text-cyan-400" data-testid="league-badge">{cfg.series}{cfg.season ? ` · ${cfg.season}` : ""}{cfg.level ? ` · ${t("lg.div.levelRow").replace("{level}", String(cfg.level))}` : ""}</p>}
           </div>
+          <SponsorBanners value={cfg.sponsorBanners} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => toggle(l.id, "standings")} className="min-h-[36px] text-xs" data-testid="league-standings-btn">
               <ListOrdered className="w-3.5 h-3.5 mr-1" /> {t("lg.standings")}

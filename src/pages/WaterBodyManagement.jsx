@@ -35,6 +35,8 @@ import PendingApprovals from "@/components/PendingApprovals";
 import { canDrawLots } from "@/lib/leagueOrganizer";
 import { needsApproval } from "@/lib/roundApproval";
 import { membersFromText, membersToText, parseMembers, isMemberOf } from "@/lib/memberList";
+import SponsorBannersEditor from "@/components/SponsorBannersEditor";
+import { SPONSOR_SECONDS_DEFAULT, sponsorFormOf, stringifySponsors } from "@/lib/sponsorBanners";
 import DialogSaveBar from "@/components/DialogSaveBar";
 import { CountryFilterSelect, MerchantSearchInput, MerchantRow, MerchantStatusBadge, matchesSearch, sortPendingFirst } from "@/components/MerchantList";
 import { useBannerPreview } from "@/lib/bannerPreview";
@@ -452,7 +454,7 @@ export default function WaterBodyManagement() {
     title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
     conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
     sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
-    visible_all: true, live_all: false, scoring_system: "classic", team_mode: false, team_size: "3", approval_mode: "", member_text: "",
+    visible_all: true, live_all: false, scoring_system: "classic", team_mode: false, team_size: "3", approval_mode: "", member_text: "", sponsors: { seconds: SPONSOR_SECONDS_DEFAULT, items: [] },
     race_times: { settle: "", heavy: "", start: "", end: "" },
   });
   // v2.83 — editing one participant's name/phone/slot/payment status from
@@ -686,7 +688,7 @@ export default function WaterBodyManagement() {
       title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
       conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
       sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
-      visible_all: true, live_all: false, scoring_system: "classic", team_mode: false, team_size: "3", approval_mode: "", member_text: "",
+      visible_all: true, live_all: false, scoring_system: "classic", team_mode: false, team_size: "3", approval_mode: "", member_text: "", sponsors: { seconds: SPONSOR_SECONDS_DEFAULT, items: [] },
     race_times: { settle: "", heavy: "", start: "", end: "" },
     });
     setShowCompForm(true);
@@ -740,7 +742,7 @@ export default function WaterBodyManagement() {
       scoring_system: comp.scoring_system === "french" ? "french" : "classic",
       team_mode: !!parseTeamConfig(comp.team_config), team_size: String(parseTeamConfig(comp.team_config)?.size || 3),
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
-      approval_mode: comp.approval_mode === "manual" ? "manual" : "", member_text: membersToText(comp.member_list),
+      approval_mode: comp.approval_mode === "manual" ? "manual" : "", member_text: membersToText(comp.member_list), sponsors: sponsorFormOf(comp.sponsor_banners),
     });
     setShowCompForm(true);
   }
@@ -775,7 +777,7 @@ export default function WaterBodyManagement() {
       scoring_system: comp.scoring_system === "french" ? "french" : "classic",
       team_mode: !!parseTeamConfig(comp.team_config), team_size: String(parseTeamConfig(comp.team_config)?.size || 3),
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
-      approval_mode: comp.approval_mode === "manual" ? "manual" : "", member_text: membersToText(comp.member_list),
+      approval_mode: comp.approval_mode === "manual" ? "manual" : "", member_text: membersToText(comp.member_list), sponsors: sponsorFormOf(comp.sponsor_banners),
     });
     setShowCompForm(true);
   }
@@ -1379,6 +1381,10 @@ export default function WaterBodyManagement() {
     } else if (compEditing && compEditing.approval_mode) {
       payload.approval_mode = "";
     }
+    // v7.048 — the sponsor banners of the competition ("" = none; the column is written only when used)
+    const sponsorText = stringifySponsors(compForm.sponsors);
+    if (sponsorText) payload.sponsor_banners = sponsorText;
+    else if (compEditing && compEditing.sponsor_banners) payload.sponsor_banners = "";
     try {
       if (compEditing) {
         const drawnRegs = regsFor(compEditing.id).filter((r) => r.assigned_box != null);
@@ -2956,6 +2962,9 @@ export default function WaterBodyManagement() {
                 </div>
               )}
             </div>
+
+            {/* v7.048 — the sponsor banners of this competition (several change every few seconds; not charged for now) */}
+            <SponsorBannersEditor value={compForm.sponsors} onChange={(v) => setCompForm((f) => ({ ...f, sponsors: v }))} testid="comp-sponsors" />
 
             {/* v3.165 — announce the new competition to all users. Only when
                 creating (editing never re-sends); users who switched

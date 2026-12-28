@@ -376,6 +376,8 @@ export const ENTITIES: Record<string, EntityDef> = {
       // Added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
       { name: "approval_mode", type: "string", required: false },
       { name: "member_list", type: "string", required: false },
+      // v7.048 — the sponsor banners of the competition (JSON text; the column is created on first use, see server/routes/entities.ts)
+      { name: "sponsor_banners", type: "string", required: false },
       // v6.048 — CatchCount League: the id of the league (Entity League) and the number of the round in it (TEXT, "1", "2", ...).
       // Added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
       { name: "league_id", type: "string", required: false },

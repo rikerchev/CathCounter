@@ -30,6 +30,7 @@
 import { rankByPenaltyAndWeight, parseCatchResults } from "./competitionResults";
 import { teamStandings } from "./competitionTeams";
 import { competitionFinished } from "./competitionOver";
+import { parseSponsors } from "./sponsorBanners";
 
 export const LEAGUE_SYSTEMS = ["points", "classic", "french", "percent", "weight"];
 export const LEAGUE_STANDINGS = ["individual", "team", "both"];
@@ -112,6 +113,8 @@ export function parseLeagueConfig(json) {
     // v6.103 — the organizer has closed the registration: no new registrations of ordinary users, neither in the league nor in its rounds (not rules)
     registrationClosed: o.registrationClosed === true,
     memberList: parseMemberList(o.memberList),
+    // v7.048 — the sponsor banners of the league ({ seconds, items }; not rules: they may be changed any time, even in the middle of the season)
+    sponsorBanners: parseSponsors(o.sponsorBanners),
     // v6.050 — the version of the regulation (raised by the server on every change of the rules)
     version: Number(o.version) >= 1 ? Math.round(Number(o.version)) : 1,
   };

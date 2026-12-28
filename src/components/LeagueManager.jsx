@@ -15,6 +15,8 @@ import LeagueDivisions from "@/components/LeagueDivisions";
 import LeagueFinance, { FinanceForm } from "@/components/LeagueFinance";
 import { RoundRequestForm, RoundSummary, AcceptOffer } from "@/components/LeagueRoundRequest";
 import { hasRole } from "@/lib/roles";
+import SponsorBannersEditor from "@/components/SponsorBannersEditor";
+import { parseSponsors, sponsorFormOf } from "@/lib/sponsorBanners";
 import {
   LEAGUE_SYSTEMS, LEAGUE_STANDINGS, MAX_LEAGUE_ROUNDS, TIEBREAK_KEYS, leagueLocked, sameRules, parseLeagueConfig, stringifyLeagueConfig, parsePointsText, pointsText,
   leagueCompsFor, leagueWarnings,
@@ -33,6 +35,7 @@ const formOf = (l) => {
     registration: cfg.registration, lateJoin: cfg.lateJoin !== false,
     awards: cfg.awards.map((a) => ({ ...a })),
     finance: { fee: String(cfg.finance.fee || ""), teamFee: String(cfg.finance.teamFee || ""), currency: cfg.finance.currency, prizePct: String(cfg.finance.prizePct), prizesText: cfg.finance.prizes.join(", "), sponsors: cfg.finance.sponsors.map((x) => ({ name: x.name, amount: String(x.amount) })) },
+    sponsors: sponsorFormOf(cfg.sponsorBanners),
     series: cfg.series, season: cfg.season, level: String(cfg.level), promote: String(cfg.promote), relegate: String(cfg.relegate),
   };
 };
@@ -100,7 +103,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
     const payload = {
       name: form.name.trim(),
       rounds_count: Math.min(MAX_LEAGUE_ROUNDS, Math.max(1, Math.round(Number(form.rounds_count)) || 1)),
-      config: stringifyLeagueConfig({ ...cfg, standing: form.standing, system: form.system, points: parsePointsText(form.pointsText), counting: form.counting, best: Number(form.best), tiebreak: form.tbOrder.filter((k) => form.tbOn.includes(k)), registration: form.registration, lateJoin: form.lateJoin, awards: form.awards.filter((a) => a.title.trim()), finance: { fee: form.finance.fee, teamFee: form.finance.teamFee, currency: form.finance.currency, prizePct: form.finance.prizePct, sponsors: form.finance.sponsors, prizes: parsePointsText(form.finance.prizesText) }, series: form.series, season: form.season, level: Number(form.level), promote: Number(form.promote), relegate: Number(form.relegate) }),
+      config: stringifyLeagueConfig({ ...cfg, sponsorBanners: parseSponsors(form.sponsors), standing: form.standing, system: form.system, points: parsePointsText(form.pointsText), counting: form.counting, best: Number(form.best), tiebreak: form.tbOrder.filter((k) => form.tbOn.includes(k)), registration: form.registration, lateJoin: form.lateJoin, awards: form.awards.filter((a) => a.title.trim()), finance: { fee: form.finance.fee, teamFee: form.finance.teamFee, currency: form.finance.currency, prizePct: form.finance.prizePct, sponsors: form.finance.sponsors, prizes: parsePointsText(form.finance.prizesText) }, series: form.series, season: form.season, level: Number(form.level), promote: Number(form.promote), relegate: Number(form.relegate) }),
     };
     setSaving(true);
     try {
@@ -299,6 +302,7 @@ export default function LeagueManager({ league, user, onSaved, onDeleted, onCopi
           </div>
           <p className="text-[11px] text-slate-400">{t("lg.div.hint")}</p>
         </div>
+        <SponsorBannersEditor value={form.sponsors} onChange={(v) => set({ sponsors: v })} testid="league-sponsors" />
         <p className="text-[11px] text-slate-400">{t("lg.missedHint")}</p>
         {league && <p className="text-[11px] text-slate-500" data-testid="league-version">{t("lg.version")}: {cfgNow.version}</p>}
         {cfgNow.archived && <p className="text-xs text-slate-600 dark:text-muted-foreground flex items-start gap-1" data-testid="league-archived-note"><Archive className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {t("lg.arch.note")}</p>}

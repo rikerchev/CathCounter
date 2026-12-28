@@ -18,6 +18,7 @@ import { canSee, canFollow, isVisibleAll } from "@/lib/competitionLive";
 import { needsApproval } from "@/lib/roundApproval";
 import { competitionFinished } from "@/lib/competitionOver";
 import { CalendarLegend, markProps, MARK_CSS } from "@/components/CompDayMarker";
+import SponsorBanners from "@/components/SponsorBanners";
 import { checkPhoneText, serverPhoneText, prefillPhone, prefillName, looksLikePhoneOnly } from "@/lib/phoneText";
 
 // v6.038 — "Състезание в реално време": the competitions are opened by the date in the calendar and the filters by
@@ -246,6 +247,7 @@ export default function CompetitionFinder({ competitions, registrations, waterBo
                     <span className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-600 dark:bg-accent dark:text-muted-foreground whitespace-nowrap" data-testid="cf-hidden"><EyeOff className="w-3 h-3" /> {t("cf.hidden")}</span>
                   )}
                 </div>
+                <SponsorBanners value={c.sponsor_banners} />
                 <div className="grid grid-cols-2 gap-2 text-xs text-slate-500 dark:text-muted-foreground">
                   <div className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5" /> {fmtDateTime(c.date)}</div>
                   <div className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5" /> {t("comp.participants")}: {n.main}/{c.max_participants}</div>
