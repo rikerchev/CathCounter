@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { base44 } from "@/api/base44Client";
 import CompetitionPanel from "@/components/CompetitionPanel";
+import { useFipsRestrictedLink } from "@/hooks/useFipsRestricted"; // v7.051
 import CompetitionLink from "@/components/CompetitionLink";
 import { activateCompetitionAlerts } from "@/lib/compPush";
 import CompetitionSession from "@/components/CompetitionSession";
@@ -229,10 +230,19 @@ export default function ActiveSession() {
   }, []);
   const castsSinceCatchRef = useRef(0);
   const lastAdviceFetchRef = useRef(0);
+  // v7.051 — "the device by the rules of FIPS": in the race of such a competition the app gives NO advice (no weather cards, no
+  // analysis of the spots, no "Съвет" button) - the rules ban any outside help (see lib/fipsDevice.js)
+  const fipsOn = useFipsRestrictedLink(competition.link);
+  const fipsRef = useRef(fipsOn);
+  fipsRef.current = fipsOn;
+  useEffect(() => {
+    if (fipsOn) { setAdviceList([]); setAnalysisOpen(false); }
+  }, [fipsOn]);
 
   // v3.183 — kind "manual": the "Съвет" button — a fresh analysis on request. Resolves
   // to true when a card was shown.
   const runAdvice = useCallback(async (kind) => {
+    if (fipsRef.current) return false; // v7.051
     if (weatherLat == null || weatherLng == null) return false;
     const online = typeof navigator === "undefined" || navigator.onLine !== false;
     if (kind === "change" && (!online || Date.now() - lastAdviceFetchRef.current < 5 * 60 * 1000)) return false;
@@ -678,7 +688,7 @@ export default function ActiveSession() {
     setAnalysisOpen(false);
     setAdviceCloseTick((n) => n + 1);
   };
-  const renderFishAdvice = (analysisOn = false) => (
+  const renderFishAdvice = (analysisOn = false) => fipsOn ? null : (
     <FishAdvice
       items={adviceList}
       onDismiss={(id) => setAdviceList((list) => list.filter((x) => x.id !== id))}
@@ -732,7 +742,7 @@ export default function ActiveSession() {
       <div className="flex items-stretch gap-2">
         {competitionSwitch}
         {competition.enabled && <CompetitionPanel competition={competition} />}
-        {adviceButton}
+        {!fipsOn && adviceButton}
       </div>
 
       {/* v6.003 — Competition mode: the competition the angler takes part in; his catch goes to it by itself.
@@ -749,7 +759,7 @@ export default function ActiveSession() {
         <>
           {/* v4.001 — competition: the shared countdown, the spots and the statistics
               (v4.004 — the time of the running period is in the top row) */}
-          <CompetitionSession competition={competition} rods={rods} onLandFish={handleLandFish} showAnalysis={analysisOpen} onCloseAnalysis={() => setAnalysisOpen(false)} onCloseAll={closeAllAdvice} afterAnalysis={renderFishAdvice} closeTick={adviceCloseTick} onShownChange={setAnalysisVisible} />
+          <CompetitionSession competition={competition} rods={rods} onLandFish={handleLandFish} showAnalysis={analysisOpen} onCloseAnalysis={() => setAnalysisOpen(false)} onCloseAll={closeAllAdvice} afterAnalysis={renderFishAdvice} closeTick={adviceCloseTick} onShownChange={setAnalysisVisible} noAdvice={fipsOn} />
           {/* v6.004 — the chosen competition, the box and the live catch: right under the table of the catch */}
           {competition.link && <CompetitionLink competition={competition} />}
           {/* the preparation (spots, groundbait, bait) is lower, out of the way of the quick work */}

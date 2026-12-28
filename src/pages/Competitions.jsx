@@ -23,6 +23,8 @@ import { downloadStandingsImage, downloadParticipantsImage } from "@/lib/standin
 import DialogSaveBar from "@/components/DialogSaveBar";
 import ComposeMessageDialog from "@/components/ComposeMessageDialog";
 import { canSee, canFollow } from "@/lib/competitionLive";
+import { fipsRestricted } from "@/lib/fipsDevice";
+import { useFipsNow } from "@/hooks/useFipsRestricted"; // v7.051
 import { needsApproval } from "@/lib/roundApproval";
 import { competitionFinished } from "@/lib/competitionOver";
 import { isTeamComp } from "@/lib/competitionRounds";
@@ -53,6 +55,8 @@ function formatDate(d, lang) {
 export default function Competitions() {
   const { toast } = useToast();
   const { user } = useAuth();
+  const fipsNow = useFipsNow(); // v7.051 - the device by the rules of FIPS: the standings are hidden during the race
+
   const { t, lang } = useLanguage();
   const [searchParams] = useSearchParams();
   const waterBodyFilter = searchParams.get("water_body");
@@ -546,7 +550,10 @@ export default function Competitions() {
                           one recorded result, so an empty/useless button
                           doesn't clutter competitions nobody has weighed in
                           for yet. */}
-                      {standings.length > 0 && (
+                      {standings.length > 0 && fipsRestricted(c, hasRole(user, "admin") || (!!user?.id && c.created_by_id === user.id), fipsNow) && (
+                        <p className="text-[11px] text-slate-500 text-center" data-testid="fips-standings-hidden">{t("fips.standingsHidden")}</p>
+                      )}
+                      {standings.length > 0 && !fipsRestricted(c, hasRole(user, "admin") || (!!user?.id && c.created_by_id === user.id), fipsNow) && (
                         <Button
                           variant="outline"
                           onClick={() => setStandingsFor(c)}
@@ -651,7 +658,7 @@ export default function Competitions() {
                                       {t("comp.totalWeight")}: {totalCatchWeight(combinedResults(r))} {t("comp.kg")}
                                     </span>
                                   )}
-                                  {rankedMap.has(r.id) && (
+                                  {rankedMap.has(r.id) && !fipsRestricted(c, hasRole(user, "admin") || (!!user?.id && c.created_by_id === user.id), fipsNow) && ( // v7.051 - the place depends on the results of the others
                                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400">
                                       {t("comp.standings")} #{rankedMap.get(r.id).rank} · {rankedMap.get(r.id).penalty} {t("comp.pointsUnit")}
                                     </span>

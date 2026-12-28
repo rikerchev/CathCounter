@@ -367,6 +367,9 @@ export const ENTITIES: Record<string, EntityDef> = {
       // added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
       { name: "visible_all", type: "boolean", required: false },
       { name: "live_all", type: "boolean", required: false },
+      // v7.051 — "the device by the rules of FIPS": during the race a participant sees no results of the others and gets no advice
+      // (NULL = no). The column is added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
+      { name: "fips_device", type: "boolean", required: false },
       // v6.039 — the system of scoring: "classic" (NULL = classic) or "french" (src/lib/frenchScoring.js)
       { name: "scoring_system", type: "string", required: false },
       // v6.045 — a team competition: { size, draw, teams: [{ id, name, color }] } (JSON text, "" = not a team competition),

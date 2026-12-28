@@ -26,6 +26,7 @@ import { latestEvent, competitionEvents, clearedLiveJson } from "@/lib/competiti
 import { markAckManual } from "@/lib/eventAck";
 import { markActivity } from "@/lib/authSession";
 import SponsorBanners from "@/components/SponsorBanners";
+import { useFipsRestricted } from "@/hooks/useFipsRestricted"; // v7.051
 import { canFollow, buildRows, isDrawn, isAssigned, groupBySector, byCatch, rowsByPin, fmtKg } from "@/lib/competitionLive";
 
 // v6.001 — "Състезание в реално време": the results of the participants of an announced competition, live
@@ -279,6 +280,8 @@ export default function CompetitionLive() {
   // the standings, the boxes, the list of the participants - without the pause, the draw, the times, the inbox and the other panels of the organizer.
   const leagueOfComp = comp && comp.league_id ? leagues.find((l) => l.id === comp.league_id) : null;
   const canManage = !!comp && (isAdmin || (!!user?.id && (leagueOfComp ? leagueOfComp.created_by_id === user.id : (comp.created_by_id ? comp.created_by_id === user.id : wb?.created_by_id === user.id))));
+  // v7.051 - "the device by the rules of FIPS": during the race a participant sees nothing about the others here (the organizer and the administrator see everything)
+  const fipsOn = useFipsRestricted(comp, canManage);
   // v6.092 - the draw of a round of a league: the organizer of the league (and the administrator)
   const canDraw = !!comp && !!comp.league_id && canDrawLots(comp, leagues, user, isAdmin);
   // v6.107 - the same card with the button "Тегли жребий" in EVERY competition: a round of a league - its organizer; any other - its organizer / the owner of the water body
@@ -539,7 +542,7 @@ export default function CompetitionLive() {
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-muted-foreground">
               <span className="inline-flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {formatDate(comp.date, lang)}</span>
               <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {t("cl.participants")}: {rows.length}</span>
-              <span className="inline-flex items-center gap-1"><Scale className="w-3.5 h-3.5" /> {weighed} · {fmtKg(totalKg)} {t("comp.kg")}</span>
+              {!fipsOn && <span className="inline-flex items-center gap-1"><Scale className="w-3.5 h-3.5" /> {weighed} · {fmtKg(totalKg)} {t("comp.kg")}</span>}
             </div>
             {rows.some((r) => r.liveOnly) && <p className="text-[10px] leading-snug text-rose-600 dark:text-rose-400" data-testid="live-legend">{t("cl.liveLegend")}</p>}
             <div className="flex items-center justify-between gap-2">
@@ -585,6 +588,12 @@ export default function CompetitionLive() {
             <CompetitionFinalCard key={comp.id} comp={comp} waterBody={wb} regs={compRegs} canManage={canManage} t={t} lang={lang} onSaved={() => load(true)} />
           )}
 
+          {fipsOn && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-accent dark:border-border p-3 text-sm text-amber-800 dark:text-amber-300" data-testid="fips-hidden">
+              {t("fips.liveHidden")}
+            </div>
+          )}
+          {!fipsOn && (<>
           <div className="flex gap-2 max-w-xl">
             {modeBtn("sectors", LayoutGrid, t("cl.bySectors"))}
             {modeBtn("catch", Scale, t("cl.byCatch"))}
@@ -742,6 +751,7 @@ export default function CompetitionLive() {
               )}
             </div>
           )}
+          </>)}
         </>
       )}
     </div>

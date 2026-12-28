@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { pickDefault } from "@/lib/competitionLive";
 import { pendingOut } from "@/lib/compInbox";
 import { liveSyncDeps } from "@/hooks/useCompetitionLiveSync";
+import { useFipsRestrictedLink } from "@/hooks/useFipsRestricted"; // v7.051
 
 // v6.003 — Competition mode: the angler picks the announced competition he takes part in. The app looks for
 // him in the list of the participants (his registration - his own or one he made for somebody else) and links
@@ -299,6 +300,7 @@ export default function CompetitionLink({ competition }) {
   const { user } = useAuth();
   const { toast } = useToast();
   const link = competition.link || null;
+  const fipsOn = useFipsRestrictedLink(link); // v7.051 - the device by the rules of FIPS: no place, no neighbours during the race
   const live = computeLiveCatch(competition);
 
   // v6.007 — the session links itself to the competition of today the angler is registered in (when there is
@@ -361,7 +363,10 @@ export default function CompetitionLink({ competition }) {
               </p>
             )}
             {/* v6.013 — the provisional place in the overall ranking, with the participant before and after */}
-            {!link.invalid && link.standing && <StandingLines standing={link.standing} />}
+            {!link.invalid && link.standing && !fipsOn && <StandingLines standing={link.standing} />}
+            {!link.invalid && fipsOn && (
+              <p className="text-[13px] text-slate-500 dark:text-muted-foreground mt-0.5" data-testid="cmpl-fips-note">{t("fips.noStanding")}</p>
+            )}
             {/* v6.023 — what was sent to the organizer and whether he has received it */}
             {!link.invalid && <OutStatus link={link} />}
             {/* v6.009 — a refused / failed write is shown, not hidden behind "waiting" */}

@@ -134,11 +134,12 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   // v6.045 — team_config (TEXT): a team competition - the size of a team and the teams (JSON, see src/lib/competitionRounds.js)
   // v6.048 — league_id (TEXT, the id of a League) + league_round (TEXT, the number of the round): the competition is a round of the league
   // v7.048 — sponsor_banners (TEXT): the sponsor banners of the competition (JSON { seconds, items: [{ name, description, logo_url, logo_size, link, bg }] }, see src/lib/sponsorBanners.js)
-  competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system", "team_config", "league_id", "league_round", "approval_mode", "member_list", "sponsor_banners"],
+  // v7.051 — fips_device (BOOLEAN): "the device by the rules of FIPS" - during the race the app of a participant shows no results of the others and no advice (NULL = no, see src/lib/fipsDevice.js)
+  competitions: ["race_times", "race_pause", "race_notice", "race_msgs", "visible_all", "live_all", "scoring_system", "team_config", "league_id", "league_round", "approval_mode", "member_list", "sponsor_banners", "fips_device"],
   // v6.081 — the request of a league to a water body and the answer of its owner (see guardLeagueRound, lib/leagueRound.ts)
   league_rounds: ["expected_participants", "date_from", "date_to", "request_note", "offer_sectors", "offer_date_from", "offer_date_to", "owner_note", "request_sectors", "comp_sectors", "comp_scoring", "comp_times"], // v6.084 - request_sectors: the boxes the organizer holds; v6.097 - the setup of the competition
 };
-const BOOLEAN_COLUMNS = new Set(["visible_all", "live_all"]);
+const BOOLEAN_COLUMNS = new Set(["visible_all", "live_all", "fips_device"]);
 const merchantBannerEnsured = new Map<string, Promise<void>>();
 function ensureMerchantBannerColumns(table: string): Promise<void> {
   let p = merchantBannerEnsured.get(table);

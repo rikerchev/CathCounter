@@ -340,6 +340,8 @@ export function makeLink(comp, reg, sid = "v1") {
     // v6.020 — the private messages of the organizer for THIS registration
     msgs: msgsFor(parseMsgs(comp.race_msgs), reg.id),
     standing: null,
+    // v7.051 — the organizer switched on "the device by the rules of FIPS" (Competition.fips_device): see lib/fipsDevice.js
+    fips: comp.fips_device === true,
   };
 }
 

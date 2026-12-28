@@ -28,7 +28,7 @@ import {
 
 const kg = (n) => (n > 0 ? String(Math.round(n * 100) / 100) : "—");
 
-export default function CompetitionSession({ competition, rods, onLandFish, showAnalysis = false, onCloseAnalysis, onCloseAll, afterAnalysis = null, closeTick = 0, onShownChange }) {
+export default function CompetitionSession({ competition, rods, onLandFish, showAnalysis = false, onCloseAnalysis, onCloseAll, afterAnalysis = null, closeTick = 0, onShownChange, noAdvice = false }) {
   const { t } = useLanguage();
   const { toast } = useToast();
   const cd = competition.cd;
@@ -220,7 +220,7 @@ export default function CompetitionSession({ competition, rods, onLandFish, show
     [casts, spotIds, since, endTs, showAnalysis, Math.floor(now / 60000)]
   );
   const [dismissedSig, setDismissedSig] = useState(null);
-  const analysisOn = showAnalysis || (analysis && analysis.auto && analysis.sig !== dismissedSig);
+  const analysisOn = !noAdvice && (showAnalysis || (analysis && analysis.auto && analysis.sig !== dismissedSig)); // v7.051 - noAdvice: the device by the rules of FIPS
   // v4.012 — the Съвет button closes everything: also an analysis that opened by itself
   const analysisSigRef = useRef(null);
   analysisSigRef.current = analysis ? analysis.sig : null;

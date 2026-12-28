@@ -1,6 +1,7 @@
 // v6.003 — writes the live catch of Competition mode to the registration it is linked to
 // (see src/lib/competitionLink.js). The logic is here with its dependencies handed in, so it can be tested;
 // hooks/useCompetitionLiveSync.js runs it.
+import { fipsRestricted } from "./fipsDevice";
 import { computeLiveCatch, computeOwnCatch, sessionKey, liveSig, buildLiveJson, mergeLiveJson, refreshLink, parseRaceTimes, parsePause, parseNotice, parseLiveCatch } from "./competitionLink";
 import { computeStanding } from "./competitionLive";
 import { flushAcks, pendingAcks, adoptServerAcks } from "./eventAck";
@@ -186,6 +187,10 @@ export async function refreshLinkOnce(deps) {
           const pause = parsePause(comp.race_pause);
           const curLink = store.getCompetition().link;
           if (JSON.stringify(pause) !== JSON.stringify(curLink.pause || null)) store.patchCompetitionLink({ pause });
+          // v7.051 — "the device by the rules of FIPS": while it is on and the race is on, the place of the angler is not read
+          // (and not shown): the registrations of the others are not even downloaded
+          const fips = comp.fips_device === true;
+          if (fips !== (curLink.fips === true)) store.patchCompetitionLink({ fips, ...(fips ? { standing: null } : {}) });
           // v6.013 — the pop-up message of the organizer (a new id = a new message)
           const notice = parseNotice(comp.race_notice);
           if (JSON.stringify(notice) !== JSON.stringify(curLink.notice || null)) store.patchCompetitionLink({ notice });
@@ -195,7 +200,12 @@ export async function refreshLinkOnce(deps) {
         }
         // v6.013 — the provisional place in the overall ranking (the registrations are read about every 30 s)
         if (comp && comp.id === link.competitionId && api.listRegistrations && store.getCompetition().link) {
-          await refreshStandingOnce(deps, link.competitionId, comp);
+          const nowTs = deps.now ? deps.now() : Date.now();
+          if (fipsRestricted(comp, false, nowTs)) {
+            if (store.getCompetition().link.standing) store.patchCompetitionLink({ standing: null });
+          } else {
+            await refreshStandingOnce(deps, link.competitionId, comp);
+          }
         }
       } catch {
         // the times stay as they are

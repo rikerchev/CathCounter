@@ -469,7 +469,7 @@ export default function WaterBodyManagement() {
     title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
     conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
     sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
-    visible_all: true, live_all: false, scoring_system: "classic", team_mode: false, team_size: "3", approval_mode: "", member_text: "", sponsors: { seconds: SPONSOR_SECONDS_DEFAULT, items: [] },
+    visible_all: true, live_all: false, fips_device: false, scoring_system: "classic", team_mode: false, team_size: "3", approval_mode: "", member_text: "", sponsors: { seconds: SPONSOR_SECONDS_DEFAULT, items: [] },
     race_times: { settle: "", heavy: "", start: "", end: "" },
   });
   // v2.83 — editing one participant's name/phone/slot/payment status from
@@ -705,7 +705,7 @@ export default function WaterBodyManagement() {
       title: "", fishing_type: "", max_participants: "20", max_reserves: "5",
       conditions: "", prize_fund: "", fee: "", date: "", registration_deadline: "",
       sectors: [EMPTY_SECTOR_ROW], rounds_count: "1", notify_users: false,
-      visible_all: true, live_all: false, scoring_system: "classic", team_mode: false, team_size: "3", approval_mode: "", member_text: "", sponsors: { seconds: SPONSOR_SECONDS_DEFAULT, items: [] },
+      visible_all: true, live_all: false, fips_device: false, scoring_system: "classic", team_mode: false, team_size: "3", approval_mode: "", member_text: "", sponsors: { seconds: SPONSOR_SECONDS_DEFAULT, items: [] },
     race_times: { settle: "", heavy: "", start: "", end: "" },
     });
     setShowCompForm(true);
@@ -756,6 +756,7 @@ export default function WaterBodyManagement() {
       rounds_count: String(comp.rounds_count || 1),
       visible_all: comp.visible_all !== false,
       live_all: comp.live_all === true,
+      fips_device: comp.fips_device === true, // v7.051
       scoring_system: normalizeScoring(comp.scoring_system),
       team_mode: !!parseTeamConfig(comp.team_config), team_size: String(parseTeamConfig(comp.team_config)?.size || 3),
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
@@ -791,6 +792,7 @@ export default function WaterBodyManagement() {
       rounds_count: String(comp.rounds_count || 1),
       visible_all: comp.visible_all !== false,
       live_all: comp.live_all === true,
+      fips_device: comp.fips_device === true, // v7.051
       scoring_system: normalizeScoring(comp.scoring_system),
       team_mode: !!parseTeamConfig(comp.team_config), team_size: String(parseTeamConfig(comp.team_config)?.size || 3),
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
@@ -1380,6 +1382,8 @@ export default function WaterBodyManagement() {
       // v6.038 — who sees the competition / may open its live view (besides the organizer, the administrator and the participants)
       visible_all: compForm.visible_all !== false,
       live_all: compForm.live_all === true,
+      // v7.051 — "the device by the rules of FIPS": during the race a participant sees no results of the others and no advice (src/lib/fipsDevice.js)
+      fips_device: compForm.fips_device === true,
       // v6.039 — the system of scoring: "classic" or "french" (see src/lib/frenchScoring.js)
       scoring_system: normalizeScoring(compForm.scoring_system),
       // v6.045 — a team competition: the size of a team + the teams (the teams of an edited competition are kept)
@@ -2988,6 +2992,12 @@ export default function WaterBodyManagement() {
                 <Switch id="comp-live-all" checked={compForm.live_all === true} onCheckedChange={(checked) => setCompForm((f) => ({ ...f, live_all: checked }))} />
               </div>
               <p className="text-xs text-slate-400 dark:text-muted-foreground">{t("wb.liveAllHint")}</p>
+              {/* v7.051 — the device of a participant by the rules of FIPS */}
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-accent/50" data-testid="comp-fips-device">
+                <Label className="text-sm text-slate-700 dark:text-foreground cursor-pointer" htmlFor="comp-fips-device">{t("fips.label")}</Label>
+                <Switch id="comp-fips-device" checked={compForm.fips_device === true} onCheckedChange={(checked) => setCompForm((f) => ({ ...f, fips_device: checked }))} />
+              </div>
+              <p className="text-xs text-slate-400 dark:text-muted-foreground">{t("fips.hint")}</p>
             </div>
 
             {/* v6.091 — every registration waits for the approval of the organizer; a club / an association lists its own members */}
