@@ -847,6 +847,12 @@ export default function Competitions() {
                             </p>
                           )}
                           <TeamPlaces reg={r} comp={standingsFor} />
+                          {/* v7.050 — the rounds in which the participant did not start / was disqualified */}
+                          {(r.statuses || []).some(Boolean) && (
+                            <p className="text-[10px] text-red-600" data-testid="status-note">
+                              {r.statuses.map((x, i) => (x ? `${(standingsFor.rounds_count || 1) > 1 ? `${t("wb.roundLabel")} ${i + 1}: ` : ""}${t(x === "dsq" ? "rs.dsq" : "rs.dns")}` : null)).filter(Boolean).join(" · ")}
+                            </p>
+                          )}
                         </div>
                         <div className="shrink-0 text-right">
                           <p className="text-xs font-bold text-indigo-700">{r.penalty} {t("comp.pointsUnit")}</p>

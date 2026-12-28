@@ -7,6 +7,46 @@ import { parseSectorsConfig } from "./competitionSectors";
 export const SCORING_CLASSIC = "classic";
 export const SCORING_FRENCH = "french";
 export const isFrench = (comp) => !!comp && comp.scoring_system === SCORING_FRENCH;
+// v7.050 — the FIPSed system (the rules of the world championships of CIPS/FIPSed): in a sector the heaviest catch is 1 point; equal
+// weights share the AVERAGE of their places (two on the 5th place: 5.5 each); no fish = the points of the last place (several without
+// fish: the average of the free places); disqualified = the number of competitors in the sector + 1. Fewer points is better.
+export const SCORING_FIPSED = "fipsed";
+export const isFipsed = (comp) => !!comp && comp.scoring_system === SCORING_FIPSED;
+/** What is saved in Competition.scoring_system: "french" / "fipsed", everything else (also old competitions) = "classic". */
+export const normalizeScoring = (v) => (v === SCORING_FRENCH ? SCORING_FRENCH : v === SCORING_FIPSED ? SCORING_FIPSED : SCORING_CLASSIC);
+
+// v7.050 — the STATUS of a participant in a round (CompetitionRegistration.round_status, a JSON array with one entry per round):
+//   ""    = fished (or not weighed yet) - the weight decides;
+//   "dns" = did not start ("не се явил"): FIPSed - counts as no fish (the points of the last place); classic - no result, no points
+//           (like a round that is not weighed); French - no result;
+//   "dsq" = disqualified: the weight of the round is void; classic and FIPSed - the number of competitors in the sector + 1 points;
+//           French - no result.
+// Only the organizer / the administrator writes it (server: REGISTRATION_ORGANIZER_FIELDS).
+export const ROUND_DNS = "dns";
+export const ROUND_DSQ = "dsq";
+const ROUND_STATUSES = ["", ROUND_DNS, ROUND_DSQ];
+
+/** The statuses of a registration as an array of "" / "dns" / "dsq" (never throws; a bad value reads as "fished"). */
+export function parseRoundStatus(json) {
+  if (!json) return [];
+  try {
+    const parsed = typeof json === "string" ? JSON.parse(json) : json;
+    return Array.isArray(parsed) ? parsed.map((x) => (ROUND_STATUSES.includes(x) ? x : "")) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The text for the database column: null when no round has a status (the column is cleared). */
+export function stringifyRoundStatus(values) {
+  const clean = (values || []).map((x) => (ROUND_STATUSES.includes(x) ? x : ""));
+  while (clean.length > 0 && clean[clean.length - 1] === "") clean.pop();
+  return clean.length === 0 ? null : JSON.stringify(clean);
+}
+
+export function roundStatusOf(reg, roundIndex) {
+  return parseRoundStatus(reg && reg.round_status)[roundIndex] || "";
+}
 
 // src/lib/competitionResults.js — v2.87, extended v2.89
 //
@@ -92,12 +132,14 @@ export function hasAnyResult(results) {
 export function combinedResults(reg) {
   const keep = parseCatchResults(reg?.catch_results);
   const scale = parseCatchResults(reg?.catch_results_scale);
-  const len = Math.max(keep.length, scale.length);
+  const statuses = parseRoundStatus(reg?.round_status);
+  const len = Math.max(keep.length, scale.length, statuses.length);
   const out = [];
   for (let i = 0; i < len; i++) {
     const k = keep[i];
     const s = scale[i];
-    out.push(k == null && s == null ? null : (k || 0) + (s || 0));
+    // v7.050 — a disqualified round has no weight (it is void); a round that was not started has none either
+    out.push(statuses[i] || (k == null && s == null) ? null : (k || 0) + (s || 0));
   }
   return out;
 }
@@ -158,17 +200,27 @@ export function roundSectorPoints(registrations, roundIndex, comp) {
     const entries = (registrations || [])
       .filter((r) => r.status !== "cancelled" && placeOf(r, roundIndex, comp))
       .map((r) => {
-        const w = combinedResults(r)[roundIndex];
+        const w = combinedResults(r)[roundIndex]; // (v7.050: null for a round with a status)
         const p = placeOf(r, roundIndex, comp);
         return { id: r.id, sector: p.sector, box: p.box, weight: typeof w === "number" ? w : null };
       });
     return frenchRoundPoints(entries, parseSectorsConfig(comp.sectors_config));
   }
+  const fipsed = isFipsed(comp);
   const bySector = new Map();
+  const sizeOf = new Map(); // v7.050 — how many competitors the sector has in this round (the points of a disqualified one)
+  const disqualified = [];
   for (const r of registrations || []) {
     const place = placeOf(r, roundIndex, comp); // v6.045 — the place in THIS round
     if (!place) continue;
-    const w = combinedResults(r)[roundIndex]; // v3.69 — кантарни риби + улов combined, see above
+    if (r.status !== "cancelled") sizeOf.set(place.sector, (sizeOf.get(place.sector) || 0) + 1);
+    const status = roundStatusOf(r, roundIndex);
+    if (status === ROUND_DSQ) { disqualified.push({ id: r.id, sector: place.sector }); continue; }
+    let w = combinedResults(r)[roundIndex]; // v3.69 — кантарни риби + улов combined, see above
+    if (status === ROUND_DNS) {
+      if (!fipsed) continue; // classic: did not start = no result (like a round that is not weighed)
+      w = 0; // FIPSed: did not start = no fish
+    }
     if (typeof w !== "number") continue;
     if (!bySector.has(place.sector)) bySector.set(place.sector, []);
     bySector.get(place.sector).push({ id: r.id, weight: w });
@@ -180,11 +232,14 @@ export function roundSectorPoints(registrations, roundIndex, comp) {
     while (i < entries.length) {
       let j = i;
       while (j + 1 < entries.length && entries[j + 1].weight === entries[i].weight) j++;
-      const sharedRank = i + 1; // v3.86 — was the average of i+1..j+1; now the shared lower position
+      // v3.86 classic: the shared BETTER position (1,2,2,4). v7.050 FIPSed: the AVERAGE of the places (1,2.5,2.5,4); the competitors
+      // without fish (weight 0) are one block at the end, so they get the average of the free places = the rule of FIPSed
+      const sharedRank = fipsed ? (i + 1 + (j + 1)) / 2 : i + 1;
       for (let k = i; k <= j; k++) points.set(entries[k].id, sharedRank);
       i = j + 1;
     }
   }
+  for (const d of disqualified) points.set(d.id, (sizeOf.get(d.sector) || 0) + 1); // v7.050 - classic and FIPSed
   return points;
 }
 
@@ -225,7 +280,7 @@ export function rankByPenaltyAndWeight(registrations, roundsCount, comp) {
     .filter((r) => !french || hasAnyResult(combinedResults(r)))
     .map((r) => {
       const results = combinedResults(r); // v3.69 — кантарни риби + улов combined, see above
-      return { ...r, results, total: totalCatchWeight(results), penalty: penaltyMap.get(r.id), scoring: french ? SCORING_FRENCH : SCORING_CLASSIC };
+      return { ...r, results, statuses: parseRoundStatus(r.round_status), total: totalCatchWeight(results), penalty: penaltyMap.get(r.id), scoring: normalizeScoring(comp && comp.scoring_system) };
     })
     // classic: FEWER points is better; French: MORE points is better (the heavier catch decides in both)
     .sort((a, b) => (a.penalty !== b.penalty ? (french ? b.penalty - a.penalty : a.penalty - b.penalty) : b.total - a.total));

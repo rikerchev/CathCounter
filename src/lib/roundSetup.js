@@ -6,7 +6,7 @@ import { offerError } from "@/lib/leagueRound";
 import { parseRoundDraw, stringifyRoundDraw } from "@/lib/competitionRounds";
 
 export const SCORING = ["classic", "french"];
-export const cleanScoring = (v) => (v === "french" ? "french" : "classic");
+export const cleanScoring = (v) => (v === "french" ? "french" : v === "fipsed" ? "fipsed" : "classic"); // v7.050 - "fipsed" is kept (it is chosen in the form of the competition)
 
 const byNumber = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
 let seq = 0;

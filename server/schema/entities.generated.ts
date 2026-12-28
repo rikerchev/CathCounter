@@ -437,6 +437,9 @@ export const ENTITIES: Record<string, EntityDef> = {
       // every ranking function reads through it instead of this column
       // directly.
       { name: "catch_results_scale", type: "string", required: false },
+      // v7.050 — the status of the participant in every round: a JSON array of "" / "dns" (did not start) / "dsq" (disqualified), see src/lib/competitionResults.js.
+      // Written only by the organizer / the administrator. The column is added on first use (server/routes/entities.ts, MERCHANT_BANNER_COLUMNS).
+      { name: "round_status", type: "string", required: false },
       // v3.69 — true when assigned_sector/assigned_box were set by the new
       // xlsx import (src/lib/competitionExcel.js) instead of the organizer's
       // "Тегли жребий" system draw (src/lib/competitionSectors.js

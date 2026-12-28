@@ -18,6 +18,7 @@ import { boxLabelsFor, sectorGroupsFor, stringifyBoxLabels } from "@/lib/sectorL
 import ZoomableImage from "@/components/ZoomableImage";
 import {
   parseCatchResults, stringifyCatchResults, totalCatchWeight, roundSectorPoints, rankByPenaltyAndWeight,
+  normalizeScoring, parseRoundStatus, stringifyRoundStatus, // v7.050
 } from "@/lib/competitionResults";
 import {
   exportCompetitionResultsExcel, parseCompetitionResultsExcelFile, buildCompetitionResultsImport,
@@ -290,7 +291,7 @@ const PAYMENT_STATUS_LABEL_KEYS = {
 // node, so focus and scroll position are left alone.
 function ParticipantRow({
   r, seqById, rankedMap, roundPointsMatrix, roundsCount, resultsDraft, updateResultDraft,
-  scaleDraft, updateScaleDraft, openEditReg, t, comp,
+  scaleDraft, updateScaleDraft, statusDraft, updateStatusDraft, openEditReg, t, comp,
 }) {
   const draftResults = resultsDraft[r.id] || Array.from({ length: roundsCount }, () => "");
   // v3.69 — "Кантарни риби" (scaleDraft), a parallel per-round draft next to
@@ -301,6 +302,7 @@ function ParticipantRow({
   const combined = draftResults.map((v, i) => {
     const catchW = v === "" ? null : Number(v);
     const scaleW = draftScale[i] === "" ? null : Number(draftScale[i]);
+    if ((statusDraft[r.id] || [])[i]) return null; // v7.050 - a round that was not fished / was disqualified has no weight
     return catchW == null && scaleW == null ? null : (catchW || 0) + (scaleW || 0);
   });
   const total = totalCatchWeight(combined);
@@ -353,6 +355,19 @@ function ParticipantRow({
               onChange={(e) => updateResultDraft(r.id, i, e.target.value)}
               className="h-8 w-[86px] text-xs px-2"
             />
+            {/* v7.050 — the status of the participant in this round: fished / did not start / disqualified (see competitionResults.js) */}
+            <select
+              value={(statusDraft[r.id] || [])[i] || ""}
+              onChange={(e) => updateStatusDraft(r.id, i, e.target.value)}
+              aria-label={t("rs.label")}
+              title={t("rs.label")}
+              data-testid={`round-status-${r.id}-${i}`}
+              className={`h-8 text-xs px-1 rounded-md border bg-background ${(statusDraft[r.id] || [])[i] ? "border-red-300 text-red-700 dark:text-red-400" : "border-input text-slate-600 dark:text-muted-foreground"}`}
+            >
+              <option value="">{t("rs.fished")}</option>
+              <option value="dns">{t("rs.dns")}</option>
+              <option value="dsq">{t("rs.dsq")}</option>
+            </select>
           </div>
         ))}
       </div>
@@ -611,6 +626,8 @@ export default function WaterBodyManagement() {
   // ("Улов") — same seeding/save/reset lifecycle, just a second field. See
   // updateScaleDraft/openParticipants/saveParticipantsResults.
   const [scaleDraft, setScaleDraft] = useState({});
+  // v7.050 — the status of every participant in every round ("" fished / "dns" did not start / "dsq" disqualified), same lifecycle as the weights
+  const [statusDraft, setStatusDraft] = useState({});
   const [importingResults, setImportingResults] = useState(false);
   const resultsFileInputRef = useRef(null);
   const [savingResults, setSavingResults] = useState(false);
@@ -739,7 +756,7 @@ export default function WaterBodyManagement() {
       rounds_count: String(comp.rounds_count || 1),
       visible_all: comp.visible_all !== false,
       live_all: comp.live_all === true,
-      scoring_system: comp.scoring_system === "french" ? "french" : "classic",
+      scoring_system: normalizeScoring(comp.scoring_system),
       team_mode: !!parseTeamConfig(comp.team_config), team_size: String(parseTeamConfig(comp.team_config)?.size || 3),
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
       approval_mode: comp.approval_mode === "manual" ? "manual" : "", member_text: membersToText(comp.member_list), sponsors: sponsorFormOf(comp.sponsor_banners),
@@ -774,7 +791,7 @@ export default function WaterBodyManagement() {
       rounds_count: String(comp.rounds_count || 1),
       visible_all: comp.visible_all !== false,
       live_all: comp.live_all === true,
-      scoring_system: comp.scoring_system === "french" ? "french" : "classic",
+      scoring_system: normalizeScoring(comp.scoring_system),
       team_mode: !!parseTeamConfig(comp.team_config), team_size: String(parseTeamConfig(comp.team_config)?.size || 3),
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
       approval_mode: comp.approval_mode === "manual" ? "manual" : "", member_text: membersToText(comp.member_list), sponsors: (() => { const f = sponsorFormOf(comp.sponsor_banners); return isAdmin ? f : { ...f, items: f.items.map((x) => ({ ...x, status: "pending" })) }; })() /* v7.049 — a copy made by an organizer waits for the approval again (the server does the same) */,
@@ -1364,7 +1381,7 @@ export default function WaterBodyManagement() {
       visible_all: compForm.visible_all !== false,
       live_all: compForm.live_all === true,
       // v6.039 — the system of scoring: "classic" or "french" (see src/lib/frenchScoring.js)
-      scoring_system: compForm.scoring_system === "french" ? "french" : "classic",
+      scoring_system: normalizeScoring(compForm.scoring_system),
       // v6.045 — a team competition: the size of a team + the teams (the teams of an edited competition are kept)
       team_config: compForm.team_mode
         ? stringifyTeamConfig({ size: Math.min(MAX_TEAM_SIZE, Math.max(MIN_TEAM_SIZE, Number(compForm.team_size) || 3)), teams: compEditing ? (parseTeamConfig(compEditing.team_config)?.teams || []) : [], ...teamRulesOf(compEditing ? compEditing.team_config : null) })
@@ -1406,7 +1423,7 @@ export default function WaterBodyManagement() {
           if (!window.confirm(t("wb.confirmSectorsRedraw"))) return;
         }
         // v6.039 — a change of the scoring system changes the standings: ask when there are results already
-        if ((compEditing.scoring_system === "french" ? "french" : "classic") !== payload.scoring_system
+        if (normalizeScoring(compEditing.scoring_system) !== payload.scoring_system
           && regsFor(compEditing.id).some((r) => [r.catch_results, r.catch_results_scale].some((j) => parseCatchResults(j).some((w) => typeof w === "number")))
           && !window.confirm(t("sc.confirmChange"))) return;
         await base44.entities.Competition.update(compEditing.id, payload);
@@ -1520,6 +1537,7 @@ export default function WaterBodyManagement() {
         allRegs.map((r) => ({
           id: r.id, assigned_sector: null, assigned_box: null, box_manual: false,
           catch_results: null, catch_results_scale: null,
+          ...(r.round_status ? { round_status: null } : {}), // v7.050
           ...(isTeamComp(comp) || r.round_draw ? { round_draw: null } : {}),
         }))
       );
@@ -1527,6 +1545,7 @@ export default function WaterBodyManagement() {
         const blank = Array.from({ length: Math.max(1, comp.rounds_count || 1) }, () => "");
         setResultsDraft((d) => { const next = { ...d }; for (const r of allRegs) next[r.id] = blank.slice(); return next; });
         setScaleDraft((d) => { const next = { ...d }; for (const r of allRegs) next[r.id] = blank.slice(); return next; });
+        setStatusDraft((d) => { const next = { ...d }; for (const r of allRegs) next[r.id] = blank.slice(); return next; }); // v7.050
       }
       toast({ title: t("dc.cancelled") });
       await load();
@@ -1570,15 +1589,17 @@ export default function WaterBodyManagement() {
       // v3.69 — a fresh draw also wipes the parallel "Кантарни риби" field
       // (catch_results_scale) and resets box_manual back to false: the new
       // boxes were just assigned by the system draw itself, not an import.
+      const statusById = new Map(allRegs.map((r) => [r.id, r.round_status])); // v7.050 — a new draw wipes the statuses of the rounds as well
       const updates = [
         ...assignments.map((a) => ({
           id: a.id, assigned_sector: a.sector, assigned_box: a.box, box_manual: false,
           catch_results: null, catch_results_scale: null,
+          ...(statusById.get(a.id) ? { round_status: null } : {}),
           ...(roundDraws ? { round_draw: stringifyRoundDraw(roundDraws.get(a.id)) } : {}),
         })),
         ...allRegs
-          .filter((r) => !assignedIds.has(r.id) && (r.catch_results || r.catch_results_scale))
-          .map((r) => ({ id: r.id, catch_results: null, catch_results_scale: null })),
+          .filter((r) => !assignedIds.has(r.id) && (r.catch_results || r.catch_results_scale || r.round_status))
+          .map((r) => ({ id: r.id, catch_results: null, catch_results_scale: null, ...(r.round_status ? { round_status: null } : {}) })),
       ];
       await base44.entities.CompetitionRegistration.bulkUpdate(updates);
       // Keep the inline results draft (see resultsDraft/openParticipants)
@@ -1598,6 +1619,7 @@ export default function WaterBodyManagement() {
           for (const r of allRegs) next[r.id] = blank.slice();
           return next;
         });
+        setStatusDraft((d) => { const next = { ...d }; for (const r of allRegs) next[r.id] = blank.slice(); return next; }); // v7.050
       }
       toast({ title: t("wb.drawSuccess") });
       // v6.039 — French system: tell the organizer at once when the draw leaves the sectors unequal
@@ -1958,8 +1980,10 @@ export default function WaterBodyManagement() {
     const roundsCount = Math.max(1, comp.rounds_count || 1);
     const draft = {};
     const scale = {};
+    const status = {};
     regsFor(comp.id).forEach((r) => {
       const results = parseCatchResults(r.catch_results);
+      status[r.id] = Array.from({ length: roundsCount }, (_, i) => parseRoundStatus(r.round_status)[i] || ""); // v7.050
       draft[r.id] = Array.from({ length: roundsCount }, (_, i) => (
         results[i] != null ? String(results[i]) : ""
       ));
@@ -1971,6 +1995,7 @@ export default function WaterBodyManagement() {
     });
     setResultsDraft(draft);
     setScaleDraft(scale);
+    setStatusDraft(status);
   }
 
   function closeParticipants() {
@@ -1979,6 +2004,7 @@ export default function WaterBodyManagement() {
     setParticipantsOrderDraft(null);
     setResultsDraft({});
     setScaleDraft({});
+    setStatusDraft({});
     // v3.25 — these two dialogs stack on top of the participants dialog
     // (see the buttons/handlers above); clear them too so a stale target
     // never lingers if the participants dialog itself gets closed first.
@@ -2007,6 +2033,15 @@ export default function WaterBodyManagement() {
     });
   }
 
+  // v7.050 — the status of one participant in one round (see competitionResults.js, parseRoundStatus)
+  function updateStatusDraft(regId, index, value) {
+    setStatusDraft((d) => {
+      const arr = (d[regId] || []).slice();
+      arr[index] = value;
+      return { ...d, [regId]: arr };
+    });
+  }
+
   // v3.09 — commits every changed inline result in one bulk call (only
   // registrations whose draft actually differs from what's saved, so an
   // organizer who only touched one participant's weight doesn't churn
@@ -2022,7 +2057,8 @@ export default function WaterBodyManagement() {
       for (const r of regs) {
         const draft = resultsDraft[r.id];
         const scale = scaleDraft[r.id];
-        if (!draft && !scale) continue;
+        const statuses = statusDraft[r.id];
+        if (!draft && !scale && !statuses) continue;
         const update = { id: r.id };
         let changed = false;
         if (draft) {
@@ -2036,6 +2072,12 @@ export default function WaterBodyManagement() {
           const newScaleStr = stringifyCatchResults(scale);
           const oldScaleStr = JSON.stringify(parseCatchResults(r.catch_results_scale));
           if (newScaleStr !== oldScaleStr) { update.catch_results_scale = newScaleStr; changed = true; }
+        }
+        // v7.050 — the status of the rounds: written only when it changed (null clears it)
+        if (statuses) {
+          const newStatus = stringifyRoundStatus(statuses);
+          const oldStatus = stringifyRoundStatus(parseRoundStatus(r.round_status));
+          if (newStatus !== oldStatus) { update.round_status = newStatus; changed = true; }
         }
         if (changed) updates.push(update);
       }
@@ -2470,6 +2512,7 @@ export default function WaterBodyManagement() {
                           <span className="flex items-center gap-1"><Users className="w-3 h-3" /> {regs.filter((r) => r.slot_type === "main").length}/{c.max_participants}</span>
                           <span className="flex items-center gap-1"><Medal className="w-3 h-3" /> {regs.filter((r) => r.slot_type === "reserve").length}/{c.max_reserves}</span>
                           {needsApproval(c) && pendingFor(c.id).length > 0 && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400" data-testid="pending-badge">{t("ap.badge")} · {pendingFor(c.id).length}</span>}
+                          {c.scoring_system === "fipsed" && <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400" data-testid="fipsed-badge">{t("sc.fipsed")}</span>}
                           {c.scoring_system === "french" && <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400" data-testid="french-badge">{t("sc.badge")}</span>}
                           {isTeamComp(c) && <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" data-testid="team-badge">{t("team.badge")} · {parseTeamConfig(c.team_config).size}</span>}
                           {c.league_id && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400" data-testid="league-badge">{t("lg.badge")} · {t("lg.roundShort")}{c.league_round || "?"}</span>}
@@ -2891,15 +2934,15 @@ export default function WaterBodyManagement() {
             {/* v6.039 — the system of scoring: classic or French (see src/lib/frenchScoring.js) */}
             <div className="space-y-2 rounded-xl border border-slate-200 dark:border-border p-3" data-testid="scoring-system">
               <Label>{t("sc.label")}</Label>
-              <div className="grid grid-cols-2 gap-2">
-                {["classic", "french"].map((k) => (
+              <div className="grid grid-cols-3 gap-2">
+                {["classic", "french", "fipsed"].map((k) => (
                   <label key={k} className={`flex items-center gap-2 min-h-[44px] px-3 rounded-lg border cursor-pointer text-sm ${compForm.scoring_system === k ? "border-cyan-500 bg-cyan-50 text-cyan-800 dark:bg-cyan-900/20 dark:text-cyan-300" : "border-slate-200 dark:border-border text-slate-600 dark:text-muted-foreground"}`}>
                     <input type="checkbox" checked={compForm.scoring_system === k} onChange={() => setCompForm((f) => ({ ...f, scoring_system: k }))} className="h-4 w-4 accent-cyan-600" data-testid={`scoring-${k}`} />
                     {t(`sc.${k}`)}
                   </label>
                 ))}
               </div>
-              <p className="text-xs text-slate-400 dark:text-muted-foreground">{compForm.scoring_system === "french" ? t("sc.hintFrench") : t("sc.hintClassic")}</p>
+              <p className="text-xs text-slate-400 dark:text-muted-foreground">{compForm.scoring_system === "french" ? t("sc.hintFrench") : compForm.scoring_system === "fipsed" ? t("sc.hintFipsed") : t("sc.hintClassic")}</p>
             </div>
 
             {/* v6.045 — a team competition: teams of N members, the draw of every round (rotation + balance) */}
@@ -3403,9 +3446,10 @@ export default function WaterBodyManagement() {
               // BOTH catch fields, so round points/standings below update
               // live for either input, not just "Улов".
               const withCatch = resultsDraft[r.id] ? { ...r, catch_results: stringifyCatchResults(resultsDraft[r.id]) } : r;
-              return scaleDraft[r.id]
+              const withScale = scaleDraft[r.id]
                 ? { ...withCatch, catch_results_scale: stringifyCatchResults(scaleDraft[r.id]) }
                 : withCatch;
+              return statusDraft[r.id] ? { ...withScale, round_status: stringifyRoundStatus(statusDraft[r.id]) } : withScale; // v7.050
             });
             // v2.89 — per-round sector points (one Map per round index) and
             // the overall penalty-points ranking, both computed once here
@@ -3505,6 +3549,8 @@ export default function WaterBodyManagement() {
                               updateResultDraft={updateResultDraft}
                               scaleDraft={scaleDraft}
                               updateScaleDraft={updateScaleDraft}
+                              statusDraft={statusDraft}
+                              updateStatusDraft={updateStatusDraft}
                               openEditReg={openEditReg}
                               comp={participantsFor}
                               t={t}
@@ -3531,6 +3577,8 @@ export default function WaterBodyManagement() {
                               updateResultDraft={updateResultDraft}
                               scaleDraft={scaleDraft}
                               updateScaleDraft={updateScaleDraft}
+                              statusDraft={statusDraft}
+                              updateStatusDraft={updateStatusDraft}
                               openEditReg={openEditReg}
                               comp={participantsFor}
                               t={t}
@@ -3743,6 +3791,12 @@ export default function WaterBodyManagement() {
                             </p>
                           )}
                           <TeamPlaces reg={r} comp={standingsFor} />
+                          {/* v7.050 — the rounds in which the participant did not start / was disqualified */}
+                          {(r.statuses || []).some(Boolean) && (
+                            <p className="text-[10px] text-red-600" data-testid="status-note">
+                              {r.statuses.map((x, i) => (x ? `${(standingsFor.rounds_count || 1) > 1 ? `${t("wb.roundLabel")} ${i + 1}: ` : ""}${t(x === "dsq" ? "rs.dsq" : "rs.dns")}` : null)).filter(Boolean).join(" · ")}
+                            </p>
+                          )}
                         </div>
                         <div className="shrink-0 text-right">
                           <p className="text-xs font-bold text-indigo-700">{r.penalty} {t("comp.pointsUnit")}</p>

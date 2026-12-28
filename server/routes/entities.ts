@@ -119,7 +119,8 @@ const MERCHANT_BANNER_COLUMNS: Record<string, string[]> = {
   // v6.091 — approval (registration): "pending" (waits for the organizer; takes no place and is not visible to the other users) / "approved" /
   // "rejected" (kept as cancelled); NULL = an old registration = approved. approval_mode (competition): "manual" = the organizer approves every
   // registration; member_list (competition): the members of his club (JSON [{ name, phone }]) - approved at once, their places held (see lib/registrationApproval.ts)
-  competition_registrations: ["live_catch", "ack_state", "msg_out", "catch_big", "catch_scale_fish", "team_id", "round_draw", "approval"],
+  competition_registrations: ["live_catch", "ack_state", "msg_out", "catch_big", "catch_scale_fish", "team_id", "round_draw", "approval", "round_status"],
+  // v7.050 — round_status (registration): the status of the participant in every round (JSON array of "" / "dns" / "dsq": fished / did not start / disqualified), set only by the organizer, see src/lib/competitionResults.js
   // v6.028 — catch_big (registration): the biggest fish of the participant per round, weighed after the race (JSON array like catch_results)
   // v6.032 — catch_scale_fish (registration): the weights of the scale fish per round when there are several (JSON list of lists)
   // v6.005 — race_times: the times of the race the organizer sets (JSON, see src/lib/competitionLink.js)
@@ -903,7 +904,7 @@ function liveFishOf(text: unknown): number {
 // the fields only the organizer / the administrator may write on a registration (results, place, payment, team, queue)
 const REGISTRATION_ORGANIZER_FIELDS = [
   "payment_status", "slot_type", "assigned_sector", "assigned_box", "box_manual", "catch_results", "catch_results_scale",
-  "catch_big", "catch_scale_fish", "team_id", "round_draw", "list_order_at", "approval",
+  "catch_big", "catch_scale_fish", "team_id", "round_draw", "list_order_at", "approval", "round_status", // v7.050
 ];
 // the only fields a participant writes on his own registration
 const REGISTRATION_PARTICIPANT_FIELDS = new Set(["participant_name", "participant_phone", "status", "live_catch", "ack_state", "msg_out"]);
@@ -1693,7 +1694,7 @@ export async function handleEntitiesRoute(
       await notifyLeagueRound(existing, r, user); // v6.081
     }
     if (entityName === "CompetitionRegistration") {
-      const fields = ["catch_results", "catch_results_scale", "catch_big", "catch_scale_fish"].filter((k) => k in payload && (existing[k] ?? null) !== (payload[k] ?? null));
+      const fields = ["catch_results", "catch_results_scale", "catch_big", "catch_scale_fish", "round_status"].filter((k) => k in payload && (existing[k] ?? null) !== (payload[k] ?? null));
       if (fields.length > 0) {
         const lg = await leagueOfCompetition(existing.competition_id);
         if (lg) {
