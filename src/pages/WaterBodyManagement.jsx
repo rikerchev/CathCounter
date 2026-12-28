@@ -777,7 +777,7 @@ export default function WaterBodyManagement() {
       scoring_system: comp.scoring_system === "french" ? "french" : "classic",
       team_mode: !!parseTeamConfig(comp.team_config), team_size: String(parseTeamConfig(comp.team_config)?.size || 3),
       race_times: { settle: "", heavy: "", start: "", end: "", ...(parseRaceTimes(comp.race_times) || {}) },
-      approval_mode: comp.approval_mode === "manual" ? "manual" : "", member_text: membersToText(comp.member_list), sponsors: sponsorFormOf(comp.sponsor_banners),
+      approval_mode: comp.approval_mode === "manual" ? "manual" : "", member_text: membersToText(comp.member_list), sponsors: (() => { const f = sponsorFormOf(comp.sponsor_banners); return isAdmin ? f : { ...f, items: f.items.map((x) => ({ ...x, status: "pending" })) }; })() /* v7.049 — a copy made by an organizer waits for the approval again (the server does the same) */,
     });
     setShowCompForm(true);
   }

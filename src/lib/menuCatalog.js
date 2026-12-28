@@ -70,6 +70,7 @@ export const MENU_ITEMS = [
   { to: "/admin-setup", labelKey: "nav.adminSetup", icon: Settings, group: "admin", vis: "admin" },
   { to: "/admin-traffic", labelKey: "nav.adminTraffic", icon: BarChart3, group: "admin", vis: "admin" },
   { to: "/admin-registrations", labelKey: "nav.adminRegistrations", icon: UserPlus, group: "admin", vis: "admin" },
+  { to: "/admin-sponsors", labelKey: "nav.adminSponsors", icon: Megaphone, group: "admin", vis: "admin" },
   { to: "/admin-emails", labelKey: "nav.adminEmails", icon: Send, group: "admin", vis: "admin" },
   { to: "/admin-data-export", labelKey: "nav.dataExport", icon: Download, group: "admin", vis: "admin" },
   { to: "/admin-translations", labelKey: "nav.translations", icon: Languages, group: "admin", vis: "admin" },

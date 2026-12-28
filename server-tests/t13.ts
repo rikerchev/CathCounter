@@ -16,15 +16,18 @@ const ent = async (email: string, method: string, path: string[], body?: any, qs
   return { status: r.status, body: await r.json().catch(() => null) };
 };
 // v7.048 — sponsor banners of a competition (Competition.sponsor_banners, a TEXT column created on first use).
+// v7.049: a banner of an organizer is stored with a status ("pending"), so the texts are compared without it (t14.ts tests the status)
+const strip = (t: any) => { try { return JSON.stringify(JSON.parse(String(t)).items.map((x: any) => [x.name, x.link || ""])); } catch { return "?"; } };
+const same = (a: any, b: string) => strip(a) === strip(b);
 const hasCol = async () => (await sql`SELECT 1 FROM information_schema.columns WHERE table_name='competitions' AND column_name='sponsor_banners'`).length === 1;
 await sql`ALTER TABLE competitions DROP COLUMN IF EXISTS sponsor_banners`;
 const text1 = JSON.stringify({ seconds: 6, items: [{ name: "Алфа" }] });
 const rs2 = await Promise.all([1, 2, 3, 4].map((i) => ent("a@x.bg", "POST", ["Competition"], { water_body_id: WB, title: "Q" + i, status: "open", sponsor_banners: text1 })));
 chk("4 parallel FIRST creates (column absent, new process) -> all ok", rs2.every((x) => x.status === 200 || x.status === 201), rs2.map((x) => x.status + ":" + JSON.stringify(x.body).slice(0, 80)));
 chk("... the column exists", await hasCol());
-chk("... all 4 rows hold the value", (await sql`SELECT count(*)::int AS n FROM competitions WHERE sponsor_banners = ${text1}`)[0].n === 4);
+chk("... all 4 rows hold the value", (await sql`SELECT count(*)::int AS n FROM competitions WHERE sponsor_banners LIKE '%"name":"Алфа"%'`)[0].n === 4);
 const g = await ent("b@x.bg", "GET", ["Competition"]);
-chk("... public list shows them", Array.isArray(g.body) && g.body.filter((x: any) => x.sponsor_banners === text1).length === 4);
+chk("... public list shows them", Array.isArray(g.body) && g.body.filter((x: any) => same(x.sponsor_banners, text1)).length === 4);
 const adm = await ent("adm@x.bg", "PUT", ["Competition", rs2[0].body.id], { sponsor_banners: "" });
 chk("admin can clear the sponsors", adm.status === 200 && (await sql`SELECT sponsor_banners FROM competitions WHERE id=${rs2[0].body.id}`)[0].sponsor_banners === "", adm.status);
 
@@ -38,12 +41,12 @@ chk("create with sponsor_banners -> ok", r.status === 200 || r.status === 201, r
 const id = r.body?.id;
 chk("column created lazily", await hasCol());
 chk("column type is TEXT", (await sql`SELECT data_type FROM information_schema.columns WHERE table_name='competitions' AND column_name='sponsor_banners'`)[0]?.data_type === "text");
-chk("create answer carries the value", r.body?.sponsor_banners === text, r.body?.sponsor_banners);
+chk("create answer carries the value", same(r.body?.sponsor_banners, text), r.body?.sponsor_banners);
 r = await ent("b@x.bg", "GET", ["Competition", id]);
-chk("another user reads the sponsors (public competition list)", r.status === 200 && r.body.sponsor_banners === text, r);
+chk("another user reads the sponsors (public competition list)", r.status === 200 && same(r.body.sponsor_banners, text), r);
 r = await ent("b@x.bg", "GET", ["Competition"]);
 const row = Array.isArray(r.body) ? r.body.find((x: any) => x.id === id) : null;
-chk("list carries sponsor_banners", row && row.sponsor_banners === text, r.status);
+chk("list carries sponsor_banners", row && same(row.sponsor_banners, text), r.status);
 const plain = Array.isArray(r.body) ? r.body.find((x: any) => x.id === idPlain) : null;
 chk("competition without sponsors: sponsor_banners is null/empty", plain && !plain.sponsor_banners, plain);
 const stored = JSON.parse((await sql`SELECT sponsor_banners FROM competitions WHERE id=${id}`)[0].sponsor_banners);
@@ -52,13 +55,13 @@ chk("stored JSON intact (2 items, 6 s)", stored.items.length === 2 && stored.sec
 // 3. a stranger can NOT change the sponsors of somebody else's competition
 r = await ent("b@x.bg", "PUT", ["Competition", id], { sponsor_banners: JSON.stringify({ seconds: 5, items: [{ name: "Чужд" }] }) });
 const afterB = (await sql`SELECT sponsor_banners FROM competitions WHERE id=${id}`)[0].sponsor_banners;
-chk("other user's update is refused and the sponsors are unchanged", r.status >= 400 && afterB === text, { status: r.status, afterB });
+chk("other user's update is refused and the sponsors are unchanged", r.status >= 400 && same(afterB, text), { status: r.status, afterB });
 
 // 4. the owner updates and clears them
 const text2 = JSON.stringify({ seconds: 10, items: [{ name: "Гама" }] });
 r = await ent("a@x.bg", "PUT", ["Competition", id], { sponsor_banners: text2 });
 chk("owner update -> ok", r.status === 200, r);
-chk("... stored", (await sql`SELECT sponsor_banners FROM competitions WHERE id=${id}`)[0].sponsor_banners === text2);
+chk("... stored", same((await sql`SELECT sponsor_banners FROM competitions WHERE id=${id}`)[0].sponsor_banners, text2));
 r = await ent("a@x.bg", "PUT", ["Competition", id], { sponsor_banners: "" });
 chk("owner clears with '' -> ok", r.status === 200, r);
 const cleared = (await sql`SELECT sponsor_banners FROM competitions WHERE id=${id}`)[0].sponsor_banners;
@@ -72,6 +75,6 @@ const rs = await Promise.all([1, 2, 3].map((i) => ent("a@x.bg", "POST", ["Compet
 chk("3 parallel creates with the column present -> all ok", rs.every((x) => x.status === 200 || x.status === 201), rs.map((x) => x.status));
 // 8. admin
 r = await ent("adm@x.bg", "PUT", ["Competition", id], { sponsor_banners: text2 });
-chk("admin can change the sponsors", r.status === 200 && (await sql`SELECT sponsor_banners FROM competitions WHERE id=${id}`)[0].sponsor_banners === text2, r.status);
+chk("admin can change the sponsors", r.status === 200 && same((await sql`SELECT sponsor_banners FROM competitions WHERE id=${id}`)[0].sponsor_banners, text2), r.status);
 console.log(`${ok} ok, ${bad} FAIL`);
 await sql.end(); process.exit(bad ? 1 : 0);

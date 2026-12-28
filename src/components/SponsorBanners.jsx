@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
 import MerchantBanner from "@/components/MerchantBanner";
 import { useLanguage } from "@/lib/i18n";
-import { parseSponsors } from "@/lib/sponsorBanners";
+import { approvedSponsors } from "@/lib/sponsorBanners";
 
 // v7.048 — the sponsor banner(s) of ONE league / ONE competition (see lib/sponsorBanners.js). One sponsor = one banner (the same
 // look as the banners of the merchants, MerchantBanner); several sponsors take turns every `seconds` seconds. A banner with a link
-// opens the site of the sponsor in a new tab. Nothing is drawn when there is no sponsor. The change is not made while the page is
+// opens the site of the sponsor in a new tab. Nothing is drawn when there is no APPROVED sponsor (v7.049: a banner of an organizer is shown only after the administrator approves it). The change is not made while the page is
 // hidden (a locked phone, another tab), so nothing runs in the background.
 export default function SponsorBanners({ value, className = "" }) {
   const { t } = useLanguage();
-  const { seconds, items } = useMemo(() => parseSponsors(value), [value]);
+  const { seconds, items } = useMemo(() => approvedSponsors(value), [value]); // v7.049 — only what the administrator has approved
   const [idx, setIdx] = useState(0);
   const count = items.length;
 

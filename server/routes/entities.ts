@@ -11,6 +11,7 @@ import { competitionOverServer } from "../lib/competitionOver.js";
 import { rebalanceCompetition } from "../lib/competitionRebalance.js";
 import { tablesSecured, enableRls } from "../lib/rls.js";
 import { addColumns } from "../lib/columns.js";
+import { guardSponsorWrite, guardLeagueConfigSponsors } from "../lib/sponsorApproval.js"; // v7.049
 import { isLimited, recordEvent } from "../lib/rateLimit.js";
 import { checkPhone } from "../lib/phone.js"; // v6.083
 import { parsePrepay, prepayAppliesOn, prepayDueMs } from "../lib/prepay.js"; // v6.124
@@ -454,6 +455,15 @@ async function mayDelete(entityName: string, entity: any, user: AuthUser | null 
   if (await isAllowed(entity, "delete", user, existing)) return true;
   if (entityName === "CompetitionRegistration" && user?.id) return (await leagueOrganizerOf(existing.competition_id)) === user.id;
   return false;
+}
+
+// v7.049 — the sponsor banners of a league (League.config.sponsorBanners) and of a competition (Competition.sponsor_banners): a banner written by an
+// organizer is "pending" until the administrator approves it, whatever status the request carries (server/lib/sponsorApproval.ts). `existing` = the
+// stored row (null for a new record). Called by every way a record is created or updated.
+function guardSponsors(entityName: string, payload: Record<string, unknown>, existing: Record<string, any> | null, user: AuthUser | null | undefined): void {
+  const admin = isAdmin(user ?? null);
+  if (entityName === "Competition" && "sponsor_banners" in payload) payload.sponsor_banners = guardSponsorWrite(payload.sponsor_banners, existing ? existing.sponsor_banners : null, admin);
+  if (entityName === "League" && "config" in payload) payload.config = guardLeagueConfigSponsors(payload.config, existing ? existing.config : null, admin);
 }
 
 // v6.045 — the team of a participant and his places in the rounds of a team competition (team_id, round_draw) are set
@@ -1451,6 +1461,7 @@ export async function handleEntitiesRoute(
     if (entityName === "SectorReservation" && body && (body as Record<string, unknown>).card_id) payload.card_id = String((body as Record<string, unknown>).card_id);
     payload.created_by_id = user?.id ?? null;
     await guardTeamFields(entityName, payload, payload.competition_id, user);
+    guardSponsors(entityName, payload, null, user); // v7.049
     if (entityName === "ReservationCardType") {
       const bad = guardCardType(payload, null, user); // v6.125
       if (bad) return json({ error: bad }, 400);
@@ -1534,6 +1545,7 @@ export async function handleEntitiesRoute(
       const payload = await stripMissingColumns(table, sanitizePayload(entity, rec));
       payload.created_by_id = user?.id ?? null;
       await guardTeamFields(entityName, payload, payload.competition_id, user);
+      guardSponsors(entityName, payload, null, user); // v7.049
       if (APPROVAL_ENTITIES.has(entityName) && !isAdmin(user)) payload.status = "pending";
       const keys = Object.keys(payload);
       const rows = await sql`INSERT INTO ${sql(table)} ${sql(payload, ...keys)} RETURNING *`;
@@ -1554,6 +1566,7 @@ export async function handleEntitiesRoute(
     }
     if (entityName === "Competition" && !(await guardLeagueCompetition("update", payload, existing, user))) return json({ error: "Forbidden" }, 403); // v6.093
     await guardTeamFields(entityName, payload, existing.competition_id, user);
+    guardSponsors(entityName, payload, existing, user); // v7.049
     if (entityName === "CompetitionRegistration") {
       const bad = await guardRegistration("update", payload, existing, user); // v6.071
       if (bad) return json({ error: bad }, 403);
@@ -1712,6 +1725,7 @@ export async function handleEntitiesRoute(
       if (payload.status === "cancelled" && existing.status !== "cancelled" && (await lockedAfterFinish(entityName, user, existing))) continue;
       if (entityName === "Competition" && !(await guardLeagueCompetition("update", payload, existing, user))) continue; // v6.093
       await guardTeamFields(entityName, payload, existing.competition_id, user);
+      guardSponsors(entityName, payload, existing, user); // v7.049
       if (entityName === "CompetitionRegistration" && (await guardRegistration("update", payload, existing, user))) continue; // v6.071
       if (entityName === "CompetitionRegistration") delete payload.approval; // v6.091 - an approval is made one by one (it assigns the place and tells the participant)
       // v2.90 — same catch_results carve-out as the single-record UPDATE
