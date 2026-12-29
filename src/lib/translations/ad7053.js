@@ -1,0 +1,20 @@
+// v7.053 - the price description without the "x1" multiplier (17 languages, not by native speakers).
+export const ad7053Translations = {
+  "bg": { "adv.pricingDesc": "Цените се изчисляват автоматично спрямо населението на всяка държава." },
+  "en": { "adv.pricingDesc": "Prices are calculated automatically based on each country's population." },
+  "ro": { "adv.pricingDesc": "Prețurile sunt calculate automat pe baza populației fiecărei țări." },
+  "hu": { "adv.pricingDesc": "Az árak automatikusan kerülnek kiszámításra az egyes országok népessége alapján." },
+  "fr": { "adv.pricingDesc": "Les prix sont calculés automatiquement en fonction de la population de chaque pays." },
+  "de": { "adv.pricingDesc": "Die Preise werden automatisch anhand der Bevölkerung jedes Landes berechnet." },
+  "it": { "adv.pricingDesc": "I prezzi sono calcolati automaticamente in base alla popolazione di ciascun paese." },
+  "ru": { "adv.pricingDesc": "Цены рассчитываются автоматически на основе населения каждой страны." },
+  "uk": { "adv.pricingDesc": "Ціни розраховуються автоматично на основі населення кожної країни." },
+  "pl": { "adv.pricingDesc": "Ceny są obliczane automatycznie na podstawie populacji każdego kraju." },
+  "cs": { "adv.pricingDesc": "Ceny se vypočítávají automaticky na základě populace každé země." },
+  "nl": { "adv.pricingDesc": "Prijzen worden automatisch berekend op basis van de bevolking van elk land." },
+  "es": { "adv.pricingDesc": "Los precios se calculan automáticamente según la población de cada país." },
+  "sr": { "adv.pricingDesc": "Cene se automatski izračunavaju na osnovu populacije svake zemlje." },
+  "sk": { "adv.pricingDesc": "Ceny sa vypočítavajú automaticky na základe populácie každej krajiny." },
+  "mk": { "adv.pricingDesc": "Цените се пресметуваат автоматски врз основа на населението на секоја земја." },
+  "tr": { "adv.pricingDesc": "Fiyatlar her ülkenin nüfusuna göre otomatik hesaplanır." },
+};

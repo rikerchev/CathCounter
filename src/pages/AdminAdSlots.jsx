@@ -410,7 +410,7 @@ export default function AdminAdSlots() {
                       <div className="flex flex-wrap gap-1 pt-1 max-h-20 overflow-y-auto">
                         {countryList.map((c) => (
                           <span key={c.code} className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-50 dark:bg-accent text-cyan-700 dark:text-cyan-400">
-                            {c.name}: €{c.price.toFixed(2)} (×{c.multiplier})
+                            {c.name}: €{c.price.toFixed(2)}
                           </span>
                         ))}
                       </div>
