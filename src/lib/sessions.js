@@ -134,3 +134,22 @@ export function assignCastsToSessions(catches, casts) {
   }
   return result;
 }
+
+// v7.056 — the times of one session. The session has no record of its own - it is built from the catches, so
+// its "start" used to be the first FISH. The real start is the first CAST (the press of "Старт" / the first
+// cast of the live session, rodCastRepository.js), which is earlier: the time between the two is how long the
+// first fish took. `casts` = the rod casts assigned to this session (assignCastsToSessions). Without recorded
+// casts (older sessions, casts not yet synced) the start stays the first fish and firstFishAfterMs is null.
+export function sessionTimes(session, casts) {
+  const catchTimes = session.map((c) => parseCatchDate(c).getTime()).filter((t) => !isNaN(t));
+  if (!catchTimes.length) return { startTs: NaN, endTs: NaN, firstCatchTs: NaN, firstFishAfterMs: null };
+  const firstCatchTs = Math.min(...catchTimes);
+  const endTs = Math.max(...catchTimes);
+  const castTimes = (casts || []).map((c) => new Date(c.date).getTime()).filter((t) => !isNaN(t));
+  const firstCastTs = castTimes.length ? Math.min(...castTimes) : null;
+  if (firstCastTs == null || firstCastTs >= firstCatchTs) {
+    // no cast before the first fish (casts not recorded / not synced yet): the first fish stays the start, no gap is shown
+    return { startTs: firstCatchTs, endTs, firstCatchTs, firstFishAfterMs: null };
+  }
+  return { startTs: firstCastTs, endTs, firstCatchTs, firstFishAfterMs: firstCatchTs - firstCastTs };
+}

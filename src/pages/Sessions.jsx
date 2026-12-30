@@ -24,7 +24,7 @@ import { translateSpecies } from "@/lib/speciesUtils";
 // Grouping logic moved to src/lib/sessions.js so it's shared with the
 // backup/export code (src/lib/photoNaming.js) instead of living only here —
 // same rule, same 4-hour gap, just one copy of it now.
-import { groupCatchesIntoSessions as groupIntoSessions, assignCastsToSessions } from "@/lib/sessions";
+import { groupCatchesIntoSessions as groupIntoSessions, assignCastsToSessions, sessionTimes } from "@/lib/sessions";
 function parseDate(c) {
   return parseCatchDate(c).getTime();
 }
@@ -72,6 +72,16 @@ function formatDate(ts) {
   return new Date(ts).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
+// v7.056 — the wait for the first fish: "45с" / "23м" / "1ч 05м"
+function formatWait(ms) {
+  const totalSec = Math.max(0, Math.round(ms / 1000));
+  if (totalSec < 60) return `${totalSec}с`;
+  const totalMin = Math.floor(totalSec / 60);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return h > 0 ? `${h}ч ${String(m).padStart(2, "0")}м` : `${m}м`;
+}
+
 function formatCatchDuration(s) {
   if (!s && s !== 0) return "—";
   const m = Math.floor(s / 60);
@@ -80,8 +90,8 @@ function formatCatchDuration(s) {
 }
 
 function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onDeleteSession, onDeleteCatch, onOpenCatch, onFillTackle }) {
-  const startTs = parseDate(session[0]);
-  const endTs = parseDate(session[session.length - 1]);
+  // v7.056 — the session starts with the first CAST, not with the first fish (see sessionTimes in lib/sessions.js)
+  const { startTs, endTs, firstFishAfterMs } = sessionTimes(session, casts);
   const durationMs = endTs - startTs;
 
   const temperatures = session.map((c) => c.air_temperature);
@@ -161,6 +171,13 @@ function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onD
           {formatSessionDuration(durationMs)}
         </div>
       </div>
+      {/* v7.056 — how long after the start the first fish came (only when the casts of the session are recorded) */}
+      {firstFishAfterMs != null && (
+        <div className="px-4 py-1.5 border-b border-slate-50 flex items-center justify-between text-xs" data-testid="first-fish-after">
+          <span className="text-slate-400">{t("sessions.firstFishAfter")}</span>
+          <span className="font-medium text-slate-700">{formatWait(firstFishAfterMs)}</span>
+        </div>
+      )}
 
       {/* Stats grid */}
       <div className="grid grid-cols-2 gap-px bg-slate-50">
