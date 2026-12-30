@@ -73,7 +73,7 @@ const dbColumnsCache = new Map<string, { cols: Set<string>; at: number }>();
 // v3.173/v3.174 — the weather columns added after the first release are created on
 // first use, so a forgotten migration can never cost the value: without the column it
 // would be stripped below, and the next pull would then wipe it from the device too.
-const CATCH_WEATHER_COLUMNS = ["air_pressure", "water_temperature", "wind_direction", "pressure_trend", "cast_lat", "cast_lng"]; // v7.060 — cast_lat / cast_lng: where the bait landed (marked on the map)
+const CATCH_WEATHER_COLUMNS = ["air_pressure", "water_temperature", "wind_direction", "pressure_trend", "cast_lat", "cast_lng", "stand_lat", "stand_lng"]; // v7.060 — cast_lat / cast_lng: where the bait landed (marked on the map); v7.062 — stand_lat / stand_lng: where the angler stood (marked by hand, the GPS is 5-10 m off)
 let catchWeatherColumnsEnsured: Promise<void> | null = null;
 function ensureCatchWeatherColumns(): Promise<void> {
   if (!catchWeatherColumnsEnsured) {

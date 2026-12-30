@@ -618,6 +618,13 @@ const MIGRATIONS: Record<string, { label: string; run: () => Promise<void> }> = 
       await sql.unsafe(`ALTER TABLE catches ADD COLUMN IF NOT EXISTS cast_lng DOUBLE PRECISION`);
     },
   },
+  "v7.062-catch-stand-point": {
+    label: "v7.062 — Къде стои ловецът, отбелязано на картата (catches.stand_lat, stand_lng)",
+    run: async () => {
+      await sql.unsafe(`ALTER TABLE catches ADD COLUMN IF NOT EXISTS stand_lat DOUBLE PRECISION`);
+      await sql.unsafe(`ALTER TABLE catches ADD COLUMN IF NOT EXISTS stand_lng DOUBLE PRECISION`);
+    },
+  },
   "v3.155-catch-feeder-basket": {
     label: "v3.155 — Хранилка в таймера на въдицата (catches.feeder_basket)",
     run: async () => {
@@ -1151,6 +1158,14 @@ export async function handleAdminMigrationsRoute(
           SELECT COUNT(*)::int AS n FROM information_schema.columns
           WHERE table_schema = 'public' AND table_name = 'catches'
             AND column_name IN ('cast_lat', 'cast_lng')
+        `;
+        applied = (rows[0]?.n ?? 0) >= 2;
+      }
+      if (id === "v7.062-catch-stand-point") {
+        const rows = await sql<{ n: number }[]>`
+          SELECT COUNT(*)::int AS n FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'catches'
+            AND column_name IN ('stand_lat', 'stand_lng')
         `;
         applied = (rows[0]?.n ?? 0) >= 2;
       }

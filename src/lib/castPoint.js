@@ -31,10 +31,24 @@ export function parseCast(s) {
   return ok(p) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180 ? p : null;
 }
 
+function pointOf(c, latKey, lngKey) {
+  const p = { lat: c && c[latKey], lng: c && c[lngKey] };
+  return c && c[latKey] != null && c[lngKey] != null && ok(p) ? { lat: num(p.lat), lng: num(p.lng) } : null;
+}
+
 /** the cast point of a catch as { lat, lng } or null */
 export function castOf(c) {
-  const p = { lat: c && c.cast_lat, lng: c && c.cast_lng };
-  return c && c.cast_lat != null && c.cast_lng != null && ok(p) ? { lat: num(p.lat), lng: num(p.lng) } : null;
+  return pointOf(c, "cast_lat", "cast_lng");
+}
+
+/** v7.062 - the place the angler marked as his own on the map (stand_lat / stand_lng): the GPS is often 5-10 m off */
+export function standOf(c) {
+  return pointOf(c, "stand_lat", "stand_lng");
+}
+
+/** where the angler stood: the marked place when there is one, otherwise the GPS of the catch */
+export function originOf(c) {
+  return standOf(c) || pointOf(c, "latitude", "longitude");
 }
 
 /** the places the angler stood on (the GPS of the catches), without near duplicates (~10 m) */
@@ -59,6 +73,15 @@ export function nearestPoint(points, p) {
     if (d != null && d < bestD) { best = q; bestD = d; }
   }
   return best;
+}
+
+/** moves a { lat, lng } point by metres to the north / east (for the fine adjustment of a marked place) */
+export function moveMeters(p, northM, eastM) {
+  if (!ok(p)) return null;
+  const lat = num(p.lat), lng = num(p.lng);
+  const dLat = (northM || 0) / 111320;
+  const dLng = (eastM || 0) / (111320 * Math.max(0.01, Math.cos(rad(lat))));
+  return { lat: lat + dLat, lng: lng + dLng };
 }
 
 /** 52 -> "52 m", 1530 -> "1.53 km" */

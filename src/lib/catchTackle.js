@@ -44,8 +44,11 @@ export function joinDuration(min, sec) {
 
 // v7.060 - the place where the bait landed: one more value of the dialog, "lat,lng" (written as cast_lat / cast_lng)
 export const CAST_KEY = "cast_point";
-const ALL_KEYS = [...FILL_KEYS, CAST_KEY];
-const valueOf = (c, key) => (key === CAST_KEY ? castToString(c.cast_lat, c.cast_lng) : typeof c[key] === "string" ? c[key] : "");
+// v7.062 - and the place the angler marked as his own (more exact than the GPS): "lat,lng" written as stand_lat / stand_lng
+export const STAND_KEY = "stand_point";
+const POINT_FIELDS = { [CAST_KEY]: ["cast_lat", "cast_lng"], [STAND_KEY]: ["stand_lat", "stand_lng"] };
+const ALL_KEYS = [...FILL_KEYS, CAST_KEY, STAND_KEY];
+const valueOf = (c, key) => (POINT_FIELDS[key] ? castToString(c[POINT_FIELDS[key][0]], c[POINT_FIELDS[key][1]]) : typeof c[key] === "string" ? c[key] : "");
 
 const spotOf = (c) => Number(c.rod) || 1;
 const filled = (v) => typeof v === "string" && v.trim() !== "";
@@ -84,7 +87,7 @@ export function changedKeys(values, baseline) {
 /**
  * What to write: for every catch of the spot, the chosen values of the fields that are empty
  * on that catch (or of all chosen fields with `overwrite`). Returns [{ catch, patch }] without
- * the catches that need nothing. Only FILL_KEYS and the cast point can be in a patch — never the location.
+ * the catches that need nothing. Only FILL_KEYS and the two map points can be in a patch — never the location.
  */
 export function planSpotFill(session, rod, values, overwrite = false, baseline = null) {
   // v7.058 - baseline = the values the dialog started from: with it ONLY the fields the angler changed are written
@@ -100,11 +103,11 @@ export function planSpotFill(session, rod, values, overwrite = false, baseline =
       if (!v) continue;
       if (!only && !overwrite && filled(valueOf(c, key))) continue;
       if (valueOf(c, key) === v) continue;
-      if (key === CAST_KEY) {
+      if (POINT_FIELDS[key]) {
         const [la, ln] = v.split(",").map(Number);
         if (!Number.isFinite(la) || !Number.isFinite(ln)) continue;
-        patch.cast_lat = la;
-        patch.cast_lng = ln;
+        patch[POINT_FIELDS[key][0]] = la;
+        patch[POINT_FIELDS[key][1]] = ln;
       } else patch[key] = v;
     }
     if (Object.keys(patch).length) plan.push({ catch: c, patch });

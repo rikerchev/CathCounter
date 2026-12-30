@@ -20,6 +20,7 @@ import { APP_VERSION } from "@/lib/version";
 import { publicSiteUrl } from "@/lib/publicSite";
 import { hasRole } from "@/lib/roles";
 import { useRodTimerMonitor } from "@/hooks/useRodTimerMonitor";
+import useNativeBackState from "@/hooks/useNativeBackState";
 import { useCompetitionAlerts } from "@/hooks/useCompetitionAlerts";
 import { useKeepnetAlert } from "@/hooks/useKeepnetAlert";
 import { useCompetitionLiveSync } from "@/hooks/useCompetitionLiveSync";
@@ -287,6 +288,8 @@ export default function Layout() {
     return () => ro.disconnect();
   }, []);
   useRodTimerMonitor();
+  // v7.061 — the Back button of the Android application asks the page what it should do (see lib/nativeBack.js)
+  useNativeBackState({ pathname: location.pathname, openGroup, mobileOpen, closeMenu: () => setMobileOpen(false), message: t("exit.pressAgain") });
   useCompetitionAlerts();
   useKeepnetAlert(); // v6.037 - the signal of a full keepnet
   useCompetitionLiveSync();

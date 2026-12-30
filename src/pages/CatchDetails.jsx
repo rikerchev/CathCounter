@@ -190,9 +190,9 @@ export default function CatchDetails() {
         <InfoRow icon={Fish} label={t("details.rodModel")} value={catchItem.rod_model || "—"} />
         <InfoRow icon={Ruler} label={t("details.line")} value={catchItem.line || "—"} />
         <InfoRow icon={MapPin} label={t("details.location")} value={catchItem.location || "—"} />
-        {(catchItem.latitude != null && catchItem.longitude != null) && (
+        {((catchItem.latitude != null && catchItem.longitude != null) || (catchItem.stand_lat != null && catchItem.stand_lng != null)) && (
           <div className="pt-3">
-            <CatchMap latitude={catchItem.latitude} longitude={catchItem.longitude} label={catchItem.location} castLat={catchItem.cast_lat} castLng={catchItem.cast_lng} />
+            <CatchMap latitude={catchItem.latitude} longitude={catchItem.longitude} label={catchItem.location} castLat={catchItem.cast_lat} castLng={catchItem.cast_lng} standLat={catchItem.stand_lat} standLng={catchItem.stand_lng} />
           </div>
         )}
         {catchItem.notes && (

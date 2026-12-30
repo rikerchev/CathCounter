@@ -1042,6 +1042,10 @@ ALTER TABLE catches ADD COLUMN IF NOT EXISTS feeder_basket TEXT;
 ALTER TABLE catches ADD COLUMN IF NOT EXISTS cast_lat DOUBLE PRECISION;
 ALTER TABLE catches ADD COLUMN IF NOT EXISTS cast_lng DOUBLE PRECISION;
 
+-- v7.062 — the place where the angler stood, marked by hand on the map (catch.stand_lat / stand_lng); the GPS stays in latitude / longitude.
+ALTER TABLE catches ADD COLUMN IF NOT EXISTS stand_lat DOUBLE PRECISION;
+ALTER TABLE catches ADD COLUMN IF NOT EXISTS stand_lng DOUBLE PRECISION;
+
 -- v3.160 — the app language each user last used (updated by the app on login /
 -- language change), shown in Admin → Управление на потребители and used to
 -- pick the language of marketing / reminder e-mails. Apply from Admin →
