@@ -7,6 +7,7 @@ import { useLanguage } from "@/lib/i18n";
 import { listBait } from "@/lib/baitRepository";
 import { saveCatch } from "@/lib/catchRepository";
 import { spotNumbers, prefillSpot, planSpotFill } from "@/lib/catchTackle";
+import { CHANGED_TEXT } from "@/components/TackleField";
 
 // v7.055 — "Допълни стръв и захранки" of a session: for every spot of the session the angler picks (from the
 // inventory, or types once) the groundbait 1/2, bait, hook, line, feeder, rod and the distance that were used
@@ -17,7 +18,9 @@ export default function SessionTackleDialog({ open, session, onClose, onSaved })
   const { t } = useLanguage();
   const [tackle, setTackle] = useState([]);
   const [values, setValues] = useState({}); // spot number -> { field: value }
+  const [base, setBase] = useState({}); // spot number -> the values the dialog started from (v7.058: what counts as a change)
   const [overwrite, setOverwrite] = useState(false);
+  const [onlyChanges, setOnlyChanges] = useState(false); // v7.058 - write only the fields that were changed
   const [saving, setSaving] = useState(false);
   const spots = useMemo(() => spotNumbers(session), [session]);
 
@@ -28,13 +31,15 @@ export default function SessionTackleDialog({ open, session, onClose, onSaved })
     const init = {};
     for (const n of spotNumbers(session)) init[n] = prefillSpot(session, n);
     setValues(init);
+    setBase(init);
     setOverwrite(false);
+    setOnlyChanges(false);
     return () => { cancelled = true; };
   }, [open, session]);
 
   const plans = useMemo(
-    () => spots.flatMap((n) => planSpotFill(session, n, values[n] || {}, overwrite)),
-    [spots, session, values, overwrite],
+    () => spots.flatMap((n) => planSpotFill(session, n, values[n] || {}, overwrite, onlyChanges ? (base[n] || {}) : null)),
+    [spots, session, values, overwrite, onlyChanges, base],
   );
   const fieldCount = plans.reduce((s, p) => s + Object.keys(p.patch).length, 0);
 
@@ -67,16 +72,21 @@ export default function SessionTackleDialog({ open, session, onClose, onSaved })
                 <div className="text-sm font-semibold text-slate-700 dark:text-foreground">
                   {t("spot.spot")} {n} <span className="font-normal text-slate-400">· {count} {t("sessions.catches").toLowerCase()}</span>
                 </div>
-                <CatchTackleFields tackle={tackle} values={values[n] || {}} onChange={(k, v) => setValue(n, k, v)} idPrefix={`st${n}`} />
+                <CatchTackleFields tackle={tackle} values={values[n] || {}} onChange={(k, v) => setValue(n, k, v)} idPrefix={`st${n}`} baseline={base[n] || {}} />
               </div>
             );
           })}
+          <p className="text-xs"><span className={CHANGED_TEXT}>{t("tk.changedHint")}</span></p>
           <label className="flex items-start gap-2 text-sm text-slate-600 dark:text-muted-foreground cursor-pointer select-none">
-            <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} className="w-4 h-4 mt-0.5 accent-cyan-600" data-testid="fill-overwrite" />
+            <input type="checkbox" checked={onlyChanges} onChange={(e) => setOnlyChanges(e.target.checked)} className="w-4 h-4 mt-0.5 accent-cyan-600" data-testid="fill-only-changes" />
+            <span>{t("tk.onlyChanges")}</span>
+          </label>
+          <label className={`flex items-start gap-2 text-sm text-slate-600 dark:text-muted-foreground select-none ${onlyChanges ? "opacity-40" : "cursor-pointer"}`}>
+            <input type="checkbox" checked={overwrite && !onlyChanges} disabled={onlyChanges} onChange={(e) => setOverwrite(e.target.checked)} className="w-4 h-4 mt-0.5 accent-cyan-600" data-testid="fill-overwrite" />
             <span>{t("tk.overwrite")}</span>
           </label>
           <p className="text-xs text-slate-500" data-testid="fill-summary">
-            {plans.length > 0 ? t("tk.willFill").replace("{fields}", String(fieldCount)).replace("{catches}", String(plans.length)) : t("tk.nothingToFill")}
+            {plans.length > 0 ? t("tk.willFill").replace("{fields}", String(fieldCount)).replace("{catches}", String(plans.length)) : (onlyChanges ? t("tk.noChanges") : t("tk.nothingToFill"))}
           </p>
           <div className="flex gap-2 justify-end">
             <Button type="button" variant="outline" onClick={onClose} disabled={saving} className="min-h-[44px]">{t("common.cancel")}</Button>

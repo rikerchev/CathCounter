@@ -66,20 +66,33 @@ export function prefillSpot(session, rod) {
   return out;
 }
 
+const norm = (v) => (typeof v === "string" ? v.trim() : "");
+
+/** the fields whose (non-empty) value differs from the baseline (what the dialog started from) - an emptied field is never written */
+export function changedKeys(values, baseline) {
+  const out = new Set();
+  for (const key of FILL_KEYS) if (norm((values || {})[key]) !== "" && norm((values || {})[key]) !== norm((baseline || {})[key])) out.add(key);
+  return out;
+}
+
 /**
  * What to write: for every catch of the spot, the chosen values of the fields that are empty
  * on that catch (or of all chosen fields with `overwrite`). Returns [{ catch, patch }] without
  * the catches that need nothing. Only FILL_KEYS can be in a patch — never the location.
  */
-export function planSpotFill(session, rod, values, overwrite = false) {
+export function planSpotFill(session, rod, values, overwrite = false, baseline = null) {
+  // v7.058 - baseline = the values the dialog started from: with it ONLY the fields the angler changed are written
+  // (into all catches of the spot, over the old value too - the change was made on purpose); the rest is not touched.
+  const only = baseline ? changedKeys(values, baseline) : null;
   const plan = [];
   for (const c of session || []) {
     if (spotOf(c) !== rod) continue;
     const patch = {};
     for (const key of FILL_KEYS) {
+      if (only && !only.has(key)) continue;
       const v = typeof values[key] === "string" ? values[key].trim() : "";
       if (!v) continue;
-      if (!overwrite && filled(typeof c[key] === "string" ? c[key] : "")) continue;
+      if (!only && !overwrite && filled(typeof c[key] === "string" ? c[key] : "")) continue;
       if (c[key] === v) continue;
       patch[key] = v;
     }

@@ -12,7 +12,10 @@ import { useLanguage } from "@/lib/i18n";
 const NONE_VALUE = "__none__";
 const MANUAL_VALUE = "__manual__";
 
-export default function TackleField({ label, placeholder, items, value, onChange, clearLabel, testId }) {
+// v7.058 - changed: the value differs from what the form started from (the session dialog) -> shown in another colour
+export const CHANGED_TEXT = "text-amber-600 dark:text-amber-400 font-medium";
+
+export default function TackleField({ label, placeholder, items, value, onChange, clearLabel, testId, changed = false }) {
   const { t } = useLanguage();
   const [manual, setManual] = useState(false);
   const list = value && !items.some((b) => b.name === value) ? [...items, { id: `cur_${value}`, name: value }] : items;
@@ -27,8 +30,9 @@ export default function TackleField({ label, placeholder, items, value, onChange
             value={value || ""}
             onChange={(e) => onChange(e.target.value)}
             placeholder={t("tk.manualPlaceholder")}
-            className="h-9 text-sm min-h-[40px]"
+            className={`h-9 text-sm min-h-[40px] ${changed ? CHANGED_TEXT : ""}`}
             data-testid={testId ? `${testId}-input` : undefined}
+            data-changed={changed ? "1" : undefined}
           />
           <Button type="button" variant="outline" className="h-9 min-h-[40px] flex-shrink-0 px-2 text-xs" onClick={() => setManual(false)}>
             {t("tk.fromInventory")}
@@ -48,7 +52,7 @@ export default function TackleField({ label, placeholder, items, value, onChange
           else onChange(v === NONE_VALUE ? "" : v);
         }}
       >
-        <SelectTrigger className="h-9 text-sm min-h-[40px]">
+        <SelectTrigger className={`h-9 text-sm min-h-[40px] ${changed ? CHANGED_TEXT : ""}`} data-changed={changed ? "1" : undefined}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
