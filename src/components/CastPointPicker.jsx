@@ -6,12 +6,13 @@ import { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Crosshair } from "lucide-rea
 import { useLanguage } from "@/lib/i18n";
 import { mapLayers } from "@/lib/mapLayers";
 import { distanceMeters, nearestPoint, formatMeters, moveMeters } from "@/lib/castPoint";
+import { spotLook, spotDivIcon } from "@/lib/spotMarker";
 
 // v7.060 - the map on which the place of the cast is marked: tap the map (or drag the target) to put it there.
 // v7.062 - and the place where the angler stands: the GPS is often 5-10 m off, so the angler marks it by hand.
 //   gps     [{lat,lng}]  the GPS of the catches (grey dots)
 //   stand   {lat,lng}|null  the place marked as "where I stand" (cyan ring);  onStand(p|null)
-//   cast    {lat,lng}|null  the place where the bait landed (amber target);   onCast(p|null)
+//   cast    {lat,lng}|null  the place where the bait landed (the spot: its shape, colour and number);   onCast(p|null)
 // Two modes choose what a tap puts on the map; the arrows move the chosen point by 1 m; "на GPS" starts from the GPS.
 // A dashed line joins the angler (the marked place, else the nearest GPS point) with the target and says how far it is.
 const ring = (color, size, fill) => L.divIcon({
@@ -19,10 +20,10 @@ const ring = (color, size, fill) => L.divIcon({
   html: `<div style="position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:${size}px;height:${size}px;border-radius:50%;border:3px solid ${color};background:${fill};box-shadow:0 1px 4px rgba(0,0,0,.5)"><div style="position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:${color}"></div></div>`,
   iconSize: [0, 0], iconAnchor: [0, 0],
 });
-const targetIcon = () => ring("#f59e0b", 26, "rgba(245,158,11,.25)");
+// v7.064 - the cast point is the spot: its shape, colour and number are the same as during the session
 const standIcon = () => ring("#0891b2", 22, "rgba(8,145,178,.25)");
 
-export default function CastPointPicker({ gps = [], stand = null, cast = null, onStand, onCast, height = 280, testId = "cast-map" }) {
+export default function CastPointPicker({ gps = [], stand = null, cast = null, onStand, onCast, spot = 1, height = 280, testId = "cast-map" }) {
   const { t } = useLanguage();
   const elRef = useRef(null);
   const mapRef = useRef(null);
@@ -34,6 +35,7 @@ export default function CastPointPicker({ gps = [], stand = null, cast = null, o
   const [mode, setMode] = useState(stand && !cast ? "cast" : "stand");
   modeRef.current = mode;
   const layers = useRef(mapLayers()).current;
+  const look = spotLook(spot);
 
   useEffect(() => {
     const el = elRef.current;
@@ -78,15 +80,15 @@ export default function CastPointPicker({ gps = [], stand = null, cast = null, o
       mk.on("dragend", () => { const p = mk.getLatLng(); cbs.current.onStand && cbs.current.onStand({ lat: p.lat, lng: p.lng }); });
     }
     if (cast) {
-      const mk = L.marker([cast.lat, cast.lng], { icon: targetIcon(), draggable: true }).bindTooltip(t("cast.target")).addTo(group);
+      const mk = L.marker([cast.lat, cast.lng], { icon: spotDivIcon(L, spot, 32, "cast-target"), draggable: true }).bindTooltip(`${t("spot.spot")} ${look.id}`).addTo(group);
       mk.on("dragend", () => { const p = mk.getLatLng(); cbs.current.onCast && cbs.current.onCast({ lat: p.lat, lng: p.lng }); });
       const from = stand || nearestPoint(gps, cast);
       if (from) {
-        L.polyline([[from.lat, from.lng], [cast.lat, cast.lng]], { color: "#f59e0b", weight: 3, dashArray: "6 6" })
+        L.polyline([[from.lat, from.lng], [cast.lat, cast.lng]], { color: look.color, weight: 3, dashArray: "6 6" })
           .bindTooltip(formatMeters(distanceMeters(from, cast)), { permanent: true, direction: "center", className: "cast-dist" }).addTo(group);
       }
     }
-  }, [gps, stand, cast, t]);
+  }, [gps, stand, cast, spot, t]);
 
   const active = mode === "stand" ? stand : cast;
   const setActive = mode === "stand" ? onStand : onCast;
@@ -95,18 +97,19 @@ export default function CastPointPicker({ gps = [], stand = null, cast = null, o
   const standOff = stand && gpsFrom ? formatMeters(distanceMeters(nearestPoint(gps, stand), stand)) : "";
   const from = cast ? stand || nearestPoint(gps, cast) : null;
   const away = from ? formatMeters(distanceMeters(from, cast)) : "";
-  const modeBtn = (m, label, color) => (
+  const modeBtn = (m, label, color, hex) => (
     <button type="button" onClick={() => setMode(m)} data-testid={`${testId}-mode-${m}`} aria-pressed={mode === m}
+      style={mode === m && hex ? { backgroundColor: hex } : undefined}
       className={`flex-1 h-9 min-h-[40px] rounded-lg border text-xs font-medium px-2 ${mode === m ? `${color} text-white border-transparent` : "bg-white dark:bg-card text-slate-600 dark:text-foreground border-slate-200 dark:border-border"}`}>
       {label}
     </button>
   );
   return (
     <div className="space-y-1.5" data-testid={testId}
-      data-cast={cast ? `${cast.lat.toFixed(6)},${cast.lng.toFixed(6)}` : ""} data-stand={stand ? `${stand.lat.toFixed(6)},${stand.lng.toFixed(6)}` : ""} data-mode={mode}>
+      data-spot={look.id} data-shape={look.shape} data-cast={cast ? `${cast.lat.toFixed(6)},${cast.lng.toFixed(6)}` : ""} data-stand={stand ? `${stand.lat.toFixed(6)},${stand.lng.toFixed(6)}` : ""} data-mode={mode}>
       <div className="flex gap-2">
         {modeBtn("stand", t("stand.modeStand"), "bg-cyan-600")}
-        {modeBtn("cast", t("stand.modeCast"), "bg-amber-500")}
+        {modeBtn("cast", t("stand.modeCast"), "", look.color)}
       </div>
       <div ref={elRef} style={{ height, width: "100%" }} className="rounded-xl overflow-hidden border border-slate-200 z-0" data-testid={`${testId}-canvas`} />
       <div className="flex flex-wrap items-center gap-1.5" data-testid={`${testId}-tools`}>

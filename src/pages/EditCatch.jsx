@@ -300,7 +300,7 @@ export default function EditCatch() {
           </div>
 
           <CatchTackleFields tackle={tackle} values={tackleValues} onChange={setTackleValue} idPrefix="ec" />
-          <CastPointField idPrefix="ec" cast={castPoint} onCast={setCastPoint} stand={standPoint} onStand={setStandPoint} gps={lat != null && lng != null ? [{ lat: Number(lat), lng: Number(lng) }] : []} />
+          <CastPointField idPrefix="ec" spot={Number(rod) || 1} cast={castPoint} onCast={setCastPoint} stand={standPoint} onStand={setStandPoint} gps={lat != null && lng != null ? [{ lat: Number(lat), lng: Number(lng) }] : []} />
 
           <div className="grid grid-cols-1 gap-3">
             <div className="space-y-1.5">

@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { useLanguage } from "@/lib/i18n";
 import { distanceMeters, formatMeters } from "@/lib/castPoint";
 import { mapLayers } from "@/lib/mapLayers";
+import { spotLook, spotDivIcon } from "@/lib/spotMarker";
 
 // Custom fish marker icon
 const fishIcon = L.divIcon({
@@ -14,13 +15,8 @@ const fishIcon = L.divIcon({
   iconAnchor: [16, 32],
 });
 
-// v7.060 - the place where the bait landed (catch.cast_lat / cast_lng): an amber target
-const castIcon = L.divIcon({
-  className: "cast-target",
-  html: '<div style="position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;border:3px solid #f59e0b;background:rgba(245,158,11,.25);box-shadow:0 1px 4px rgba(0,0,0,.5)"><div style="position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#f59e0b"></div></div>',
-  iconSize: [0, 0],
-  iconAnchor: [0, 0],
-});
+// v7.060 - the place where the bait landed (catch.cast_lat / cast_lng).
+// v7.064 - it is the spot: marked with the shape, colour and number the spot has during the session (spotDivIcon).
 
 // v7.062 - the place the angler marked as his own (more exact than the GPS): a cyan ring
 const standIcon = L.divIcon({
@@ -41,7 +37,7 @@ function FitBoth({ a, b }) {
   return null;
 }
 
-export default function CatchMap({ latitude, longitude, label, castLat, castLng, standLat, standLng }) {
+export default function CatchMap({ latitude, longitude, label, castLat, castLng, standLat, standLng, rod }) {
   const { t } = useLanguage();
   const hasGps = finite(latitude) && finite(longitude);
   const hasStand = finite(standLat) && finite(standLng);
@@ -56,6 +52,7 @@ export default function CatchMap({ latitude, longitude, label, castLat, castLng,
   const cLng = hasCast ? Number(castLng) : null;
   const away = hasCast ? formatMeters(distanceMeters({ lat, lng }, { lat: cLat, lng: cLng })) : "";
   const layers = mapLayers();
+  const look = spotLook(rod);
 
   return (
     <div className="rounded-2xl overflow-hidden border border-slate-100 shadow-sm" data-testid="catch-map" data-cast={hasCast ? `${cLat.toFixed(6)},${cLng.toFixed(6)}` : ""}>
@@ -76,7 +73,8 @@ export default function CatchMap({ latitude, longitude, label, castLat, castLng,
         ) : (
           <TileLayer url={layers[0].url} attribution={layers[0].attribution} maxZoom={layers[0].maxZoom} />
         )}
-        <Marker position={[lat, lng]} icon={hasStand ? standIcon : fishIcon}>
+        {/* with a cast point the spot is marked there; without one the only place of the catch is marked with the spot */}
+        <Marker position={[lat, lng]} icon={hasStand ? standIcon : hasCast ? fishIcon : spotDivIcon(L, rod, 30, "spot-marker")}>
           {label && <Popup>{label}</Popup>}
         </Marker>
         {hasStand && hasGps && (
@@ -86,8 +84,8 @@ export default function CatchMap({ latitude, longitude, label, castLat, castLng,
         )}
         {hasCast && (
           <>
-            <Polyline positions={[[lat, lng], [cLat, cLng]]} pathOptions={{ color: "#f59e0b", weight: 3, dashArray: "6 6" }} />
-            <Marker position={[cLat, cLng]} icon={castIcon}>
+            <Polyline positions={[[lat, lng], [cLat, cLng]]} pathOptions={{ color: look.color, weight: 3, dashArray: "6 6" }} />
+            <Marker position={[cLat, cLng]} icon={spotDivIcon(L, rod, 30, "cast-target")}>
               <Popup>{t("cast.target")}{away ? ` · ${away}` : ""}</Popup>
             </Marker>
             <FitBoth a={[lat, lng]} b={[cLat, cLng]} />
@@ -100,8 +98,8 @@ export default function CatchMap({ latitude, longitude, label, castLat, castLng,
         {hasStand && gpsOff ? <span className="font-sans"> · {t("stand.gpsOff").replace("{m}", gpsOff)}</span> : null}
       </div>
       {hasCast && (
-        <div className="bg-amber-50 px-3 py-2 text-xs text-amber-700 border-t border-amber-100" data-testid="catch-map-cast">
-          {t("cast.target")}: <span className="font-mono">{cLat.toFixed(6)}, {cLng.toFixed(6)}</span>{away ? ` · ≈ ${away}` : ""}
+        <div className="bg-slate-50 px-3 py-2 text-xs border-t border-slate-100" style={{ color: look.color }} data-testid="catch-map-cast" data-spot={look.id} data-shape={look.shape}>
+          <span className="font-semibold">{t("spot.spot")} {look.id} · {t("cast.target")}</span>: <span className="font-mono">{cLat.toFixed(6)}, {cLng.toFixed(6)}</span>{away ? ` · ≈ ${away}` : ""}
         </div>
       )}
     </div>

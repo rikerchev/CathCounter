@@ -81,6 +81,7 @@ export default function SessionTackleDialog({ open, session, onClose, onSaved })
                 {/* v7.060 - the place of the cast, marked on the map once for the spot: goes into all its catches */}
                 <CastPointField
                   idPrefix={`st${n}`}
+                  spot={n}
                   cast={parseCast((values[n] || {})[CAST_KEY] || "")}
                   onCast={(p) => setValue(n, CAST_KEY, p ? castToString(p.lat, p.lng) : "")}
                   stand={parseCast((values[n] || {})[STAND_KEY] || "")}
