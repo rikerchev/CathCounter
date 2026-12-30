@@ -10,6 +10,8 @@ import { listBait } from "@/lib/baitRepository";
 import { saveCatch } from "@/lib/catchRepository";
 import { spotNumbers, prefillSpot, planSpotFill, CAST_KEY, STAND_KEY } from "@/lib/catchTackle";
 import { CHANGED_TEXT } from "@/components/TackleField";
+import SpotShape from "@/components/SpotShape";
+import { ROD_COLORS, spotColorIndex, spotShape } from "@/lib/rodColors";
 
 // v7.055 — "Допълни стръв и захранки" of a session: for every spot of the session the angler picks (from the
 // inventory, or types once) the groundbait 1/2, bait, hook, line, feeder, rod and the distance that were used
@@ -71,8 +73,9 @@ export default function SessionTackleDialog({ open, session, onClose, onSaved })
             const count = (session || []).filter((c) => (Number(c.rod) || 1) === n).length;
             return (
               <div key={n} className="rounded-xl border border-slate-200 dark:border-border p-3 space-y-3" data-testid={`spot-block-${n}`}>
-                <div className="text-sm font-semibold text-slate-700 dark:text-foreground">
-                  {t("spot.spot")} {n} <span className="font-normal text-slate-400">· {count} {t("sessions.catches").toLowerCase()}</span>
+                <div className="text-sm font-semibold text-slate-700 dark:text-foreground flex items-center gap-1.5" data-testid={`spot-title-${n}`} data-shape={spotShape(n)}>
+                  <SpotShape shape={spotShape(n)} color={ROD_COLORS[spotColorIndex({ id: n })].hex} size={18} />
+                  <span>{t("spot.spot")} {n} <span className="font-normal text-slate-400">· {count} {t("sessions.catches").toLowerCase()}</span></span>
                 </div>
                 <CatchTackleFields tackle={tackle} values={values[n] || {}} onChange={(k, v) => setValue(n, k, v)} idPrefix={`st${n}`} baseline={base[n] || {}} />
                 {/* v7.060 - the place of the cast, marked on the map once for the spot: goes into all its catches */}

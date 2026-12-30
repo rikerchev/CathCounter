@@ -7,6 +7,9 @@ import {
 } from "lucide-react";
 import Thumbnail from "@/components/Thumbnail";
 import SpotBadge from "@/components/SpotBadge";
+import SpotShape from "@/components/SpotShape";
+import { ROD_COLORS, spotColorIndex, spotShape } from "@/lib/rodColors";
+import { biggestBySpot } from "@/lib/spotBiggest";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/i18n";
@@ -128,6 +131,8 @@ function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onD
     castsByRod[cast.rod] = (castsByRod[cast.rod] || 0) + 1;
   }
   const rodNumbersWithCasts = Object.keys(castsByRod).map(Number).sort((a, b) => a - b);
+  // v7.063 - the biggest fish of every spot is marked in the list of the catches
+  const biggestOfSpot = biggestBySpot(session);
 
   return (
     <div className="rounded-2xl bg-white border border-slate-100 shadow-sm overflow-hidden">
@@ -210,7 +215,7 @@ function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onD
         <div className="px-4 py-3 space-y-1.5 border-t border-slate-50">
           <div className="text-xs text-slate-400 font-medium mb-1">{t("sessions.castsByRod")}</div>
           {rodNumbersWithCasts.map((rodNum) => (
-            <TopItem key={rodNum} label={`${t("spot.spot")} ${rodNum}`} value={String(castsByRod[rodNum])} />
+            <TopItem key={rodNum} label={<span className="inline-flex items-center gap-1.5"><SpotShape shape={spotShape(rodNum)} color={ROD_COLORS[spotColorIndex({ id: rodNum })].hex} size={14} />{`${t("spot.spot")} ${rodNum}`}</span>} value={String(castsByRod[rodNum])} />
           ))}
         </div>
       )}
@@ -238,7 +243,14 @@ function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onD
                 <Link to={`/catch-details?id=${c.id}`} onClick={() => onOpenCatch && onOpenCatch(c.id)} className="flex items-center gap-3 flex-1 min-w-0">
                   <SpotBadge rod={c.rod} className="w-8 h-8" />
                   <div className="flex-1 min-w-0">
-                    <div className="font-medium text-slate-700 text-sm truncate">{translateSpecies(c.species, t) || t("common.unknown")}</div>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-medium text-slate-700 text-sm truncate">{translateSpecies(c.species, t) || t("common.unknown")}</span>
+                      {biggestOfSpot[Number(c.rod) || 1] === c.id && (
+                        <span className="inline-flex items-center gap-1 flex-shrink-0 rounded-full bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold leading-none" data-testid="biggest-of-spot" data-spot={Number(c.rod) || 1}>
+                          <Trophy className="w-3 h-3" />{t("sessions.biggestFish")}
+                        </span>
+                      )}
+                    </div>
                     <div className="text-xs text-slate-400 truncate">
                       {formatTime(parseDate(c))}
                       {` · ${formatCatchDuration(c.duration)}`}
