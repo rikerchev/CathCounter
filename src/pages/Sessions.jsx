@@ -227,33 +227,46 @@ function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onD
       {/* Individual catches */}
       {expanded && (
         <div className="divide-y divide-slate-50 border-t border-slate-50">
-          {session.map((c) => (
-            <div key={c.id} className="flex items-center gap-3 px-4 py-2.5" data-catch-row={c.id}>
-              <Link to={`/catch-details?id=${c.id}`} onClick={() => onOpenCatch && onOpenCatch(c.id)} className="flex items-center gap-3 flex-1 min-w-0">
-                <SpotBadge rod={c.rod} className="w-8 h-8" />
-                <div className="flex-1 min-w-0">
-                  <div className="font-medium text-slate-700 text-sm truncate">{translateSpecies(c.species, t) || t("common.unknown")}</div>
-                  <div className="text-xs text-slate-400 truncate">
-                    {formatTime(parseDate(c))}
-                    {` · ${formatCatchDuration(c.duration)}`}
-                    {c.weight ? ` · ${c.weight} kg` : ""}
-                    {c.bait ? ` · ${c.bait}` : ""}
+          {session.map((c) => {
+            // v7.057 - the groundbaits and the bait of the catch: one full-width line under the catch (the right side
+            // of the row is taken by the photo, the arrow and the bin, so on a phone they were cut off after 3-4 letters)
+            const groundbaits = [c.feeder, c.feeder2].filter(Boolean).join(" + ");
+            return (
+            <div key={c.id} className="px-4 py-2.5" data-catch-row={c.id}>
+              <div className="flex items-center gap-3">
+                <Link to={`/catch-details?id=${c.id}`} onClick={() => onOpenCatch && onOpenCatch(c.id)} className="flex items-center gap-3 flex-1 min-w-0">
+                  <SpotBadge rod={c.rod} className="w-8 h-8" />
+                  <div className="flex-1 min-w-0">
+                    <div className="font-medium text-slate-700 text-sm truncate">{translateSpecies(c.species, t) || t("common.unknown")}</div>
+                    <div className="text-xs text-slate-400 truncate">
+                      {formatTime(parseDate(c))}
+                      {` · ${formatCatchDuration(c.duration)}`}
+                      {c.weight ? ` · ${c.weight} kg` : ""}
+                    </div>
                   </div>
+                  {c.photo_url && (
+                    <Thumbnail src={c.photo_url} alt="catch" width={40} height={40} className="w-10 h-10 rounded-lg object-cover flex-shrink-0" />
+                  )}
+                  <ChevronRight className="w-4 h-4 text-slate-300 flex-shrink-0" />
+                </Link>
+                <button
+                  onClick={() => onDeleteCatch(c.id)}
+                  className="p-2 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0"
+                  title={t("sessions.deleteCatch")}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+              {(groundbaits || c.bait) && (
+                <div className="mt-0.5 pl-11 text-xs text-slate-500 break-words" data-testid="catch-tackle-line">
+                  {groundbaits && <span><span className="text-slate-400">{t("rod.groundbait")}:</span> {groundbaits}</span>}
+                  {groundbaits && c.bait && <span className="text-slate-300"> · </span>}
+                  {c.bait && <span><span className="text-slate-400">{t("rod.bait")}:</span> {c.bait}</span>}
                 </div>
-                {c.photo_url && (
-                  <Thumbnail src={c.photo_url} alt="catch" width={40} height={40} className="w-10 h-10 rounded-lg object-cover flex-shrink-0" />
-                )}
-                <ChevronRight className="w-4 h-4 text-slate-300 flex-shrink-0" />
-              </Link>
-              <button
-                onClick={() => onDeleteCatch(c.id)}
-                className="p-2 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0"
-                title={t("sessions.deleteCatch")}
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
