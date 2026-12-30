@@ -231,6 +231,7 @@ function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onD
             // v7.057 - the groundbaits and the bait of the catch: one full-width line under the catch (the right side
             // of the row is taken by the photo, the arrow and the bin, so on a phone they were cut off after 3-4 letters)
             const groundbaits = [c.feeder, c.feeder2].filter(Boolean).join(" + ");
+            const distance = c.distance ? String(c.distance).trim() : ""; // v7.059 - after the groundbait and the bait
             return (
             <div key={c.id} className="px-4 py-2.5" data-catch-row={c.id}>
               <div className="flex items-center gap-3">
@@ -257,11 +258,13 @@ function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onD
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
-              {(groundbaits || c.bait) && (
+              {(groundbaits || c.bait || distance) && (
                 <div className="mt-0.5 pl-11 text-xs text-slate-500 break-words" data-testid="catch-tackle-line">
                   {groundbaits && <span><span className="text-slate-400">{t("rod.groundbait")}:</span> {groundbaits}</span>}
                   {groundbaits && c.bait && <span className="text-slate-300"> · </span>}
                   {c.bait && <span><span className="text-slate-400">{t("rod.bait")}:</span> {c.bait}</span>}
+                  {(groundbaits || c.bait) && distance && <span className="text-slate-300"> · </span>}
+                  {distance && <span><span className="text-slate-400">{t("logCatch.castDistance")}:</span> {distance}</span>}
                 </div>
               )}
             </div>
