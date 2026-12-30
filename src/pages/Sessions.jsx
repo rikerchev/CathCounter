@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import {
   Loader2, MapPin, Thermometer, Wind, Clock, Weight, Trophy,
   ChevronRight, ChevronDown, ChevronUp, Trash2, CalendarArrowDown as CalendarDown,
-  Fish, Target, Gauge,
+  Fish, Target, Gauge, ListPlus,
 } from "lucide-react";
 import Thumbnail from "@/components/Thumbnail";
 import SpotBadge from "@/components/SpotBadge";
@@ -16,6 +16,7 @@ import { listCatchesByUser, deleteCatch } from "@/lib/catchRepository";
 import { listRodCastsByUser } from "@/lib/rodCastRepository";
 import { syncRodCasts } from "@/lib/syncEngine";
 import SessionCalendar from "@/components/SessionCalendar";
+import SessionTackleDialog from "@/components/SessionTackleDialog";
 
 import { parseCatchDate } from "@/lib/dateUtils";
 import { saveSessionsView, peekSessionsView, forgetSessionsView, dayKey, dateFromDayKey } from "@/lib/sessionsView";
@@ -78,7 +79,7 @@ function formatCatchDuration(s) {
   return `${m}м ${sec}с`;
 }
 
-function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onDeleteSession, onDeleteCatch, onOpenCatch }) {
+function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onDeleteSession, onDeleteCatch, onOpenCatch, onFillTackle }) {
   const startTs = parseDate(session[0]);
   const endTs = parseDate(session[session.length - 1]);
   const durationMs = endTs - startTs;
@@ -177,6 +178,14 @@ function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onD
         <TopItem label={t("sessions.topGroundbait")} value={topGroundbait} />
         <TopItem label={t("sessions.topHook")} value={topHook} />
         <TopItem label={t("sessions.topDistance")} value={topDistance} />
+        {/* v7.055 — fill in the tackle that was not entered during the fishing, per spot */}
+        <button
+          onClick={onFillTackle}
+          className="mt-1 w-full flex items-center justify-center gap-1.5 rounded-lg border border-cyan-200 text-cyan-700 hover:bg-cyan-50 text-sm font-medium min-h-[44px]"
+          data-testid="fill-tackle-btn"
+        >
+          <ListPlus className="w-4 h-4" /> {t("tk.fillButton")}
+        </button>
       </div>
 
       {/* v3.108 — casts per rod */}
@@ -268,6 +277,7 @@ export default function Sessions() {
   const [expandedKey, setExpandedKey] = useState(() => restored.current?.sessionKey ?? null);
   const scrolledRef = useRef(false);
   const { toast } = useToast();
+  const [fillSession, setFillSession] = useState(null); // v7.055 — the session whose tackle is being filled in
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -408,10 +418,22 @@ export default function Sessions() {
               onOpenCatch={(catchId) => openCatch(session, catchId)}
               onDeleteSession={() => handleDeleteSession(session)}
               onDeleteCatch={handleDeleteCatch}
+              onFillTackle={() => setFillSession(session)}
             />
           ))}
         </div>
       )}
+      <SessionTackleDialog
+        open={!!fillSession}
+        session={fillSession || []}
+        onClose={() => setFillSession(null)}
+        onSaved={async (n) => {
+          setFillSession(null);
+          if (n < 0) { toast({ title: t("tk.failed"), variant: "destructive" }); return; }
+          toast({ title: t("tk.saved").replace("{n}", String(n)) });
+          await load();
+        }}
+      />
     </div>
   );
 }

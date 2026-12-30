@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from "recharts";
 import { Button } from "@/components/ui/button";
-import { Loader2, BarChart3, Tag, MapPin, Calendar, Anchor, Ruler, Waves, Thermometer, Cloud, Wind, Trash2, Gauge, Users, User as UserIcon, Filter, X } from "lucide-react";
+import { Loader2, BarChart3, Tag, MapPin, Calendar, Anchor, Ruler, Waves, Thermometer, Cloud, Wind, Trash2, Gauge, Users, User as UserIcon, Filter, X, Fish } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -205,6 +205,9 @@ export default function Statistics() {
   const byFeeder = useMemo(() => groupBy(filteredCatches, (c) => c.feeder).sort((a, b) => b.count - a.count), [filteredCatches]);
   // v3.120 — the rod's second groundbait ("Захранка 2").
   const byFeeder2 = useMemo(() => groupBy(filteredCatches, (c) => c.feeder2).sort((a, b) => b.count - a.count), [filteredCatches]);
+  // v7.055 — the feeder (хранилка) and the rod model, now filled in from their own inventory categories
+  const byFeederBasket = useMemo(() => groupBy(filteredCatches, (c) => c.feeder_basket).sort((a, b) => b.count - a.count), [filteredCatches]);
+  const byRodModel = useMemo(() => groupBy(filteredCatches, (c) => c.rod_model).sort((a, b) => b.count - a.count), [filteredCatches]);
 
   const byTemp = useMemo(() => {
     const map = {};
@@ -452,6 +455,18 @@ export default function Statistics() {
           {byFeeder2.length > 0 && (
             <ChartSection icon={Waves} title={t("rod.groundbait2")}>
               <StatsChart data={byFeeder2} color="#0ea5e9" layout="vertical" height={Math.max(200, byFeeder2.length * 36)} />
+            </ChartSection>
+          )}
+
+          {byFeederBasket.length > 0 && (
+            <ChartSection icon={Waves} title={t("rod.feeder")}>
+              <StatsChart data={byFeederBasket} color="#14b8a6" layout="vertical" height={Math.max(200, byFeederBasket.length * 36)} />
+            </ChartSection>
+          )}
+
+          {byRodModel.length > 0 && (
+            <ChartSection icon={Fish} title={t("logCatch.rodModel")}>
+              <StatsChart data={byRodModel} color="#6366f1" layout="vertical" height={Math.max(200, byRodModel.length * 36)} />
             </ChartSection>
           )}
 

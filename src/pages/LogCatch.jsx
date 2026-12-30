@@ -17,6 +17,8 @@ import { useLanguage } from "@/lib/i18n";
 import PageSaveBar from "@/components/PageSaveBar";
 import { getCurrentLocation } from "@/lib/geolocation";
 import { listBait } from "@/lib/baitRepository";
+import CatchTackleFields from "@/components/CatchTackleFields";
+import FightDuration from "@/components/FightDuration";
 import { saveCatch } from "@/lib/catchRepository";
 import { savePendingPhoto } from "@/lib/pendingPhotos";
 import { compressImage } from "@/lib/imageCompression";
@@ -33,6 +35,8 @@ export default function LogCatch() {
   const [hookSize, setHookSize] = useState("");
   const [line, setLine] = useState("");
   const [feeder, setFeeder] = useState("");
+  const [feeder2, setFeeder2] = useState(""); // v7.055
+  const [feederBasket, setFeederBasket] = useState(""); // v7.055 — the feeder (хранилка) was saved as groundbait 1 before
   const [distance, setDistance] = useState("");
   const [location, setLocation] = useState("");
   const [lat, setLat] = useState(null);
@@ -65,10 +69,11 @@ export default function LogCatch() {
     loadTackle();
   }, [loadTackle]);
 
-  const baits = tackle.filter((it) => !it.category || it.category === "bait");
-  const hooks = tackle.filter((it) => it.category === "hook");
-  const lines = tackle.filter((it) => it.category === "line");
-  const feeders = tackle.filter((it) => it.category === "feeder");
+  // v7.055 — the drop-downs are in CatchTackleFields: each lists only its own inventory category
+  const tackleValues = { feeder, feeder2, bait, hook_size: hookSize, line, feeder_basket: feederBasket, rod_model: rodModel, distance };
+  const setTackleValue = (key, v) => {
+    ({ feeder: setFeeder, feeder2: setFeeder2, bait: setBait, hook_size: setHookSize, line: setLine, feeder_basket: setFeederBasket, rod_model: setRodModel, distance: setDistance })[key](v);
+  };
   
   const handlePhotoClick = () => {
     fileInputRef.current?.click();
@@ -125,6 +130,8 @@ export default function LogCatch() {
         hook_size: hookSize || undefined,
         line: line || undefined,
         feeder: feeder || undefined,
+        feeder2: feeder2 || undefined,
+        feeder_basket: feederBasket || undefined,
         distance: distance || undefined,
         location: location || undefined,
         latitude: lat != null ? lat : undefined,
@@ -162,25 +169,6 @@ export default function LogCatch() {
     }
   };
 
-  const TackleSelect = ({ label, placeholder, items, value, onChange }) => (
-    <div className="space-y-1.5">
-      <Label className="text-sm">{label}</Label>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className="h-9 text-sm min-h-[40px]">
-          <SelectValue placeholder={placeholder} />
-        </SelectTrigger>
-        <SelectContent>
-          {items.length > 0 ? (
-            items.map((b) => (
-              <SelectItem key={b.id} value={b.name}>{b.name}</SelectItem>
-            ))
-          ) : (
-            <div className="px-2 py-1.5 text-xs text-slate-400">{t("rod.noTackle")}</div>
-          )}
-        </SelectContent>
-      </Select>
-    </div>
-  );
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
@@ -195,29 +183,16 @@ export default function LogCatch() {
 
       <form id="log-catch-form" onSubmit={handleSubmit} className="space-y-4">
         <div className="rounded-2xl bg-white border border-slate-100 p-4 shadow-sm space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-sm">{t("logCatch.fishingRod")}</Label>
-              <Select value={rod} onValueChange={setRod}>
-                <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {[1,2,3,4,5].map((n) => (
-                    <SelectItem key={n} value={String(n)}>{t("spot.spot")} {n}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-sm flex items-center gap-1">
-                <Fish className="w-3.5 h-3.5" /> {t("logCatch.rodModel")}
-              </Label>
-              <Input
-                value={rodModel}
-                onChange={(e) => setRodModel(e.target.value)}
-                placeholder={t("logCatch.rodModel")}
-                className="h-9 text-sm"
-              />
-            </div>
+          <div className="space-y-1.5">
+            <Label className="text-sm">{t("logCatch.fishingRod")}</Label>
+            <Select value={rod} onValueChange={setRod}>
+              <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {[1,2,3,4,5].map((n) => (
+                  <SelectItem key={n} value={String(n)}>{t("spot.spot")} {n}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-1.5">
@@ -244,20 +219,9 @@ export default function LogCatch() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <TackleSelect label={t("rod.bait")} placeholder={t("logCatch.selectBait")} items={baits} value={bait} onChange={setBait} />
-            <TackleSelect label={t("rod.hook")} placeholder={t("rod.selectHook")} items={hooks} value={hookSize} onChange={setHookSize} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <TackleSelect label={t("rod.line")} placeholder={t("rod.selectLine")} items={lines} value={line} onChange={setLine} />
-            <TackleSelect label={t("rod.feeder")} placeholder={t("rod.selectFeeder")} items={feeders} value={feeder} onChange={setFeeder} />
-          </div>
+          <CatchTackleFields tackle={tackle} values={tackleValues} onChange={setTackleValue} idPrefix="lc" />
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-sm">{t("logCatch.castDistance")}</Label>
-              <Input value={distance} onChange={(e) => setDistance(e.target.value)} placeholder="30m" className="h-9 text-sm" />
-            </div>
+          <div className="grid grid-cols-1 gap-3">
             <div className="space-y-1.5">
               <Label className="text-sm">{t("logCatch.location")}</Label>
               <div className="flex gap-1">
@@ -281,10 +245,7 @@ export default function LogCatch() {
               <Label className="text-sm">{t("logCatch.weight")}</Label>
               <Input type="number" step="0.01" min="0" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="2.5" className="h-9 text-sm" />
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-sm">{t("logCatch.fightDuration")}</Label>
-              <Input type="number" min="0" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="45" className="h-9 text-sm" />
-            </div>
+            <FightDuration value={duration} onChange={setDuration} />
           </div>
 
           {/* Weather */}
