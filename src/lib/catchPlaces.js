@@ -207,6 +207,8 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}) {
     const spotKey = label || "";
     const p = ensurePlace(placeKey, placeName);
     p.count += 1;
+    const co = catchCoords(c); // v7.054 — one point per ~110 m, for "near me"
+    if (co) { if (!p.pts) p.pts = new Map(); p.pts.set(`${co.lat.toFixed(3)},${co.lng.toFixed(3)}`, co); }
     const s = p.spots.get(spotKey);
     if (s) s.count += 1; else p.spots.set(spotKey, { key: spotKey, name: label ? spotDisplayName(label, placeName, knownRivers) : unnamedSpot, count: 1 });
     assignment.set(c, { placeKey, spotKey });
@@ -328,6 +330,7 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}) {
       key: p.key,
       name: p.name,
       count: p.count,
+      pts: p.pts ? [...p.pts.values()] : [],
       spots: [...p.spots.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
     }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
@@ -339,10 +342,15 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}) {
     return a && a.placeKey ? placeInfo.get(a.placeKey).name : "";
   };
 
-  // filter value: "" (all) | "p:<placeKey>" | "s:<placeKey>::<spotKey>"
+  // v7.054 — catches that belong to no place (no coordinates and no label)
+  let unplacedCount = 0;
+  for (const c of catches) if (!placeKeyOf(c)) unplacedCount += 1;
+
+  // filter value: "" (all) | "p:<placeKey>" | "s:<placeKey>::<spotKey>" | "n:" (no place)
   const matches = (c, filterValue) => {
     if (!filterValue) return true;
     const a = assignment.get(c);
+    if (filterValue === NO_PLACE_FILTER) return !a || !a.placeKey;
     if (!a || !a.placeKey) return false;
     if (filterValue.startsWith("p:")) return a.placeKey === filterValue.slice(2);
     if (filterValue.startsWith("s:")) {
@@ -353,11 +361,51 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}) {
     return false;
   };
 
-  return { places, placeKeyOf, spotKeyOf, labelFor, matches };
+  return { places, placeKeyOf, spotKeyOf, labelFor, matches, unplacedCount };
 }
 
+export const NO_PLACE_FILTER = "n:";
 export const placeFilterValue = (placeKey) => `p:${placeKey}`;
 export const spotFilterValue = (placeKey, spotKey) => `s:${placeKey}::${spotKey}`;
+
+/**
+ * v7.054 — the one sub-location of a place that has only one, when its name adds
+ * something to the place name ("Рибарник с яхта" → "мостче — Костанденец"); else "".
+ * Without it the sub-location would stay hidden: the arrow only shows for 2+.
+ */
+export function singleSpotName(place) {
+  if (!place || place.spots.length !== 1) return "";
+  const s = place.spots[0];
+  if (!s.key || !s.name) return "";
+  return norm(s.name) === norm(place.name) ? "" : s.name;
+}
+
+/**
+ * v7.054 — text search in the place picker: the sub-locations of `place` that
+ * match `query` (all of them when the place name itself matches), or null when
+ * neither the place nor any of its sub-locations match. Case-insensitive.
+ */
+export function searchPlace(place, query) {
+  const q = norm(query);
+  if (!q) return place.spots;
+  if (norm(place.name).includes(q)) return place.spots;
+  const hit = place.spots.filter((s) => norm(s.name).includes(q) || norm(s.key).includes(q));
+  return hit.length ? hit : null;
+}
+
+/** v7.054 — "near me": places with a catch spot within `radiusM` of the point, nearest first. */
+export function placesNear(places, lat, lng, radiusM = 5000) {
+  const out = [];
+  for (const place of places) {
+    let best = Infinity;
+    for (const p of place.pts || []) {
+      const d = distanceMeters(lat, lng, p.lat, p.lng);
+      if (d < best) best = d;
+    }
+    if (best <= radiusM) out.push({ place, distance: best });
+  }
+  return out.sort((a, b) => a.distance - b.distance);
+}
 
 /** Display text for the current filter value (used on the trigger button). */
 export function describeFilter(index, filterValue) {

@@ -3,7 +3,7 @@ import { MapPin, ChevronDown, ChevronRight, Fish, Tag, Gauge } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/lib/i18n";
 import { translateSpecies } from "@/lib/speciesUtils";
-import { placeFilterValue, spotFilterValue } from "@/lib/catchPlaces";
+import { placeFilterValue, spotFilterValue, singleSpotName } from "@/lib/catchPlaces";
 
 // v3.120 — statistics for every grouped place (usually one water body) AND for
 // each of its sub-locations separately: catches, total weight, the most
@@ -120,7 +120,10 @@ export default function PlaceStats({ catches, index, onSelect }) {
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="truncate font-semibold text-slate-800">{p.name}</h3>
+                    <div className="min-w-0">
+                      <h3 className="truncate font-semibold text-slate-800">{p.name}</h3>
+                      {singleSpotName(p) && <div className="truncate text-xs text-slate-500" data-testid="place-single-spot">{singleSpotName(p)}</div>}
+                    </div>
                     <Button variant="outline" size="sm" className="h-7 flex-shrink-0 px-2 text-xs" onClick={() => show(placeFilterValue(p.key))}>
                       {t("stats.showStats")}
                     </Button>

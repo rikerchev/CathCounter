@@ -1,12 +1,20 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ChevronDown, ChevronRight, Check } from "lucide-react";
-import { placeFilterValue, spotFilterValue, describeFilter } from "@/lib/catchPlaces";
+import { ChevronDown, ChevronRight, Check, Search, LocateFixed } from "lucide-react";
+import { placeFilterValue, spotFilterValue, describeFilter, singleSpotName, NO_PLACE_FILTER, searchPlace, placesNear } from "@/lib/catchPlaces";
+import { useLanguage } from "@/lib/i18n";
 
 // v3.119 — two-level location picker: a place (usually a water body) that
 // can be expanded to show its sub-locations. Picking the place selects every
 // catch in it; picking a sub-location narrows to that one. `value` is the
 // filter string produced by catchPlaces.js ("" = everything).
+// v7.054 — a search box (by the text of the place and of its sub-locations),
+// a "near me" button (places with a catch spot within NEAR_RADIUS_M of the
+// current position, nearest first), the single sub-location of a place shown
+// under its name, and an entry for catches that belong to no place.
+const NEAR_RADIUS_M = 5000;
+const fmtDistance = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+
 export default function LocationPicker({
   index,
   value,
@@ -16,18 +24,52 @@ export default function LocationPicker({
   className = "",
   triggerClassName = "h-9 text-sm",
 }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState({});
+  const [query, setQuery] = useState("");
+  const [near, setNear] = useState(null); // { lat, lng }
+  const [nearState, setNearState] = useState(""); // "" | "loading" | "denied"
 
   const select = (v) => {
     onChange(v);
     setOpen(false);
   };
   const toggle = (key) => setExpanded((e) => ({ ...e, [key]: !e[key] }));
-  const label = describeFilter(index, value);
+  const label = value === NO_PLACE_FILTER ? t("stats.noPlace") : describeFilter(index, value);
+  const searching = query.trim() !== "";
+
+  const onOpenChange = (o) => {
+    setOpen(o);
+    if (!o) { setQuery(""); setNear(null); setNearState(""); }
+  };
+
+  const toggleNear = () => {
+    if (near) { setNear(null); setNearState(""); return; }
+    if (typeof navigator === "undefined" || !navigator.geolocation) { setNearState("denied"); return; }
+    setNearState("loading");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setNear({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setNearState(""); },
+      () => setNearState("denied"),
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 },
+    );
+  };
+
+  // rows to show: all places (or those near me), narrowed by the search text
+  const rows = useMemo(() => {
+    const base = near
+      ? placesNear(index.places, near.lat, near.lng, NEAR_RADIUS_M)
+      : index.places.map((place) => ({ place, distance: null }));
+    const out = [];
+    for (const r of base) {
+      const spots = searchPlace(r.place, query);
+      if (spots) out.push({ ...r, spots });
+    }
+    return out;
+  }, [index, near, query]);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -38,17 +80,48 @@ export default function LocationPicker({
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[min(20rem,calc(100vw-2rem))] max-h-80 overflow-y-auto p-1">
-        <button
-          type="button"
-          onClick={() => select("")}
-          className="flex w-full items-center justify-between rounded-sm px-2 py-2 text-sm hover:bg-accent min-h-[40px]"
-        >
-          <span>{allLabel}</span>
-          {!value && <Check className="h-4 w-4 text-cyan-600" />}
-        </button>
-        {index.places.map((place) => {
+        <div className="sticky top-0 z-10 flex items-center gap-1 bg-popover pb-1">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("stats.searchPlace")}
+              className="h-9 w-full rounded-md border border-input bg-transparent pl-8 pr-2 text-sm"
+              data-testid="place-search"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={toggleNear}
+            aria-pressed={!!near}
+            title={t("stats.nearMe")}
+            aria-label={t("stats.nearMe")}
+            className={`flex h-9 flex-shrink-0 items-center gap-1 rounded-md border px-2 text-xs ${near ? "border-cyan-500 bg-cyan-50 text-cyan-700 dark:bg-cyan-900/20 dark:text-cyan-300" : "border-input text-slate-600 dark:text-slate-300"}`}
+            data-testid="place-near"
+          >
+            <LocateFixed className="h-4 w-4" />
+            {nearState === "loading" ? "…" : t("stats.nearMe")}
+          </button>
+        </div>
+        {nearState === "denied" && <p className="px-2 py-1 text-xs text-rose-500" data-testid="place-near-denied">{t("stats.nearDenied")}</p>}
+        {!searching && !near && (
+          <button
+            type="button"
+            onClick={() => select("")}
+            className="flex w-full items-center justify-between rounded-sm px-2 py-2 text-sm hover:bg-accent min-h-[40px]"
+          >
+            <span>{allLabel}</span>
+            {!value && <Check className="h-4 w-4 text-cyan-600" />}
+          </button>
+        )}
+        {rows.length === 0 && (searching || near) && (
+          <p className="px-2 py-3 text-sm text-slate-400" data-testid="place-empty">{near && !searching ? t("stats.nearNone") : t("stats.noMatch")}</p>
+        )}
+        {rows.map(({ place, spots, distance }) => {
           const multi = place.spots.length > 1;
-          const isOpen = !!expanded[place.key];
+          const isOpen = !!expanded[place.key] || (searching && multi);
           const placeSelected = value === placeFilterValue(place.key);
           return (
             <div key={place.key}>
@@ -71,14 +144,18 @@ export default function LocationPicker({
                   onClick={() => select(placeFilterValue(place.key))}
                   className="flex min-h-[40px] flex-1 items-center justify-between gap-2 rounded-sm px-2 py-2 text-left text-sm hover:bg-accent"
                 >
-                  <span className="truncate font-medium">{place.name}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{place.name}</span>
+                    {singleSpotName(place) && <span className="block truncate text-xs font-normal text-slate-400" data-testid="place-single-spot">{singleSpotName(place)}</span>}
+                  </span>
                   <span className="flex flex-shrink-0 items-center gap-1.5">
+                    {distance != null && <span className="text-xs text-cyan-600" data-testid="place-distance">{fmtDistance(distance)}</span>}
                     <span className="text-xs text-slate-400">{place.count}</span>
                     {placeSelected && <Check className="h-4 w-4 text-cyan-600" />}
                   </span>
                 </button>
               </div>
-              {multi && isOpen && place.spots.map((spot) => {
+              {multi && isOpen && spots.map((spot) => {
                 const v = spotFilterValue(place.key, spot.key);
                 return (
                   <button
@@ -98,6 +175,20 @@ export default function LocationPicker({
             </div>
           );
         })}
+        {index.unplacedCount > 0 && !searching && !near && (
+          <button
+            type="button"
+            onClick={() => select(NO_PLACE_FILTER)}
+            className="flex w-full items-center justify-between gap-2 rounded-sm py-2 pl-10 pr-2 text-left text-sm text-slate-600 hover:bg-accent min-h-[40px]"
+            data-testid="place-none"
+          >
+            <span className="truncate">{t("stats.noPlace")}</span>
+            <span className="flex flex-shrink-0 items-center gap-1.5">
+              <span className="text-xs text-slate-400">{index.unplacedCount}</span>
+              {value === NO_PLACE_FILTER && <Check className="h-4 w-4 text-cyan-600" />}
+            </span>
+          </button>
+        )}
       </PopoverContent>
     </Popover>
   );
