@@ -1038,6 +1038,10 @@ ALTER TABLE catches ADD COLUMN IF NOT EXISTS feeder2 TEXT;
 -- v3.155 — feeder basket (хранилка) chosen in the rod timer (catch.feeder_basket).
 ALTER TABLE catches ADD COLUMN IF NOT EXISTS feeder_basket TEXT;
 
+-- v7.060 — the place where the bait landed, marked on the map (catch.cast_lat / cast_lng).
+ALTER TABLE catches ADD COLUMN IF NOT EXISTS cast_lat DOUBLE PRECISION;
+ALTER TABLE catches ADD COLUMN IF NOT EXISTS cast_lng DOUBLE PRECISION;
+
 -- v3.160 — the app language each user last used (updated by the app on login /
 -- language change), shown in Admin → Управление на потребители and used to
 -- pick the language of marketing / reminder e-mails. Apply from Admin →

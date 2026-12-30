@@ -3,10 +3,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 import CatchTackleFields from "@/components/CatchTackleFields";
+import CastPointField from "@/components/CastPointField";
+import { anglerPoints, parseCast, castToString } from "@/lib/castPoint";
 import { useLanguage } from "@/lib/i18n";
 import { listBait } from "@/lib/baitRepository";
 import { saveCatch } from "@/lib/catchRepository";
-import { spotNumbers, prefillSpot, planSpotFill } from "@/lib/catchTackle";
+import { spotNumbers, prefillSpot, planSpotFill, CAST_KEY } from "@/lib/catchTackle";
 import { CHANGED_TEXT } from "@/components/TackleField";
 
 // v7.055 — "Допълни стръв и захранки" of a session: for every spot of the session the angler picks (from the
@@ -41,7 +43,7 @@ export default function SessionTackleDialog({ open, session, onClose, onSaved })
     () => spots.flatMap((n) => planSpotFill(session, n, values[n] || {}, overwrite, onlyChanges ? (base[n] || {}) : null)),
     [spots, session, values, overwrite, onlyChanges, base],
   );
-  const fieldCount = plans.reduce((s, p) => s + Object.keys(p.patch).length, 0);
+  const fieldCount = plans.reduce((s, p) => s + Object.keys(p.patch).filter((k) => k !== "cast_lng").length, 0); // the cast point (cast_lat + cast_lng) counts once
 
   const setValue = (n, key, v) => setValues((all) => ({ ...all, [n]: { ...(all[n] || {}), [key]: v } }));
 
@@ -73,6 +75,14 @@ export default function SessionTackleDialog({ open, session, onClose, onSaved })
                   {t("spot.spot")} {n} <span className="font-normal text-slate-400">· {count} {t("sessions.catches").toLowerCase()}</span>
                 </div>
                 <CatchTackleFields tackle={tackle} values={values[n] || {}} onChange={(k, v) => setValue(n, k, v)} idPrefix={`st${n}`} baseline={base[n] || {}} />
+                {/* v7.060 - the place of the cast, marked on the map once for the spot: goes into all its catches */}
+                <CastPointField
+                  idPrefix={`st${n}`}
+                  value={parseCast((values[n] || {})[CAST_KEY] || "")}
+                  onChange={(p) => setValue(n, CAST_KEY, p ? castToString(p.lat, p.lng) : "")}
+                  angler={anglerPoints((session || []).filter((c) => (Number(c.rod) || 1) === n))}
+                  changed={!!(values[n] || {})[CAST_KEY] && (values[n] || {})[CAST_KEY] !== (base[n] || {})[CAST_KEY]}
+                />
               </div>
             );
           })}

@@ -24,6 +24,8 @@ import { savePendingPhoto, getPendingPhotosByCatch, uploadPendingPhoto } from "@
 import { syncAll } from "@/lib/syncEngine";
 import SpeciesSelector from "@/components/SpeciesSelector";
 import CatchTackleFields from "@/components/CatchTackleFields";
+import CastPointField from "@/components/CastPointField";
+import { castOf } from "@/lib/castPoint";
 import FightDuration from "@/components/FightDuration";
 
 const SPECIES_LIST = ["Шаран", "Каракуда", "Амур", "Платика", "Есетра", "Сом"];
@@ -45,6 +47,7 @@ export default function EditCatch() {
   const [feeder2, setFeeder2] = useState(""); // v7.055 — groundbait 2
   const [feederBasket, setFeederBasket] = useState(""); // v7.055 — the feeder (хранилка)
   const [distance, setDistance] = useState("");
+  const [castPoint, setCastPoint] = useState(null); // v7.060 — where the bait landed {lat,lng}
   const [location, setLocation] = useState("");
   const [lat, setLat] = useState(null);
   const [lng, setLng] = useState(null);
@@ -82,6 +85,7 @@ export default function EditCatch() {
         setFeeder2(c.feeder2 || "");
         setFeederBasket(c.feeder_basket || "");
         setDistance(c.distance || "");
+        setCastPoint(castOf(c));
         setLocation(c.location || "");
         setLat(c.latitude ?? null);
         setLng(c.longitude ?? null);
@@ -215,6 +219,8 @@ export default function EditCatch() {
         feeder2: feeder2 || undefined,
         feeder_basket: feederBasket || undefined,
         distance: distance || undefined,
+        cast_lat: castPoint ? castPoint.lat : null,
+        cast_lng: castPoint ? castPoint.lng : null,
         location: location || undefined,
         latitude: lat != null ? lat : undefined,
         longitude: lng != null ? lng : undefined,
@@ -290,6 +296,7 @@ export default function EditCatch() {
           </div>
 
           <CatchTackleFields tackle={tackle} values={tackleValues} onChange={setTackleValue} idPrefix="ec" />
+          <CastPointField idPrefix="ec" value={castPoint} onChange={setCastPoint} angler={lat != null && lng != null ? [{ lat: Number(lat), lng: Number(lng) }] : []} />
 
           <div className="grid grid-cols-1 gap-3">
             <div className="space-y-1.5">

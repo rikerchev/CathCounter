@@ -175,6 +175,9 @@ export const ENTITIES: Record<string, EntityDef> = {
       { name: "location", type: "string", required: false },
       { name: "latitude", type: "number", required: false },
       { name: "longitude", type: "number", required: false },
+      // v7.060 — where the bait landed (marked on the map); created on first use (entities.ts) or by the v7.060 migration
+      { name: "cast_lat", type: "number", required: false },
+      { name: "cast_lng", type: "number", required: false },
       // v3.120 — water body (lake/reservoir/river) name from OpenStreetMap,
       // resolved client-side once online; see schema.sql / locationNames.js.
       { name: "water_name", type: "string", required: false },

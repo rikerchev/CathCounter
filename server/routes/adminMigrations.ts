@@ -611,6 +611,13 @@ const MIGRATIONS: Record<string, { label: string; run: () => Promise<void> }> = 
       await sql.unsafe(`ALTER TABLE catches ADD COLUMN IF NOT EXISTS air_pressure DOUBLE PRECISION`);
     },
   },
+  "v7.060-catch-cast-point": {
+    label: "v7.060 — Място на хвърляне на улова (catches.cast_lat, cast_lng)",
+    run: async () => {
+      await sql.unsafe(`ALTER TABLE catches ADD COLUMN IF NOT EXISTS cast_lat DOUBLE PRECISION`);
+      await sql.unsafe(`ALTER TABLE catches ADD COLUMN IF NOT EXISTS cast_lng DOUBLE PRECISION`);
+    },
+  },
   "v3.155-catch-feeder-basket": {
     label: "v3.155 — Хранилка в таймера на въдицата (catches.feeder_basket)",
     run: async () => {
@@ -1138,6 +1145,14 @@ export async function handleAdminMigrationsRoute(
             AND column_name = 'air_pressure'
         `;
         applied = (rows[0]?.n ?? 0) >= 1;
+      }
+      if (id === "v7.060-catch-cast-point") {
+        const rows = await sql<{ n: number }[]>`
+          SELECT COUNT(*)::int AS n FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'catches'
+            AND column_name IN ('cast_lat', 'cast_lng')
+        `;
+        applied = (rows[0]?.n ?? 0) >= 2;
       }
       if (id === "v3.155-catch-feeder-basket") {
         const rows = await sql<{ n: number }[]>`

@@ -192,7 +192,7 @@ export default function CatchDetails() {
         <InfoRow icon={MapPin} label={t("details.location")} value={catchItem.location || "—"} />
         {(catchItem.latitude != null && catchItem.longitude != null) && (
           <div className="pt-3">
-            <CatchMap latitude={catchItem.latitude} longitude={catchItem.longitude} label={catchItem.location} />
+            <CatchMap latitude={catchItem.latitude} longitude={catchItem.longitude} label={catchItem.location} castLat={catchItem.cast_lat} castLng={catchItem.cast_lng} />
           </div>
         )}
         {catchItem.notes && (

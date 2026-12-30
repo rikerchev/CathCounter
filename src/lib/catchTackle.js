@@ -3,6 +3,7 @@
 // was left empty during the fishing (per spot: the same groundbait / bait / hook / line / feeder /
 // rod / distance for all the catches of that spot; the location is never touched).
 import { applyTacklePrefs } from "@/lib/tacklePrefs";
+import { castToString } from "@/lib/castPoint";
 
 // key = the field of the catch; cat = the only inventory category the drop-down lists
 export const TACKLE_FIELDS = [
@@ -41,6 +42,11 @@ export function joinDuration(min, sec) {
   return String((Number.isFinite(m) ? Math.max(0, m) : 0) * 60 + (Number.isFinite(s) ? Math.max(0, s) : 0));
 }
 
+// v7.060 - the place where the bait landed: one more value of the dialog, "lat,lng" (written as cast_lat / cast_lng)
+export const CAST_KEY = "cast_point";
+const ALL_KEYS = [...FILL_KEYS, CAST_KEY];
+const valueOf = (c, key) => (key === CAST_KEY ? castToString(c.cast_lat, c.cast_lng) : typeof c[key] === "string" ? c[key] : "");
+
 const spotOf = (c) => Number(c.rod) || 1;
 const filled = (v) => typeof v === "string" && v.trim() !== "";
 
@@ -53,10 +59,10 @@ export function spotNumbers(session) {
 export function prefillSpot(session, rod) {
   const out = {};
   const list = (session || []).filter((c) => spotOf(c) === rod);
-  for (const key of FILL_KEYS) {
+  for (const key of ALL_KEYS) {
     const counts = new Map();
     for (const c of list) {
-      const v = typeof c[key] === "string" ? c[key].trim() : "";
+      const v = valueOf(c, key).trim();
       if (v) counts.set(v, (counts.get(v) || 0) + 1);
     }
     let best = ""; let bestN = 0;
@@ -71,14 +77,14 @@ const norm = (v) => (typeof v === "string" ? v.trim() : "");
 /** the fields whose (non-empty) value differs from the baseline (what the dialog started from) - an emptied field is never written */
 export function changedKeys(values, baseline) {
   const out = new Set();
-  for (const key of FILL_KEYS) if (norm((values || {})[key]) !== "" && norm((values || {})[key]) !== norm((baseline || {})[key])) out.add(key);
+  for (const key of ALL_KEYS) if (norm((values || {})[key]) !== "" && norm((values || {})[key]) !== norm((baseline || {})[key])) out.add(key);
   return out;
 }
 
 /**
  * What to write: for every catch of the spot, the chosen values of the fields that are empty
  * on that catch (or of all chosen fields with `overwrite`). Returns [{ catch, patch }] without
- * the catches that need nothing. Only FILL_KEYS can be in a patch — never the location.
+ * the catches that need nothing. Only FILL_KEYS and the cast point can be in a patch — never the location.
  */
 export function planSpotFill(session, rod, values, overwrite = false, baseline = null) {
   // v7.058 - baseline = the values the dialog started from: with it ONLY the fields the angler changed are written
@@ -88,13 +94,18 @@ export function planSpotFill(session, rod, values, overwrite = false, baseline =
   for (const c of session || []) {
     if (spotOf(c) !== rod) continue;
     const patch = {};
-    for (const key of FILL_KEYS) {
+    for (const key of ALL_KEYS) {
       if (only && !only.has(key)) continue;
       const v = typeof values[key] === "string" ? values[key].trim() : "";
       if (!v) continue;
-      if (!only && !overwrite && filled(typeof c[key] === "string" ? c[key] : "")) continue;
-      if (c[key] === v) continue;
-      patch[key] = v;
+      if (!only && !overwrite && filled(valueOf(c, key))) continue;
+      if (valueOf(c, key) === v) continue;
+      if (key === CAST_KEY) {
+        const [la, ln] = v.split(",").map(Number);
+        if (!Number.isFinite(la) || !Number.isFinite(ln)) continue;
+        patch.cast_lat = la;
+        patch.cast_lng = ln;
+      } else patch[key] = v;
     }
     if (Object.keys(patch).length) plan.push({ catch: c, patch });
   }
