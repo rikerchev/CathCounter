@@ -151,6 +151,9 @@ function spotDisplayName(label, placeName, rivers) {
   return `${label} — ${placeName}`;
 }
 
+// v7.065/7.067 - the settlement written at the end of a label ("мостче — Костанденец" → "Костанденец"); rivers do not count.
+// Only a second choice: the settlement OpenStreetMap gave for the spot (the device's spot answers) comes first.
+
 function nearestWaterBody(coords, waterBodies) {
   let best = null;
   let bestDist = Infinity;
@@ -203,22 +206,58 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}, opts = 
     if (!p) { p = { key, name, count: 0, spots: new Map() }; placeInfo.set(key, p); }
     return p;
   };
-  const addToPlace = (c, placeKey, placeName) => {
-    const label = catchLabel(c);
+  const addToPlace = (c, placeKey, placeName, spotOverride) => {
+    const label = spotOverride ? spotOverride.key : catchLabel(c);
     const spotKey = label || "";
     const p = ensurePlace(placeKey, placeName);
     p.count += 1;
     const co = catchCoords(c); // v7.054 — one point per ~110 m, for "near me"
     if (co) { if (!p.pts) p.pts = new Map(); p.pts.set(`${co.lat.toFixed(3)},${co.lng.toFixed(3)}`, co); }
     const s = p.spots.get(spotKey);
-    if (s) s.count += 1; else p.spots.set(spotKey, { key: spotKey, name: label ? spotDisplayName(label, placeName, knownRivers) : unnamedSpot, count: 1 });
+    if (s) s.count += 1; else p.spots.set(spotKey, { key: spotKey, name: label ? (spotOverride ? spotOverride.name : spotDisplayName(label, placeName, knownRivers)) : unnamedSpot, count: 1 });
     assignment.set(c, { placeKey, spotKey });
   };
 
-  // --- 1. the water body's own name -------------------------------------
-  // Official spellings from approved app water bodies.
   const officialByNorm = new Map();
   for (const wb of wbs) officialByNorm.set(normalizeWaterName(wb.name), wb.name);
+  const officialWaterName = (wn) => officialByNorm.get(normalizeWaterName(wn)) || wn;
+
+  // --- 0. v7.068 - THE NEAREST SETTLEMENT FROM THE COORDINATES. A catch with a point is put under the settlement that is nearest to
+  // that point (opts.settlementOf: the list of the settlements of Bulgaria, else the answer kept for the spot). The names written in
+  // the label of the catch or on the map are NOT used for that. The water body (or the label) is only the sub-location inside it.
+  // Catches without a point, or with no settlement near it, go on to the old rules below.
+  const settlementOf = typeof opts.settlementOf === "function" ? opts.settlementOf : null;
+  const aliasOf = typeof opts.aliasOf === "function" ? opts.aliasOf : null;
+  const settlementPlaces = new Map(); // placeKey → { name, municipality }
+  const rest = [];
+  for (const c of catches) {
+    let s = null;
+    const co = catchCoords(c);
+    if (settlementOf && co) {
+      try { s = settlementOf(co); } catch { s = null; }
+      if (typeof s === "string") s = s.trim() ? { key: `n${norm(s)}`, name: s.trim(), municipality: "" } : null;
+    }
+    if (!s || !s.key || !s.name) { rest.push(c); continue; }
+    const placeKey = `t:${s.key}`;
+    if (!settlementPlaces.has(placeKey)) settlementPlaces.set(placeKey, { name: s.name, municipality: s.municipality || "", cs: [] });
+    settlementPlaces.get(placeKey).cs.push(c);
+  }
+  {
+    // two different settlements with one name ("Николово") are told apart by their municipality
+    const sameName = new Map();
+    for (const v of settlementPlaces.values()) sameName.set(norm(v.name), (sameName.get(norm(v.name)) || 0) + 1);
+    for (const [placeKey, v] of settlementPlaces) {
+      const shown = sameName.get(norm(v.name)) > 1 && v.municipality ? `${v.name} (${v.municipality})` : v.name;
+      for (const c of v.cs) {
+        let wn = typeof c.water_name === "string" ? c.water_name.trim() : "";
+        if (wn && (isRiverName(wn) || norm(wn) === norm(v.name))) wn = "";
+        addToPlace(c, placeKey, shown, wn ? { key: normalizeWaterName(wn), name: officialWaterName(wn) } : undefined);
+      }
+    }
+  }
+
+  // --- 1. the water body's own name -------------------------------------
+  // Official spellings from approved app water bodies.
 
   // Water groups: normalized name → { names: Map(name → n), items: [catch] }
   const waterGroups = new Map();
@@ -226,7 +265,7 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}, opts = 
   const withCoords = [];
   const withoutCoords = [];
   const unresolved = [];
-  for (const c of catches) {
+  for (const c of rest) {
     let wn = typeof c.water_name === "string" ? c.water_name.trim() : "";
     if (wn && isRiverName(wn)) wn = "";
     const coords = catchCoords(c);
@@ -326,36 +365,23 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}, opts = 
     addToPlace(c, `l:${norm(label)}`, label);
   }
 
-  // --- v7.065: the SETTLEMENT of every place ("Костанденец"), so the water bodies, bridges and spots around one
-  // settlement can be found and chosen together. The settlement of a catch is the nearest settlement OpenStreetMap
-  // gave for its spot (opts.settlementOf; never guessed from a label). A place
-  // takes the settlement most of its catches have; a place that is itself named like a settlement belongs to it.
-  const settlementOf = typeof opts.settlementOf === "function" ? opts.settlementOf : null;
-  const votes = new Map(); // placeKey → Map(norm name → { n, text })
-  for (const [c, a] of assignment) {
-    if (!a || !a.placeKey) continue;
-    // only the settlement OpenStreetMap gave for the spot counts: the end of a label is NOT reliable (Nominatim often
-    // writes a neighbouring village or the municipality there - "Писанец — Ветово"), so it is never used for grouping
-    let name = "";
-    const co = catchCoords(c);
-    if (settlementOf && co) { try { name = String(settlementOf(co) || "").trim(); } catch { name = ""; } }
-    if (!name) continue;
-    let m = votes.get(a.placeKey);
-    if (!m) { m = new Map(); votes.set(a.placeKey, m); }
-    const k = norm(name);
-    const cur = m.get(k);
-    if (cur) cur.n += 1; else m.set(k, { n: 1, text: name });
-  }
+  // --- the settlement of every place. v7.068 - it comes from the coordinates only (step 0): a place under a settlement IS that
+  // settlement. The names written in labels are not used any more. The angler's own name for a place (opts.aliasOf, v7.067) puts
+  // places under one group name, e.g. two settlements around one water body.
   const areaOfPlace = new Map(); // placeKey → { key, name }
-  const areaNames = new Map(); // norm → display text (the most voted spelling)
-  for (const [pk, m] of votes) {
-    let best = null;
-    for (const [k, v] of m) if (!best || v.n > best.n) best = { key: k, name: v.text, n: v.n };
-    if (best) { areaOfPlace.set(pk, { key: best.key, name: best.name }); if (!areaNames.has(best.key)) areaNames.set(best.key, best.name); }
+  for (const p of placeInfo.values()) {
+    if (settlementPlaces.has(p.key)) areaOfPlace.set(p.key, { key: p.key, name: p.name });
   }
-  for (const p of placeInfo.values()) { // a place named like a settlement IS that settlement
-    const own = norm(p.name);
-    if (areaNames.has(own)) areaOfPlace.set(p.key, { key: own, name: areaNames.get(own) });
+  if (aliasOf) {
+    for (const p of placeInfo.values()) {
+      let al = "";
+      try { al = String(aliasOf(p.key) || "").trim(); } catch { al = ""; }
+      if (al) areaOfPlace.set(p.key, { key: `g:${norm(al)}`, name: al, own: true });
+    }
+  }
+  { // one spelling per group name
+    const spelled = new Map();
+    for (const a of areaOfPlace.values()) if (a.own) { if (!spelled.has(a.key)) spelled.set(a.key, a.name); a.name = spelled.get(a.key); }
   }
   const placesOfArea = new Map(); // area key → [placeKey]
   for (const [pk, a] of areaOfPlace) {
@@ -365,12 +391,24 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}, opts = 
   }
   const groupedArea = (pk) => { const a = areaOfPlace.get(pk); return a && (placesOfArea.get(a.key) || []).length >= 2 ? a : null; };
 
+  // v7.067 - a place that is alone in its settlement is NAMED after the settlement ("Костанденец"), the name of the
+  // water or of the POI on the map ("Рибарник с яхта") stays under it (baseName); with the angler's own name always
+  const displayName = (p) => {
+    const a = areaOfPlace.get(p.key);
+    if (!a || groupedArea(p.key)) return p.name;
+    if (norm(a.name) === norm(p.name)) return p.name;
+    if (!a.own && (norm(p.name).includes(norm(a.name)) || norm(a.name).includes(norm(p.name)))) return p.name; // "яз. Николово" in Николово
+    return a.name;
+  };
   const places = [...placeInfo.values()]
     .map((p) => {
       const area = areaOfPlace.get(p.key) || null;
+      const shown = displayName(p);
       return {
         key: p.key,
-        name: p.name,
+        name: shown,
+        baseName: shown !== p.name ? p.name : "",
+        alias: !!(area && area.own),
         count: p.count,
         pts: p.pts ? [...p.pts.values()] : [],
         spots: [...p.spots.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
@@ -401,12 +439,38 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}, opts = 
   const spotKeyOf = (c) => assignment.get(c)?.spotKey || "";
   const labelFor = (c) => {
     const a = assignment.get(c);
-    return a && a.placeKey ? placeInfo.get(a.placeKey).name : "";
+    return a && a.placeKey ? (placeByKey.get(a.placeKey)?.name || placeInfo.get(a.placeKey).name) : "";
   };
+  const placeByKey = new Map(places.map((x) => [x.key, x]));
 
   // v7.054 — catches that belong to no place (no coordinates and no label)
   let unplacedCount = 0;
   for (const c of catches) if (!placeKeyOf(c)) unplacedCount += 1;
+
+  // v7.067 - when the unplaced catches were made (the dates help to recognise them)
+  let unplacedFrom = ""; let unplacedTo = "";
+  for (const c of catches) {
+    if (placeKeyOf(c)) continue;
+    const d = String(c.date || c.created_date || "").slice(0, 10);
+    if (!d) continue;
+    if (!unplacedFrom || d < unplacedFrom) unplacedFrom = d;
+    if (!unplacedTo || d > unplacedTo) unplacedTo = d;
+  }
+  // v7.067 - where do the catches whose label (or water name) contains `query` belong? [{ placeKey, name, count }]
+  const labelHits = (query) => {
+    const q = norm(query);
+    if (q.length < 2) return [];
+    const by = new Map();
+    for (const c of catches) {
+      const text = `${norm(c.location)} ${norm(c.water_name)}`;
+      if (!text.includes(q)) continue;
+      const pk = placeKeyOf(c);
+      const cur = by.get(pk) || { placeKey: pk, name: pk ? (placeByKey.get(pk)?.name || "") : "", count: 0 };
+      cur.count += 1;
+      by.set(pk, cur);
+    }
+    return [...by.values()].sort((a, b) => b.count - a.count);
+  };
 
   // filter value: "" (all) | "p:<placeKey>" | "s:<placeKey>::<spotKey>" | "n:" (no place)
   const matches = (c, filterValue) => {
@@ -424,7 +488,7 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}, opts = 
     return false;
   };
 
-  return { places, areas, items, placeKeyOf, spotKeyOf, labelFor, matches, unplacedCount };
+  return { places, areas, items, placeKeyOf, spotKeyOf, labelFor, matches, unplacedCount, unplacedFrom, unplacedTo, labelHits };
 }
 
 export const NO_PLACE_FILTER = "n:";
@@ -454,6 +518,7 @@ export function searchPlace(place, query) {
   if (!q) return place.spots;
   if (norm(place.name).includes(q)) return place.spots;
   if (place.areaName && norm(place.areaName).includes(q)) return place.spots; // v7.065 - "Костанденец" finds the places around it
+  if (place.baseName && norm(place.baseName).includes(q)) return place.spots; // v7.067 - and the name on the map still finds the place
   const hit = place.spots.filter((s) => norm(s.name).includes(q) || norm(s.key).includes(q));
   return hit.length ? hit : null;
 }

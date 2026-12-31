@@ -8,6 +8,7 @@ import useSyncVersion from "@/hooks/useSyncVersion";
 import { listCatchesByUser } from "@/lib/catchRepository";
 import useApprovedWaterBodies from "@/hooks/useApprovedWaterBodies";
 import { buildPlaceIndex } from "@/lib/catchPlaces";
+import { placeIndexOptions } from "@/lib/placeAliases";
 
 const formatDuration = (s) => {
   if (!s && s !== 0) return "—";
@@ -28,7 +29,7 @@ export default function Locations() {
   // of by raw location text, which could be bare coordinates or many
   // different labels for the same place. See catchPlaces.js.
   const placeIndex = useMemo(
-    () => buildPlaceIndex(catches, waterBodies, { place: t("stats.unnamedPlace"), spot: t("stats.unnamedSpot") }),
+    () => buildPlaceIndex(catches, waterBodies, { place: t("stats.unnamedPlace"), spot: t("stats.unnamedSpot") }, placeIndexOptions()),
     [catches, waterBodies, t]
   );
 

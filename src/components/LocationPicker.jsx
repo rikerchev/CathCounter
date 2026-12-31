@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ChevronDown, ChevronRight, Check, Search, LocateFixed, MapPin } from "lucide-react";
+import { ChevronDown, ChevronRight, Check, Search, LocateFixed, MapPin, Pencil } from "lucide-react";
 import { placeFilterValue, areaFilterValue, spotFilterValue, describeFilter, singleSpotName, NO_PLACE_FILTER, searchPlace, placesNear } from "@/lib/catchPlaces";
 import { useLanguage } from "@/lib/i18n";
 
@@ -15,6 +15,7 @@ import { useLanguage } from "@/lib/i18n";
 // v7.065 - places around one settlement ("Костанденец") are one entry that opens into them; the list opens WITHOUT
 // the keyboard (the search box is not focused by itself, it is one tap away).
 const NEAR_RADIUS_M = 5000;
+const fmtDay = (iso) => { const d = new Date(`${iso}T12:00:00`); return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(); };
 const fmtDistance = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
 
 export default function LocationPicker({
@@ -25,6 +26,7 @@ export default function LocationPicker({
   allLabel,
   className = "",
   triggerClassName = "h-9 text-sm",
+  onRenamePlace,
 }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
@@ -32,6 +34,7 @@ export default function LocationPicker({
   const [query, setQuery] = useState("");
   const [near, setNear] = useState(null); // { lat, lng }
   const [nearState, setNearState] = useState(""); // "" | "loading" | "denied"
+  const [editing, setEditing] = useState(null); // v7.067 - { key, text }: the angler names a place (a group)
 
   const select = (v) => {
     onChange(v);
@@ -43,7 +46,7 @@ export default function LocationPicker({
 
   const onOpenChange = (o) => {
     setOpen(o);
-    if (!o) { setQuery(""); setNear(null); setNearState(""); }
+    if (!o) { setQuery(""); setNear(null); setNearState(""); setEditing(null); }
   };
 
   const toggleNear = () => {
@@ -69,6 +72,9 @@ export default function LocationPicker({
     }
     return out;
   }, [index, near, query]);
+
+  // v7.067 - where the catches whose label contains the text went (also the ones in other places or in none)
+  const hits = useMemo(() => (searching && index.labelHits ? index.labelHits(query) : []), [index, query, searching]);
 
   // settlements whose name matches the search text (their whole group can be chosen)
   const areaRows = useMemo(() => {
@@ -111,7 +117,7 @@ export default function LocationPicker({
     const multi = place.spots.length > 1;
     const isOpen = !!expanded[place.key] || (searching && multi);
     const placeSelected = value === placeFilterValue(place.key);
-    const areaLine = showArea && place.areaName && lc(place.areaName) !== lc(place.name) ? place.areaName : "";
+    const areaLine = showArea && place.baseName ? place.baseName : ""; // v7.067 - the name on the map under the settlement name
     return (
       <div key={place.key} style={indent ? { paddingLeft: indent } : undefined}>
         <div className="flex items-center">
@@ -135,7 +141,7 @@ export default function LocationPicker({
           >
             <span className="min-w-0">
               <span className="block truncate font-medium">{place.name}</span>
-              {areaLine && <span className="block truncate text-xs font-normal text-cyan-700 dark:text-cyan-400" data-testid="place-area">{areaLine}</span>}
+              {areaLine && <span className="block truncate text-xs font-normal text-slate-500" data-testid="place-area">{areaLine}</span>}
               {singleSpotName(place) && <span className="block truncate text-xs font-normal text-slate-400" data-testid="place-single-spot">{singleSpotName(place)}</span>}
             </span>
             <span className="flex flex-shrink-0 items-center gap-1.5">
@@ -144,7 +150,45 @@ export default function LocationPicker({
               {placeSelected && <Check className="h-4 w-4 text-cyan-600" />}
             </span>
           </button>
+          {onRenamePlace && (
+            <button
+              type="button"
+              onClick={() => setEditing(editing && editing.key === place.key ? null : { key: place.key, text: place.alias ? place.name : (place.areaName || place.name) })}
+              className="flex h-10 w-9 flex-shrink-0 items-center justify-center rounded-sm text-slate-400 hover:bg-accent hover:text-slate-700"
+              aria-label={t("stats.groupName")}
+              title={t("stats.groupName")}
+              data-testid="place-edit"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
+        {editing && editing.key === place.key && (
+          <div className="mb-1 ml-8 space-y-1 rounded-md border border-input p-2" data-testid="place-editor">
+            <label className="block text-xs text-slate-500">{t("stats.groupName")}</label>
+            <input
+              type="text"
+              value={editing.text}
+              onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+              placeholder={t("stats.groupNamePh")}
+              list="place-group-names"
+              className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm"
+              data-testid="place-editor-input"
+              autoFocus
+            />
+            <datalist id="place-group-names">
+              {(index.areas || []).map((a) => <option key={a.key} value={a.name} />)}
+            </datalist>
+            <div className="flex gap-2">
+              <button type="button" className="h-9 flex-1 rounded-md bg-cyan-600 px-3 text-sm text-white" data-testid="place-editor-save"
+                onClick={() => { onRenamePlace(place.key, editing.text); setEditing(null); }}>{t("stats.groupSave")}</button>
+              {place.alias && (
+                <button type="button" className="h-9 rounded-md border border-input px-3 text-sm" data-testid="place-editor-clear"
+                  onClick={() => { onRenamePlace(place.key, ""); setEditing(null); }}>{t("cast.clear")}</button>
+              )}
+            </div>
+          </div>
+        )}
         {multi && isOpen && spots.map((spot) => {
           const v = spotFilterValue(place.key, spot.key);
           return (
@@ -218,8 +262,20 @@ export default function LocationPicker({
             {!value && <Check className="h-4 w-4 text-cyan-600" />}
           </button>
         )}
-        {rows.length === 0 && areaRows.length === 0 && (searching || near) && (
+        {rows.length === 0 && areaRows.length === 0 && hits.length === 0 && (searching || near) && (
           <p className="px-2 py-3 text-sm text-slate-400" data-testid="place-empty">{near && !searching ? t("stats.nearNone") : t("stats.noMatch")}</p>
+        )}
+        {hits.length > 0 && (
+          <div className="mb-1 rounded-md bg-slate-50 px-2 py-1.5 dark:bg-slate-800/40" data-testid="place-hits">
+            <div className="text-xs font-medium text-slate-500">{t("stats.labelHits")}</div>
+            {hits.map((h) => (
+              <button key={h.placeKey || "__none"} type="button" onClick={() => select(h.placeKey ? placeFilterValue(h.placeKey) : NO_PLACE_FILTER)}
+                className="flex min-h-[32px] w-full items-center justify-between gap-2 rounded-sm px-1 py-1 text-left text-sm hover:bg-accent" data-testid="place-hit">
+                <span className="truncate">{h.name || t("stats.noPlace")}</span>
+                <span className="flex-shrink-0 text-xs text-slate-500">{t("stats.hitsCount").replace("{n}", String(h.count))}</span>
+              </button>
+            ))}
+          </div>
         )}
         {areaRows.map((area) => renderArea(area, false))}
         {flat
@@ -234,7 +290,14 @@ export default function LocationPicker({
             className="flex w-full items-center justify-between gap-2 rounded-sm py-2 pl-10 pr-2 text-left text-sm text-slate-600 hover:bg-accent min-h-[40px]"
             data-testid="place-none"
           >
-            <span className="truncate">{t("stats.noPlace")}</span>
+            <span className="min-w-0">
+              <span className="block truncate">{t("stats.noPlace")}</span>
+              {index.unplacedFrom && (
+                <span className="block truncate text-xs text-slate-400" data-testid="place-none-range">
+                  {fmtDay(index.unplacedFrom)}{index.unplacedTo && index.unplacedTo !== index.unplacedFrom ? ` – ${fmtDay(index.unplacedTo)}` : ""}
+                </span>
+              )}
+            </span>
             <span className="flex flex-shrink-0 items-center gap-1.5">
               <span className="text-xs text-slate-400">{index.unplacedCount}</span>
               {value === NO_PLACE_FILTER && <Check className="h-4 w-4 text-cyan-600" />}

@@ -23,7 +23,7 @@ import { base44 } from "@/api/base44Client";
 import LocationPicker from "@/components/LocationPicker";
 import useApprovedWaterBodies from "@/hooks/useApprovedWaterBodies";
 import { buildPlaceIndex } from "@/lib/catchPlaces";
-import { makeSettlementLookup } from "@/lib/locationNames";
+import { placeIndexOptions, setPlaceAlias } from "@/lib/placeAliases";
 
 const PIE_COLORS = ["#0891b2", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#3b82f6", "#ef4444", "#14b8a6"];
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -145,9 +145,10 @@ export default function Statistics() {
 
   // v3.119 — catches grouped into recognisable places (by water body, else by
   // proximity) with expandable sub-locations; see catchPlaces.js.
+  const [aliasVersion, setAliasVersion] = useState(0); // v7.067 - the angler's own name of a place changed
   const placeIndex = useMemo(
-    () => buildPlaceIndex(catches, waterBodies, { place: t("stats.unnamedPlace"), spot: t("stats.unnamedSpot") }, { settlementOf: makeSettlementLookup() }),
-    [catches, waterBodies, t]
+    () => buildPlaceIndex(catches, waterBodies, { place: t("stats.unnamedPlace"), spot: t("stats.unnamedSpot") }, placeIndexOptions()),
+    [catches, waterBodies, t, aliasVersion]
   );
 
   const filteredCatches = useMemo(() => {
@@ -333,6 +334,7 @@ export default function Statistics() {
           <div className="grid grid-cols-2 gap-2">
             <LocationPicker
               index={placeIndex}
+              onRenamePlace={(key, name) => { setPlaceAlias(key, name); setAliasVersion((v) => v + 1); }}
               value={filterLocation}
               onChange={setFilterLocation}
               placeholder={t("logCatch.location")}

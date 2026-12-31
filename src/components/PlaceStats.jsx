@@ -122,6 +122,7 @@ export default function PlaceStats({ catches, index, onSelect }) {
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <h3 className="truncate font-semibold text-slate-800">{p.name}</h3>
+                      {p.baseName && <div className="truncate text-xs text-slate-500" data-testid="place-base-name">{p.baseName}</div>}
                       {singleSpotName(p) && <div className="truncate text-xs text-slate-500" data-testid="place-single-spot">{singleSpotName(p)}</div>}
                     </div>
                     <Button variant="outline" size="sm" className="h-7 flex-shrink-0 px-2 text-xs" onClick={() => show(placeFilterValue(p.key))}>

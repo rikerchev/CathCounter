@@ -13,6 +13,7 @@ import { useLanguage } from "@/lib/i18n";
 import LocationPicker from "@/components/LocationPicker";
 import useApprovedWaterBodies from "@/hooks/useApprovedWaterBodies";
 import { buildPlaceIndex } from "@/lib/catchPlaces";
+import { placeIndexOptions } from "@/lib/placeAliases";
 
 export default function SmartRecommendations({ catches }) {
   const { t } = useLanguage();
@@ -30,7 +31,7 @@ export default function SmartRecommendations({ catches }) {
 
   const waterBodies = useApprovedWaterBodies();
   const placeIndex = useMemo(
-    () => buildPlaceIndex(catches, waterBodies, { place: t("stats.unnamedPlace"), spot: t("stats.unnamedSpot") }),
+    () => buildPlaceIndex(catches, waterBodies, { place: t("stats.unnamedPlace"), spot: t("stats.unnamedSpot") }, placeIndexOptions()),
     [catches, waterBodies, t]
   );
 
