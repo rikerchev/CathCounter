@@ -21,6 +21,7 @@ import { parseCatchDate } from "@/lib/dateUtils";
 import { translateSpecies } from "@/lib/speciesUtils";
 import { base44 } from "@/api/base44Client";
 import LocationPicker from "@/components/LocationPicker";
+import PlaceSessionCheck from "@/components/PlaceSessionCheck";
 import useApprovedWaterBodies from "@/hooks/useApprovedWaterBodies";
 import { buildPlaceIndex } from "@/lib/catchPlaces";
 import { placeIndexOptions, setPlaceAlias } from "@/lib/placeAliases";
@@ -373,6 +374,8 @@ export default function Statistics() {
           </div>
         </div>
       )}
+
+      {scope === "mine" && filterLocation && <PlaceSessionCheck report={placeIndex.sessionReport(filterLocation)} />}
 
       <AdBanner />
 

@@ -34,6 +34,8 @@
 // unresolved spot is shown as `unnamedSpot` (supplied by the caller, i18n).
 
 import { distanceMeters } from "@/lib/geolocation";
+import { groupCatchesIntoSessions } from "@/lib/sessions";
+import { parseCatchDate } from "@/lib/dateUtils";
 
 export const WATER_BODY_RADIUS_M = 1500;
 export const SAME_WATER_RADIUS_M = 300;
@@ -365,6 +367,35 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}, opts = 
     addToPlace(c, `l:${norm(label)}`, label);
   }
 
+  // --- v7.068 - A CATCH WITHOUT A PLACE FOLLOWS ITS SESSION. A session is one fishing trip (catches less than 4 hours apart, the same
+  // rule as in the Sessions page). A catch of the session that has no coordinates and no usable label (the GPS had no fix, a catch added
+  // later by hand) has no place of its own; it belongs where the rest of its session is, so the catches of a place add up to the catches
+  // of its sessions. A catch that has a place of its own is never moved.
+  const sessionGroups = []; // [[catch]] per session, per angler
+  {
+    const byOwner = new Map();
+    for (const c of catches) {
+      let t = NaN;
+      try { t = parseCatchDate(c).getTime(); } catch { t = NaN; }
+      if (!Number.isFinite(t) || t <= 0) continue; // no date: not a part of any session
+      const owner = c._community ? `c:${c.created_by_id || c.created_by || ""}` : "own";
+      if (!byOwner.has(owner)) byOwner.set(owner, []);
+      byOwner.get(owner).push(c);
+    }
+    for (const [owner, list] of byOwner) {
+      for (const g of groupCatchesIntoSessions(list)) sessionGroups.push({ own: owner === "own", catches: g });
+    }
+  }
+  for (const { catches: g } of sessionGroups) {
+    const orphans = g.filter((c) => !assignment.get(c)?.placeKey);
+    if (!orphans.length || orphans.length === g.length) continue;
+    const tally = new Map();
+    for (const c of g) { const k = assignment.get(c)?.placeKey; if (k) tally.set(k, (tally.get(k) || 0) + 1); }
+    let home = ""; let best = 0;
+    for (const [k, n] of tally) if (n > best) { home = k; best = n; }
+    if (home) for (const c of orphans) addToPlace(c, home, placeInfo.get(home).name);
+  }
+
   // --- the settlement of every place. v7.068 - it comes from the coordinates only (step 0): a place under a settlement IS that
   // settlement. The names written in labels are not used any more. The angler's own name for a place (opts.aliasOf, v7.067) puts
   // places under one group name, e.g. two settlements around one water body.
@@ -472,6 +503,34 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}, opts = 
     return [...by.values()].sort((a, b) => b.count - a.count);
   };
 
+  // v7.068 - the check by sessions: for a filter value, the sessions (of the angler's own catches) that have catches in it, and
+  // where the other catches of the session went. Only sessions that are NOT completely in the filter are listed.
+  const sessionReport = (filterValue) => {
+    if (!filterValue) return [];
+    const out = [];
+    const own = sessionGroups.filter((x) => x.own);
+    own.forEach((x, i) => {
+      const inside = x.catches.filter((c) => matches(c, filterValue));
+      if (!inside.length || inside.length === x.catches.length) return;
+      const elsewhere = new Map();
+      for (const c of x.catches) {
+        if (matches(c, filterValue)) continue;
+        const pk = placeKeyOf(c);
+        const nm = pk ? (placeByKey.get(pk)?.name || "") : "";
+        elsewhere.set(nm, (elsewhere.get(nm) || 0) + 1);
+      }
+      const first = x.catches[0];
+      out.push({
+        number: i + 1,
+        date: String(first.date || first.created_date || "").slice(0, 10),
+        total: x.catches.length,
+        inside: inside.length,
+        elsewhere: [...elsewhere.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
+      });
+    });
+    return out;
+  };
+
   // filter value: "" (all) | "p:<placeKey>" | "s:<placeKey>::<spotKey>" | "n:" (no place)
   const matches = (c, filterValue) => {
     if (!filterValue) return true;
@@ -488,7 +547,7 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}, opts = 
     return false;
   };
 
-  return { places, areas, items, placeKeyOf, spotKeyOf, labelFor, matches, unplacedCount, unplacedFrom, unplacedTo, labelHits };
+  return { places, areas, items, placeKeyOf, spotKeyOf, labelFor, matches, unplacedCount, unplacedFrom, unplacedTo, labelHits, sessionReport };
 }
 
 export const NO_PLACE_FILTER = "n:";
