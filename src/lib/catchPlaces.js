@@ -151,14 +151,6 @@ function spotDisplayName(label, placeName, rivers) {
   return `${label} — ${placeName}`;
 }
 
-// v7.065 - the settlement written at the end of a label ("мостче — Костанденец" → "Костанденец"); rivers do not count.
-function labelSettlement(c, rivers) {
-  const segs = segmentsOf(catchLabel(c));
-  if (segs.length < 2) return "";
-  const last = segs[segs.length - 1];
-  return rivers.has(normalizeWaterName(last)) ? "" : last;
-}
-
 function nearestWaterBody(coords, waterBodies) {
   let best = null;
   let bestDist = Infinity;
@@ -336,16 +328,17 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}, opts = 
 
   // --- v7.065: the SETTLEMENT of every place ("Костанденец"), so the water bodies, bridges and spots around one
   // settlement can be found and chosen together. The settlement of a catch is the nearest settlement OpenStreetMap
-  // gave for its spot (opts.settlementOf), else the last part of its label ("мостче — Костанденец"). A place
+  // gave for its spot (opts.settlementOf; never guessed from a label). A place
   // takes the settlement most of its catches have; a place that is itself named like a settlement belongs to it.
   const settlementOf = typeof opts.settlementOf === "function" ? opts.settlementOf : null;
   const votes = new Map(); // placeKey → Map(norm name → { n, text })
   for (const [c, a] of assignment) {
     if (!a || !a.placeKey) continue;
+    // only the settlement OpenStreetMap gave for the spot counts: the end of a label is NOT reliable (Nominatim often
+    // writes a neighbouring village or the municipality there - "Писанец — Ветово"), so it is never used for grouping
     let name = "";
     const co = catchCoords(c);
     if (settlementOf && co) { try { name = String(settlementOf(co) || "").trim(); } catch { name = ""; } }
-    if (!name) name = labelSettlement(c, knownRivers);
     if (!name) continue;
     let m = votes.get(a.placeKey);
     if (!m) { m = new Map(); votes.set(a.placeKey, m); }
