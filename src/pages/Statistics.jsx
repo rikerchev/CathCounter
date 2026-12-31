@@ -23,6 +23,7 @@ import { base44 } from "@/api/base44Client";
 import LocationPicker from "@/components/LocationPicker";
 import useApprovedWaterBodies from "@/hooks/useApprovedWaterBodies";
 import { buildPlaceIndex } from "@/lib/catchPlaces";
+import { makeSettlementLookup } from "@/lib/locationNames";
 
 const PIE_COLORS = ["#0891b2", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#3b82f6", "#ef4444", "#14b8a6"];
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -145,7 +146,7 @@ export default function Statistics() {
   // v3.119 — catches grouped into recognisable places (by water body, else by
   // proximity) with expandable sub-locations; see catchPlaces.js.
   const placeIndex = useMemo(
-    () => buildPlaceIndex(catches, waterBodies, { place: t("stats.unnamedPlace"), spot: t("stats.unnamedSpot") }),
+    () => buildPlaceIndex(catches, waterBodies, { place: t("stats.unnamedPlace"), spot: t("stats.unnamedSpot") }, { settlementOf: makeSettlementLookup() }),
     [catches, waterBodies, t]
   );
 

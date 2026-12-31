@@ -96,6 +96,19 @@ function answerIsStale(ans, now) {
   return (ans.provisional || incomplete) && now - (ans.at || 0) > PROVISIONAL_RETRY_MS;
 }
 
+/**
+ * v7.065 - a function (coords → nearest settlement name or "") over the answers kept for the spots of this device;
+ * Statistics uses it to put the places around one settlement ("Костанденец") into one group. Makes no request.
+ */
+export function makeSettlementLookup() {
+  const cache = readJson(SPOT_KEY, {}) || {};
+  return (coords) => {
+    if (!coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) return "";
+    const ans = answerFor(cache, gridKey(coords.lat, coords.lng), coords);
+    return ans && typeof ans.settlement === "string" ? ans.settlement.trim() : "";
+  };
+}
+
 function resetLookupStateOnce() {
   try {
     if (localStorage.getItem(GENERATION_KEY) === GENERATION) return;

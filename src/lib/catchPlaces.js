@@ -151,6 +151,14 @@ function spotDisplayName(label, placeName, rivers) {
   return `${label} — ${placeName}`;
 }
 
+// v7.065 - the settlement written at the end of a label ("мостче — Костанденец" → "Костанденец"); rivers do not count.
+function labelSettlement(c, rivers) {
+  const segs = segmentsOf(catchLabel(c));
+  if (segs.length < 2) return "";
+  const last = segs[segs.length - 1];
+  return rivers.has(normalizeWaterName(last)) ? "" : last;
+}
+
 function nearestWaterBody(coords, waterBodies) {
   let best = null;
   let bestDist = Infinity;
@@ -178,6 +186,7 @@ function dominantLabel(labels) {
  * @param catches      array of catch records
  * @param waterBodies  [{ id, name, lat, lng }] (approved ones with coordinates)
  * @param unnamed      { place: string, spot: string } fallback display names
+ * @param opts         v7.065 - { settlementOf(coords) -> nearest settlement name | "" } (the spot answers kept by locationNames.js)
  * @returns {{
  *   places: Array<{ key, name, count, spots: Array<{ key, name, count }> }>,
  *   placeKeyOf: (c) => string,
@@ -185,7 +194,7 @@ function dominantLabel(labels) {
  *   labelFor: (c) => string,
  * }}
  */
-export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}) {
+export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}, opts = {}) {
   const unnamedPlace = unnamed.place || "—";
   const unnamedSpot = unnamed.spot || "—";
   const wbs = (waterBodies || []).filter((w) => isValidCoord(w.lat, w.lng));
@@ -325,15 +334,75 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}) {
     addToPlace(c, `l:${norm(label)}`, label);
   }
 
+  // --- v7.065: the SETTLEMENT of every place ("Костанденец"), so the water bodies, bridges and spots around one
+  // settlement can be found and chosen together. The settlement of a catch is the nearest settlement OpenStreetMap
+  // gave for its spot (opts.settlementOf), else the last part of its label ("мостче — Костанденец"). A place
+  // takes the settlement most of its catches have; a place that is itself named like a settlement belongs to it.
+  const settlementOf = typeof opts.settlementOf === "function" ? opts.settlementOf : null;
+  const votes = new Map(); // placeKey → Map(norm name → { n, text })
+  for (const [c, a] of assignment) {
+    if (!a || !a.placeKey) continue;
+    let name = "";
+    const co = catchCoords(c);
+    if (settlementOf && co) { try { name = String(settlementOf(co) || "").trim(); } catch { name = ""; } }
+    if (!name) name = labelSettlement(c, knownRivers);
+    if (!name) continue;
+    let m = votes.get(a.placeKey);
+    if (!m) { m = new Map(); votes.set(a.placeKey, m); }
+    const k = norm(name);
+    const cur = m.get(k);
+    if (cur) cur.n += 1; else m.set(k, { n: 1, text: name });
+  }
+  const areaOfPlace = new Map(); // placeKey → { key, name }
+  const areaNames = new Map(); // norm → display text (the most voted spelling)
+  for (const [pk, m] of votes) {
+    let best = null;
+    for (const [k, v] of m) if (!best || v.n > best.n) best = { key: k, name: v.text, n: v.n };
+    if (best) { areaOfPlace.set(pk, { key: best.key, name: best.name }); if (!areaNames.has(best.key)) areaNames.set(best.key, best.name); }
+  }
+  for (const p of placeInfo.values()) { // a place named like a settlement IS that settlement
+    const own = norm(p.name);
+    if (areaNames.has(own)) areaOfPlace.set(p.key, { key: own, name: areaNames.get(own) });
+  }
+  const placesOfArea = new Map(); // area key → [placeKey]
+  for (const [pk, a] of areaOfPlace) {
+    const list = placesOfArea.get(a.key) || [];
+    list.push(pk);
+    placesOfArea.set(a.key, list);
+  }
+  const groupedArea = (pk) => { const a = areaOfPlace.get(pk); return a && (placesOfArea.get(a.key) || []).length >= 2 ? a : null; };
+
   const places = [...placeInfo.values()]
-    .map((p) => ({
-      key: p.key,
-      name: p.name,
-      count: p.count,
-      pts: p.pts ? [...p.pts.values()] : [],
-      spots: [...p.spots.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
-    }))
+    .map((p) => {
+      const area = areaOfPlace.get(p.key) || null;
+      return {
+        key: p.key,
+        name: p.name,
+        count: p.count,
+        pts: p.pts ? [...p.pts.values()] : [],
+        spots: [...p.spots.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+        areaKey: area ? area.key : "",
+        areaName: area ? area.name : "",
+        areaGrouped: !!groupedArea(p.key),
+      };
+    })
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  // top level of the picker: a settlement with 2+ places is one entry that opens into its places; the rest stay single
+  const areas = [];
+  const items = [];
+  const doneAreas = new Set();
+  for (const place of places) {
+    if (!place.areaGrouped) { items.push({ type: "place", key: place.key, count: place.count, name: place.name, place }); continue; }
+    if (doneAreas.has(place.areaKey)) continue;
+    doneAreas.add(place.areaKey);
+    const inside = places.filter((x) => x.areaGrouped && x.areaKey === place.areaKey);
+    const area = { key: place.areaKey, name: place.areaName, count: inside.reduce((s, x) => s + x.count, 0), places: inside, pts: inside.flatMap((x) => x.pts) };
+    areas.push(area);
+    items.push({ type: "area", key: `a:${area.key}`, count: area.count, name: area.name, area });
+  }
+  items.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const areaKeyOfPlace = new Map(places.filter((x) => x.areaGrouped).map((x) => [x.key, x.areaKey]));
 
   const placeKeyOf = (c) => assignment.get(c)?.placeKey || "";
   const spotKeyOf = (c) => assignment.get(c)?.spotKey || "";
@@ -352,6 +421,7 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}) {
     const a = assignment.get(c);
     if (filterValue === NO_PLACE_FILTER) return !a || !a.placeKey;
     if (!a || !a.placeKey) return false;
+    if (filterValue.startsWith("a:")) return areaKeyOfPlace.get(a.placeKey) === filterValue.slice(2);
     if (filterValue.startsWith("p:")) return a.placeKey === filterValue.slice(2);
     if (filterValue.startsWith("s:")) {
       const rest = filterValue.slice(2);
@@ -361,11 +431,12 @@ export function buildPlaceIndex(catches, waterBodies = [], unnamed = {}) {
     return false;
   };
 
-  return { places, placeKeyOf, spotKeyOf, labelFor, matches, unplacedCount };
+  return { places, areas, items, placeKeyOf, spotKeyOf, labelFor, matches, unplacedCount };
 }
 
 export const NO_PLACE_FILTER = "n:";
 export const placeFilterValue = (placeKey) => `p:${placeKey}`;
+export const areaFilterValue = (areaKey) => `a:${areaKey}`;
 export const spotFilterValue = (placeKey, spotKey) => `s:${placeKey}::${spotKey}`;
 
 /**
@@ -389,6 +460,7 @@ export function searchPlace(place, query) {
   const q = norm(query);
   if (!q) return place.spots;
   if (norm(place.name).includes(q)) return place.spots;
+  if (place.areaName && norm(place.areaName).includes(q)) return place.spots; // v7.065 - "Костанденец" finds the places around it
   const hit = place.spots.filter((s) => norm(s.name).includes(q) || norm(s.key).includes(q));
   return hit.length ? hit : null;
 }
@@ -412,6 +484,9 @@ export function describeFilter(index, filterValue) {
   if (!filterValue) return "";
   if (filterValue.startsWith("p:")) {
     return index.places.find((p) => p.key === filterValue.slice(2))?.name || "";
+  }
+  if (filterValue.startsWith("a:")) {
+    return (index.areas || []).find((a) => a.key === filterValue.slice(2))?.name || "";
   }
   if (filterValue.startsWith("s:")) {
     const rest = filterValue.slice(2);

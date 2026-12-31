@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ChevronDown, ChevronRight, Check, Search, LocateFixed } from "lucide-react";
-import { placeFilterValue, spotFilterValue, describeFilter, singleSpotName, NO_PLACE_FILTER, searchPlace, placesNear } from "@/lib/catchPlaces";
+import { ChevronDown, ChevronRight, Check, Search, LocateFixed, MapPin } from "lucide-react";
+import { placeFilterValue, areaFilterValue, spotFilterValue, describeFilter, singleSpotName, NO_PLACE_FILTER, searchPlace, placesNear } from "@/lib/catchPlaces";
 import { useLanguage } from "@/lib/i18n";
 
 // v3.119 — two-level location picker: a place (usually a water body) that
@@ -12,6 +12,8 @@ import { useLanguage } from "@/lib/i18n";
 // a "near me" button (places with a catch spot within NEAR_RADIUS_M of the
 // current position, nearest first), the single sub-location of a place shown
 // under its name, and an entry for catches that belong to no place.
+// v7.065 - places around one settlement ("Костанденец") are one entry that opens into them; the list opens WITHOUT
+// the keyboard (the search box is not focused by itself, it is one tap away).
 const NEAR_RADIUS_M = 5000;
 const fmtDistance = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
 
@@ -68,6 +70,102 @@ export default function LocationPicker({
     return out;
   }, [index, near, query]);
 
+  // settlements whose name matches the search text (their whole group can be chosen)
+  const areaRows = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase();
+    if (!q || near) return [];
+    return (index.areas || []).filter((a) => a.name.toLocaleLowerCase().includes(q));
+  }, [index, near, query]);
+
+  const flat = searching || !!near;
+  const lc = (x) => String(x || "").toLocaleLowerCase();
+
+  // a settlement with 2+ places: one entry, opens into its places
+  const renderArea = (area, collapsible) => {
+    const key = `a:${area.key}`;
+    const isOpen = collapsible && !!expanded[key];
+    const v = areaFilterValue(area.key);
+    return (
+      <div key={key} data-testid="place-area-group" data-area={area.key}>
+        <div className="flex items-center">
+          {collapsible ? (
+            <button type="button" onClick={() => toggle(key)} className="flex h-10 w-8 flex-shrink-0 items-center justify-center rounded-sm hover:bg-accent" aria-label={area.name} aria-expanded={isOpen} data-testid="place-area-toggle">
+              {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            </button>
+          ) : <span className="w-8 flex-shrink-0" />}
+          <button type="button" onClick={() => select(v)} className="flex min-h-[40px] flex-1 items-center justify-between gap-2 rounded-sm px-2 py-2 text-left text-sm hover:bg-accent" data-testid="place-area-select">
+            <span className="block min-w-0 truncate font-semibold">{area.name}</span>
+            <span className="flex flex-shrink-0 items-center gap-1.5">
+              <span className="flex items-center gap-0.5 text-xs text-slate-400"><MapPin className="h-3 w-3" />{area.places.length}</span>
+              <span className="text-xs text-slate-400">{area.count}</span>
+              {value === v && <Check className="h-4 w-4 text-cyan-600" />}
+            </span>
+          </button>
+        </div>
+        {isOpen && area.places.map((pl) => renderPlace(pl, pl.spots, null, 16, false))}
+      </div>
+    );
+  };
+
+  const renderPlace = (place, spots, distance, indent, showArea) => {
+    const multi = place.spots.length > 1;
+    const isOpen = !!expanded[place.key] || (searching && multi);
+    const placeSelected = value === placeFilterValue(place.key);
+    const areaLine = showArea && place.areaName && lc(place.areaName) !== lc(place.name) ? place.areaName : "";
+    return (
+      <div key={place.key} style={indent ? { paddingLeft: indent } : undefined}>
+        <div className="flex items-center">
+          {multi ? (
+            <button
+              type="button"
+              onClick={() => toggle(place.key)}
+              className="flex h-10 w-8 flex-shrink-0 items-center justify-center rounded-sm hover:bg-accent"
+              aria-label={place.name}
+              aria-expanded={isOpen}
+            >
+              {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            </button>
+          ) : (
+            <span className="w-8 flex-shrink-0" />
+          )}
+          <button
+            type="button"
+            onClick={() => select(placeFilterValue(place.key))}
+            className="flex min-h-[40px] flex-1 items-center justify-between gap-2 rounded-sm px-2 py-2 text-left text-sm hover:bg-accent"
+          >
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{place.name}</span>
+              {areaLine && <span className="block truncate text-xs font-normal text-cyan-700 dark:text-cyan-400" data-testid="place-area">{areaLine}</span>}
+              {singleSpotName(place) && <span className="block truncate text-xs font-normal text-slate-400" data-testid="place-single-spot">{singleSpotName(place)}</span>}
+            </span>
+            <span className="flex flex-shrink-0 items-center gap-1.5">
+              {distance != null && <span className="text-xs text-cyan-600" data-testid="place-distance">{fmtDistance(distance)}</span>}
+              <span className="text-xs text-slate-400">{place.count}</span>
+              {placeSelected && <Check className="h-4 w-4 text-cyan-600" />}
+            </span>
+          </button>
+        </div>
+        {multi && isOpen && spots.map((spot) => {
+          const v = spotFilterValue(place.key, spot.key);
+          return (
+            <button
+              key={spot.key || "__unnamed"}
+              type="button"
+              onClick={() => select(v)}
+              className="flex min-h-[36px] w-full items-center justify-between gap-2 rounded-sm py-1.5 pl-10 pr-2 text-left text-sm text-slate-600 hover:bg-accent"
+            >
+              <span className="truncate">{spot.name}</span>
+              <span className="flex flex-shrink-0 items-center gap-1.5">
+                <span className="text-xs text-slate-400">{spot.count}</span>
+                {value === v && <Check className="h-4 w-4 text-cyan-600" />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
@@ -79,7 +177,11 @@ export default function LocationPicker({
           <ChevronDown className="h-4 w-4 flex-shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(20rem,calc(100vw-2rem))] max-h-80 overflow-y-auto p-1">
+      <PopoverContent
+        align="start"
+        className="w-[min(20rem,calc(100vw-2rem))] max-h-80 overflow-y-auto p-1"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
         <div className="sticky top-0 z-10 flex items-center gap-1 bg-popover pb-1">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -116,65 +218,15 @@ export default function LocationPicker({
             {!value && <Check className="h-4 w-4 text-cyan-600" />}
           </button>
         )}
-        {rows.length === 0 && (searching || near) && (
+        {rows.length === 0 && areaRows.length === 0 && (searching || near) && (
           <p className="px-2 py-3 text-sm text-slate-400" data-testid="place-empty">{near && !searching ? t("stats.nearNone") : t("stats.noMatch")}</p>
         )}
-        {rows.map(({ place, spots, distance }) => {
-          const multi = place.spots.length > 1;
-          const isOpen = !!expanded[place.key] || (searching && multi);
-          const placeSelected = value === placeFilterValue(place.key);
-          return (
-            <div key={place.key}>
-              <div className="flex items-center">
-                {multi ? (
-                  <button
-                    type="button"
-                    onClick={() => toggle(place.key)}
-                    className="flex h-10 w-8 flex-shrink-0 items-center justify-center rounded-sm hover:bg-accent"
-                    aria-label={place.name}
-                    aria-expanded={isOpen}
-                  >
-                    {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                  </button>
-                ) : (
-                  <span className="w-8 flex-shrink-0" />
-                )}
-                <button
-                  type="button"
-                  onClick={() => select(placeFilterValue(place.key))}
-                  className="flex min-h-[40px] flex-1 items-center justify-between gap-2 rounded-sm px-2 py-2 text-left text-sm hover:bg-accent"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{place.name}</span>
-                    {singleSpotName(place) && <span className="block truncate text-xs font-normal text-slate-400" data-testid="place-single-spot">{singleSpotName(place)}</span>}
-                  </span>
-                  <span className="flex flex-shrink-0 items-center gap-1.5">
-                    {distance != null && <span className="text-xs text-cyan-600" data-testid="place-distance">{fmtDistance(distance)}</span>}
-                    <span className="text-xs text-slate-400">{place.count}</span>
-                    {placeSelected && <Check className="h-4 w-4 text-cyan-600" />}
-                  </span>
-                </button>
-              </div>
-              {multi && isOpen && spots.map((spot) => {
-                const v = spotFilterValue(place.key, spot.key);
-                return (
-                  <button
-                    key={spot.key || "__unnamed"}
-                    type="button"
-                    onClick={() => select(v)}
-                    className="flex min-h-[36px] w-full items-center justify-between gap-2 rounded-sm py-1.5 pl-10 pr-2 text-left text-sm text-slate-600 hover:bg-accent"
-                  >
-                    <span className="truncate">{spot.name}</span>
-                    <span className="flex flex-shrink-0 items-center gap-1.5">
-                      <span className="text-xs text-slate-400">{spot.count}</span>
-                      {value === v && <Check className="h-4 w-4 text-cyan-600" />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          );
-        })}
+        {areaRows.map((area) => renderArea(area, false))}
+        {flat
+          ? rows.map(({ place, spots, distance }) => renderPlace(place, spots, distance, 0, true))
+          : (index.items || index.places.map((place) => ({ type: "place", place }))).map((it) => (
+            it.type === "area" ? renderArea(it.area, true) : renderPlace(it.place, it.place.spots, null, 0, true)
+          ))}
         {index.unplacedCount > 0 && !searching && !near && (
           <button
             type="button"
