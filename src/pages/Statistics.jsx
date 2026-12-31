@@ -341,31 +341,34 @@ export default function Statistics() {
               placeholder={t("logCatch.location")}
               allLabel={t("stats.allPlaces")}
             />
-            <Select value={filterTemp} onValueChange={setFilterTemp}>
+            <Select value={filterTemp} onValueChange={(v) => setFilterTemp(v === "all" ? "" : v)}>
               <SelectTrigger className="h-9 text-sm">
                 <SelectValue placeholder={t("logCatch.airTemp")} />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="all">{t("tackle.all")}</SelectItem>
                 {tempRanges.map((r) => (
                   <SelectItem key={r} value={r}>{r}°C</SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            <Select value={filterWind} onValueChange={setFilterWind}>
+            <Select value={filterWind} onValueChange={(v) => setFilterWind(v === "all" ? "" : v)}>
               <SelectTrigger className="h-9 text-sm">
                 <SelectValue placeholder={t("logCatch.windSpeed")} />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="all">{t("tackle.all")}</SelectItem>
                 {windOptions.map((w) => (
                   <SelectItem key={w} value={w}>{t(`stats.wind.${w}`)}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            <Select value={filterCloudiness} onValueChange={setFilterCloudiness}>
+            <Select value={filterCloudiness} onValueChange={(v) => setFilterCloudiness(v === "all" ? "" : v)}>
               <SelectTrigger className="h-9 text-sm">
                 <SelectValue placeholder={t("logCatch.cloudiness")} />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="all">{t("tackle.all")}</SelectItem>
                 {cloudOptions.map((c) => (
                   <SelectItem key={c} value={c}>{t(`cloudiness.${c}`)}</SelectItem>
                 ))}
