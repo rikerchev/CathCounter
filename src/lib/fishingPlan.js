@@ -291,6 +291,8 @@ export function buildPlan({ forecast, dateStr }) {
     best,
     bestLevel: ranked.length ? ranked[0].level : null,
     // the day line: the same hourly percents as the periods; for today only the hours that are still to come
+    // v7.071 - the percent of every hour of the day (null where the forecast does not reach); saved with the plan, see planSnapshot
+    hourly: Array.from({ length: 24 }, (_, h) => hourScore(h)),
     fai: faiDay(Array.from({ length: 24 }, (_, h) => (isToday && h < range.hour ? null : hourScore(h)))),
     wx,
     season: noon ? noon.season : null,
@@ -504,6 +506,46 @@ function writePlans(uid, plans) {
   } catch {
     // storage unavailable
   }
+}
+
+/**
+ * v7.071 - what the plan SAID, kept with the saved plan: the percent and the weather of every period and the percent of every hour.
+ * A saved plan used to keep only the date and the place, so when the day was over nothing was left to compare with the catches
+ * (the forecast of a past day is not available any more).
+ */
+export function planSnapshot(plan) {
+  if (!plan || !Array.isArray(plan.periods)) return null;
+  const r1v = (x) => (typeof x === "number" && Number.isFinite(x) ? Math.round(x * 10) / 10 : null);
+  return {
+    v: 1,
+    at: Date.now(),
+    best: Array.isArray(plan.best) ? plan.best.slice() : [],
+    bestLevel: plan.bestLevel || null,
+    periods: plan.periods.filter((p) => !p.unavailable).map((p) => ({
+      id: p.id, from: p.from, to: p.to, score: p.score, level: p.level,
+      air: r1v(p.cur && p.cur.air_temperature), press: r1v(p.cur && p.cur.air_pressure), trend: r1v(p.cur && p.cur.pressure_trend),
+      wind: r1v(p.cur && p.cur.wind_speed), water: r1v(p.cur && p.cur.water_temperature),
+    })),
+    hourly: Array.isArray(plan.hourly) ? plan.hourly.map((v) => (typeof v === "number" ? v : null)) : [],
+  };
+}
+
+const sameNumbers = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * v7.071 - while the day is still ahead, the forecast is updated: the snapshot of the saved plan of that day and place is replaced by the
+ * newest one (so the snapshot is the last forecast before the day). Returns the new list, or null when nothing changed.
+ */
+export function refreshPlanSnapshot(uid, date, lat, lng, snapshot) {
+  if (!snapshot) return null;
+  const all = readPlans(uid);
+  const i = all.findIndex((p) => p.date === date && Math.abs(p.lat - lat) < 0.01 && Math.abs(p.lng - lng) < 0.01);
+  if (i < 0) return null;
+  const old = all[i].snapshot;
+  if (old && sameNumbers(old.periods, snapshot.periods) && sameNumbers(old.hourly, snapshot.hourly)) return null;
+  all[i] = { ...all[i], snapshot };
+  writePlans(uid, all);
+  return all;
 }
 
 /** adds (or refreshes) a plan: the same date and place (within ~1 km) is one plan */

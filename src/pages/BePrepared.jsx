@@ -19,8 +19,10 @@ import { isWeakLevel } from "@/lib/fai";
 import { getCurrentLocation, lookupPlaceName } from "@/lib/geolocation";
 import { searchPlaces } from "@/lib/placeSearch";
 import {
-  PLAN_DAYS, fetchForecast, forecastRange, buildPlan, summarizeDay, dayScores, forecastSeries, ymd, fromYmd, readPlans, savePlan, deletePlan,
+  PLAN_DAYS, fetchForecast, forecastRange, buildPlan, summarizeDay, dayScores, forecastSeries, ymd, fromYmd, readPlans, savePlan, deletePlan, planSnapshot, refreshPlanSnapshot,
 } from "@/lib/fishingPlan";
+import PlanCheck from "@/components/PlanCheck";
+import { listCatches } from "@/lib/catchRepository";
 
 // v3.194 — "Бъди подготвен": pick a day (up to 16 days ahead) and a place on the
 // map (the current location by default, or an address) and get an advice for
@@ -101,6 +103,8 @@ export default function BePrepared() {
   const [showChart, setShowChart] = useState(false);
   const [chartSel, setChartSel] = useState("temp");
   const [plans, setPlans] = useState(() => readPlans(uid));
+  const [checkId, setCheckId] = useState(""); // v7.071 - the saved plan shown against the catches
+  const [checkCatches, setCheckCatches] = useState(null);
   const nameReq = useRef(0);
   const detailsRef = useRef(null);
 
@@ -254,7 +258,7 @@ export default function BePrepared() {
 
   const onSave = () => {
     if (!pos) return;
-    setPlans(savePlan(uid, { date: dateStr, lat: pos.lat, lng: pos.lng, name: pos.name, cc: pos.cc || "" }));
+    setPlans(savePlan(uid, { date: dateStr, lat: pos.lat, lng: pos.lng, name: pos.name, cc: pos.cc || "", snapshot: planSnapshot(plan) }));
     toast({ title: t("plan.savedToast") });
   };
   const onOpen = (p) => {
@@ -265,6 +269,19 @@ export default function BePrepared() {
   const onDelete = (id) => setPlans(deletePlan(uid, id));
 
   const today = ymd(new Date());
+
+  // v7.071 - while the day is still ahead, the saved plan of this day and place keeps the newest forecast (what the plan said last)
+  useEffect(() => {
+    if (!plan || !pos || dateStr <= today) return;
+    const next = refreshPlanSnapshot(uid, dateStr, pos.lat, pos.lng, planSnapshot(plan));
+    if (next) setPlans(next);
+  }, [plan, pos, dateStr]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggleCheck = (id) => {
+    if (checkId === id) { setCheckId(""); return; }
+    setCheckId(id);
+    if (checkCatches === null) listCatches().then((rows) => setCheckCatches(Array.isArray(rows) ? rows : [])).catch(() => setCheckCatches([]));
+  };
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-4">
@@ -574,20 +591,29 @@ export default function BePrepared() {
             {plans.map((p) => {
               const past = p.date < today;
               return (
-                <div key={p.id} className="flex items-center gap-2 px-3 py-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-slate-800 dark:text-foreground truncate first-letter:uppercase">{format(fromYmd(p.date), "PPP", { locale: dateLocale })}</p>
-                    <p className="text-xs text-slate-500 dark:text-muted-foreground truncate">{past ? `${t("plan.past")} · ` : ""}{p.name}</p>
+                <div key={p.id}>
+                  <div className="flex items-center gap-2 px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-slate-800 dark:text-foreground truncate first-letter:uppercase">{format(fromYmd(p.date), "PPP", { locale: dateLocale })}</p>
+                      <p className="text-xs text-slate-500 dark:text-muted-foreground truncate">{past ? `${t("plan.past")} · ` : ""}{p.name}</p>
+                    </div>
+                    {!past && (
+                      <Button type="button" variant="outline" className="h-8 px-2.5 text-xs gap-1" onClick={() => onOpen(p)}>
+                        <FolderOpen className="w-3.5 h-3.5" />
+                        {t("plan.open")}
+                      </Button>
+                    )}
+                    {(past || p.date === today) && (
+                      <Button type="button" variant="outline" className="h-8 px-2.5 text-xs gap-1" data-testid="plan-check-btn" onClick={() => toggleCheck(p.id)}>
+                        <ClipboardCheck className="w-3.5 h-3.5" />
+                        {checkId === p.id ? t("plan.checkHide") : t("plan.check")}
+                      </Button>
+                    )}
+                    <button type="button" onClick={() => onDelete(p.id)} aria-label={t("plan.delete")} className="p-2 -mr-1 text-slate-400 hover:text-rose-600">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
-                  {!past && (
-                    <Button type="button" variant="outline" className="h-8 px-2.5 text-xs gap-1" onClick={() => onOpen(p)}>
-                      <FolderOpen className="w-3.5 h-3.5" />
-                      {t("plan.open")}
-                    </Button>
-                  )}
-                  <button type="button" onClick={() => onDelete(p.id)} aria-label={t("plan.delete")} className="p-2 -mr-1 text-slate-400 hover:text-rose-600">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {checkId === p.id && (checkCatches === null ? <p className="px-3 pb-2 text-xs text-slate-500">…</p> : <PlanCheck saved={p} catches={checkCatches} />)}
                 </div>
               );
             })}
