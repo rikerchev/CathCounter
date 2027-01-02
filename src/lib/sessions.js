@@ -135,17 +135,49 @@ export function assignCastsToSessions(catches, casts) {
   return result;
 }
 
+// v7.073 — attributes the END rows of the live sessions (rodCastRepository.js, recordSessionEnd: the moment a session was
+// closed by hand or its last cast was taken out) to the catch-based sessions. An end belongs to the session of the LATEST
+// catch made between the start of its live session and the end itself (so a later session can never take it). An end more
+// than SESSION_END_MAX_AFTER_MS after that catch is not believed (a session is closed by the app itself after 10 hours
+// without a catch), and an end with no catch in its window (a session that caught nothing) belongs to nothing.
+// `ends` = [{ date, session_start }] (listSessionEndsByUser). Returns Map<sessionNumber, end[]>.
+export const SESSION_END_MAX_AFTER_MS = 10 * 60 * 60 * 1000;
+export function assignEndsToSessions(catches, ends) {
+  const result = new Map();
+  if (!catches.length || !ends || !ends.length) return result;
+  const sessionByCatchId = sessionNumbersByCatchId(catches);
+  const catchTimes = catches.map((c) => ({ id: c.id, t: parseCatchDate(c).getTime() })).filter((c) => !isNaN(c.t));
+  for (const end of ends) {
+    const at = new Date(end.date).getTime();
+    const start = new Date(end.session_start).getTime();
+    if (isNaN(at) || isNaN(start)) continue;
+    let last = null;
+    for (const ct of catchTimes) {
+      if (ct.t >= start - SESSION_START_TOLERANCE_MS && ct.t <= at + SESSION_START_TOLERANCE_MS && (!last || ct.t > last.t)) last = ct;
+    }
+    if (!last || at - last.t > SESSION_END_MAX_AFTER_MS) continue;
+    const n = sessionByCatchId.get(last.id);
+    if (!result.has(n)) result.set(n, []);
+    result.get(n).push(end);
+  }
+  return result;
+}
+
 // v7.056 — the times of one session. The session has no record of its own - it is built from the catches, so
 // its "start" used to be the first FISH. The real start is the first CAST (the press of "Старт" / the first
 // cast of the live session, rodCastRepository.js), which is earlier: the time between the two is how long the
 // first fish took. `casts` = the rod casts assigned to this session (assignCastsToSessions). Without recorded
 // casts (older sessions, casts not yet synced) the start stays the first fish and firstFishAfterMs is null.
-export function sessionTimes(session, casts) {
+// v7.073 — the END is no longer just the last fish: it is the latest of the last fish, the last cast that was thrown
+// (a cast after the last fish, empty or not) and the recorded end of the session (closed by hand / last cast taken out,
+// `ends` = assignEndsToSessions of this session).
+export function sessionTimes(session, casts, ends) {
   const catchTimes = session.map((c) => parseCatchDate(c).getTime()).filter((t) => !isNaN(t));
   if (!catchTimes.length) return { startTs: NaN, endTs: NaN, firstCatchTs: NaN, firstFishAfterMs: null };
   const firstCatchTs = Math.min(...catchTimes);
-  const endTs = Math.max(...catchTimes);
   const castTimes = (casts || []).map((c) => new Date(c.date).getTime()).filter((t) => !isNaN(t));
+  const endTimes = (ends || []).map((e) => new Date(e.date).getTime()).filter((t) => !isNaN(t));
+  const endTs = Math.max(...catchTimes, ...castTimes, ...endTimes);
   const firstCastTs = castTimes.length ? Math.min(...castTimes) : null;
   if (firstCastTs == null || firstCastTs >= firstCatchTs) {
     // no cast before the first fish (casts not recorded / not synced yet): the first fish stays the start, no gap is shown

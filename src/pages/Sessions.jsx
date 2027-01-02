@@ -16,7 +16,7 @@ import { useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import useSyncVersion from "@/hooks/useSyncVersion";
 import { listCatchesByUser, deleteCatch } from "@/lib/catchRepository";
-import { listRodCastsByUser } from "@/lib/rodCastRepository";
+import { listRodCastsByUser, listSessionEndsByUser } from "@/lib/rodCastRepository";
 import { syncRodCasts } from "@/lib/syncEngine";
 import SessionCalendar from "@/components/SessionCalendar";
 import SessionTackleDialog from "@/components/SessionTackleDialog";
@@ -27,7 +27,7 @@ import { translateSpecies } from "@/lib/speciesUtils";
 // Grouping logic moved to src/lib/sessions.js so it's shared with the
 // backup/export code (src/lib/photoNaming.js) instead of living only here —
 // same rule, same 4-hour gap, just one copy of it now.
-import { groupCatchesIntoSessions as groupIntoSessions, assignCastsToSessions, sessionTimes } from "@/lib/sessions";
+import { groupCatchesIntoSessions as groupIntoSessions, assignCastsToSessions, assignEndsToSessions, sessionTimes } from "@/lib/sessions";
 import { avgOfCatches, formatCastTime } from "@/lib/castAverage";
 function parseDate(c) {
   return parseCatchDate(c).getTime();
@@ -93,9 +93,9 @@ function formatCatchDuration(s) {
   return `${m}м ${sec}с`;
 }
 
-function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onDeleteSession, onDeleteCatch, onOpenCatch, onFillTackle }) {
+function SessionCard({ session, sessionNumber, casts, ends, t, expanded, onToggle, onDeleteSession, onDeleteCatch, onOpenCatch, onFillTackle }) {
   // v7.056 — the session starts with the first CAST, not with the first fish (see sessionTimes in lib/sessions.js)
-  const { startTs, endTs, firstFishAfterMs } = sessionTimes(session, casts);
+  const { startTs, endTs, firstFishAfterMs } = sessionTimes(session, casts, ends); // v7.073 - the end: closed by hand / last cast taken out
   const durationMs = endTs - startTs;
   const castAvg = avgOfCatches(session);
 
@@ -324,6 +324,7 @@ export default function Sessions() {
   const syncVersion = useSyncVersion();
   const [sessions, setSessions] = useState([]);
   const [casts, setCasts] = useState([]);
+  const [ends, setEnds] = useState([]); // v7.073 - when the sessions were closed / their last cast was taken out
   const [loading, setLoading] = useState(true);
   // v7.046 — the session that was open when a catch was opened from it (see lib/sessionsView.js): coming back shows it open again
   const restored = useRef(undefined);
@@ -337,12 +338,14 @@ export default function Sessions() {
   const load = useCallback(async () => {
     if (!user) return;
     try {
-      const [catches, rodCasts] = await Promise.all([
+      const [catches, rodCasts, sessionEnds] = await Promise.all([
         listCatchesByUser(user.id),
         listRodCastsByUser(user.id),
+        listSessionEndsByUser(user.id),
       ]);
       setSessions(groupIntoSessions(catches));
       setCasts(rodCasts);
+      setEnds(sessionEnds);
     } catch {
       toast({ title: t("history.couldNotLoad"), variant: "destructive" });
     } finally {
@@ -356,6 +359,9 @@ export default function Sessions() {
     () => assignCastsToSessions(sessions.flat(), casts),
     [sessions, casts]
   );
+
+  // v7.073 - { sessionNumber -> end[] } (closed by hand / last cast taken out)
+  const endsBySession = useMemo(() => assignEndsToSessions(sessions.flat(), ends), [sessions, ends]);
 
   useEffect(() => {
     load();
@@ -467,6 +473,7 @@ export default function Sessions() {
               session={session}
               sessionNumber={sessions.indexOf(session) + 1}
               casts={castsBySession.get(sessions.indexOf(session) + 1)}
+              ends={endsBySession.get(sessions.indexOf(session) + 1)}
               t={t}
               expanded={expandedKey === sessionKeyOf(session)}
               onToggle={() => setExpandedKey(expandedKey === sessionKeyOf(session) ? null : sessionKeyOf(session))}

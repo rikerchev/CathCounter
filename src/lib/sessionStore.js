@@ -1,6 +1,7 @@
 // Global session store: persists timer state across navigation.
 // Uses timestamps so timers keep running even when the component unmounts.
 import { base44 } from "@/api/base44Client";
+import { recordSessionEnd } from "@/lib/rodCastRepository";
 import {
   defaultCompetition,
   defaultCountdown,
@@ -881,9 +882,19 @@ export function isSessionActive() {
 // it is not signed out at midnight while a session is running
 setBusyProbe(isSessionActive);
 
+// v7.073 - the end of the session: every time a cast is taken out of the water (empty or with a fish) the session was
+// still going on at that moment; a session closed by hand ends at the moment of closing (closeSession). The moment is
+// kept next to the casts (rodCastRepository.js, recordSessionEnd) and shown as the end of the session in "Сесии".
+function noteCastOut() {
+  if (state.sessionStartTime) recordSessionEnd(state.sessionStartTime, Date.now()).catch(() => {});
+}
+
 export function closeSession(endTime) {
   const closedStart = state.sessionStartTime;
   const closedAt = Date.now();
+  // closed by hand (no endTime): the end is the moment of closing. An automatic close (endTime = the last catch) keeps
+  // the end of the last cast that was taken out.
+  if (closedStart != null && !endTime) recordSessionEnd(closedStart, closedAt).catch(() => {});
   let duration = 0;
   const end = endTime || Date.now();
   if (state.sessionStartTime) {
@@ -1361,6 +1372,7 @@ export function commitCompetitionFish({ weight, species, duration, scale } = {})
     aw: (Number(prev.aw) || 0) + (outside === "a" ? wt : 0),
   };
   setComp({ ...cur, casts, liveTotals, cd: clearedCd(cd) });
+  noteCastOut();
 }
 
 // v6.118 - the organizer deleted the catch reported by this registration (clr = the time of the deletion): the fish landed up to then are marked
@@ -1381,6 +1393,7 @@ export function markCompetitionEmpty() {
   if (!cd.castId) return;
   const casts = cur.casts.map((c) => (c.i === cd.castId && c.r === 0 ? { ...c, r: 2 } : c));
   setComp({ ...cur, casts, cd: clearedCd(cd) });
+  noteCastOut();
 }
 
 // Takes the last cast back (a wrong spot tapped): it disappears from the log and,
@@ -1555,6 +1568,7 @@ export function commitSpotFish(spotId, { weight, species, duration, scale } = {}
   );
   if (w > 0 && !scale) bumpKeepnet(w);
   setSpotLog(putTimer(log, spotId, clearedSpotTimer(tm), { casts }));
+  noteCastOut();
 }
 
 // "Празно": the cast of the spot ends without a fish.
@@ -1564,6 +1578,7 @@ export function markSpotEmpty(spotId) {
   if (!tm.castId) return;
   const casts = log.casts.map((c) => (c.i === tm.castId && c.r === 0 ? { ...c, r: 2 } : c));
   setSpotLog(putTimer(log, spotId, clearedSpotTimer(tm), { casts }));
+  noteCastOut();
 }
 
 // Takes the cast in progress back (a wrong tap): it disappears from the log.
@@ -1687,17 +1702,20 @@ export function landRodFish(rodId) {
   timer.reminderTriggered = false;
   timer.reminderStartTime = null;
   persist();
+  noteCastOut();
   return elapsed;
 }
 
 export function cancelRodTimer(rodId) {
   const timer = getOrCreateTimer(rodId);
+  const wasRunning = !!timer.isRunning;
   timer.isRunning = false;
   timer.startTime = null;
   timer.accumulated = 0;
   timer.reminderTriggered = false;
   timer.reminderStartTime = null;
   persist();
+  if (wasRunning) noteCastOut();
 }
 
 export function setRodReminder(rodId, minutes) {
