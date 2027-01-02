@@ -168,20 +168,24 @@ export function assignEndsToSessions(catches, ends) {
 // cast of the live session, rodCastRepository.js), which is earlier: the time between the two is how long the
 // first fish took. `casts` = the rod casts assigned to this session (assignCastsToSessions). Without recorded
 // casts (older sessions, casts not yet synced) the start stays the first fish and firstFishAfterMs is null.
-// v7.073 — the END is no longer just the last fish: it is the latest of the last fish, the last cast that was thrown
-// (a cast after the last fish, empty or not) and the recorded end of the session (closed by hand / last cast taken out,
-// `ends` = assignEndsToSessions of this session).
+// v7.073 — the END is no longer just the last fish: it is the latest of the last fish and the recorded end of the session
+// (closed by hand / the last cast TAKEN OUT of the water, empty or with a fish - `ends` = assignEndsToSessions of this
+// session). v7.075 - the moment a cast is THROWN is not an end (it only starts the cast): without a recorded end the last
+// fish stays the end.
 export function sessionTimes(session, casts, ends) {
   const catchTimes = session.map((c) => parseCatchDate(c).getTime()).filter((t) => !isNaN(t));
-  if (!catchTimes.length) return { startTs: NaN, endTs: NaN, firstCatchTs: NaN, firstFishAfterMs: null };
+  if (!catchTimes.length) return { startTs: NaN, endTs: NaN, firstCatchTs: NaN, firstFishAfterMs: null, endSource: "catch" };
   const firstCatchTs = Math.min(...catchTimes);
   const castTimes = (casts || []).map((c) => new Date(c.date).getTime()).filter((t) => !isNaN(t));
   const endTimes = (ends || []).map((e) => new Date(e.date).getTime()).filter((t) => !isNaN(t));
-  const endTs = Math.max(...catchTimes, ...castTimes, ...endTimes);
+  const endTs = Math.max(...catchTimes, ...endTimes);
+  // v7.074 - where the end comes from (shown under the times in "Сесии"): a recorded end (closed by hand / a cast taken
+  // out, empty or with a fish), or just the last fish (nothing else is known about the session)
+  const endSource = endTimes.length && Math.max(...endTimes) >= endTs ? "end" : "catch";
   const firstCastTs = castTimes.length ? Math.min(...castTimes) : null;
   if (firstCastTs == null || firstCastTs >= firstCatchTs) {
     // no cast before the first fish (casts not recorded / not synced yet): the first fish stays the start, no gap is shown
-    return { startTs: firstCatchTs, endTs, firstCatchTs, firstFishAfterMs: null };
+    return { startTs: firstCatchTs, endTs, firstCatchTs, firstFishAfterMs: null, endSource };
   }
-  return { startTs: firstCastTs, endTs, firstCatchTs, firstFishAfterMs: firstCatchTs - firstCastTs };
+  return { startTs: firstCastTs, endTs, firstCatchTs, firstFishAfterMs: firstCatchTs - firstCastTs, endSource };
 }

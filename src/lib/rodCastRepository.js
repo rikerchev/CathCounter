@@ -104,3 +104,25 @@ export async function listSessionEndsByUser(userId) {
     })
     .map((c) => ({ date: c.date, session_start: c.session_start.slice(0, -END_MARK.length) }));
 }
+
+// v7.074 - the sessions that were closed BEFORE the end rows existed (7.073): the app has always kept the moment of a
+// closing by hand and the length of the session in the phone (localStorage "past_sessions": { date = the moment of
+// closing, duration = seconds from the start, location }). The start is date - duration, which is all assignEndsToSessions
+// needs. Only this device has them (a session closed on another device is not there); an automatic close stores the time
+// of the last fish as `date`, which changes nothing. Returns the same shape as listSessionEndsByUser.
+export function listPastSessionEnds() {
+  try {
+    const list = JSON.parse(localStorage.getItem("past_sessions") || "[]");
+    if (!Array.isArray(list)) return [];
+    const out = [];
+    for (const s of list) {
+      const at = new Date(s && s.date).getTime();
+      const dur = Number(s && s.duration);
+      if (!(at > 0) || !(dur > 0)) continue;
+      out.push({ date: new Date(at).toISOString(), session_start: new Date(at - dur * 1000).toISOString() });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}

@@ -16,7 +16,7 @@ import { useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import useSyncVersion from "@/hooks/useSyncVersion";
 import { listCatchesByUser, deleteCatch } from "@/lib/catchRepository";
-import { listRodCastsByUser, listSessionEndsByUser } from "@/lib/rodCastRepository";
+import { listRodCastsByUser, listSessionEndsByUser, listPastSessionEnds } from "@/lib/rodCastRepository";
 import { syncRodCasts } from "@/lib/syncEngine";
 import SessionCalendar from "@/components/SessionCalendar";
 import SessionTackleDialog from "@/components/SessionTackleDialog";
@@ -95,7 +95,7 @@ function formatCatchDuration(s) {
 
 function SessionCard({ session, sessionNumber, casts, ends, t, expanded, onToggle, onDeleteSession, onDeleteCatch, onOpenCatch, onFillTackle }) {
   // v7.056 — the session starts with the first CAST, not with the first fish (see sessionTimes in lib/sessions.js)
-  const { startTs, endTs, firstFishAfterMs } = sessionTimes(session, casts, ends); // v7.073 - the end: closed by hand / last cast taken out
+  const { startTs, endTs, firstFishAfterMs, endSource } = sessionTimes(session, casts, ends); // v7.073 - the end: closed by hand / last cast taken out
   const durationMs = endTs - startTs;
   const castAvg = avgOfCatches(session);
 
@@ -177,6 +177,10 @@ function SessionCard({ session, sessionNumber, casts, ends, t, expanded, onToggl
         <div className="text-sm font-semibold text-cyan-600">
           {formatSessionDuration(durationMs)}
         </div>
+      </div>
+      {/* v7.074 - where the end of the session comes from, so a wrong end can be seen at once */}
+      <div className="px-4 pb-1.5 -mt-1 text-[11px] text-slate-400" data-testid="session-end-source" data-source={endSource}>
+        {t(`sessions.endSrc.${endSource}`)}
       </div>
       {/* v7.056 — how long after the start the first fish came (only when the casts of the session are recorded) */}
       {firstFishAfterMs != null && (
@@ -345,7 +349,7 @@ export default function Sessions() {
       ]);
       setSessions(groupIntoSessions(catches));
       setCasts(rodCasts);
-      setEnds(sessionEnds);
+      setEnds([...sessionEnds, ...listPastSessionEnds()]); // v7.074 - plus the closings this phone remembers from before 7.073
     } catch {
       toast({ title: t("history.couldNotLoad"), variant: "destructive" });
     } finally {
