@@ -1,0 +1,105 @@
+// v7.072 - the successful average cast time. 17 languages, not by native speakers.
+export const ca7072Translations = {
+  "bg": {
+    "castAvg.title": "Успешно замятане: средно време до улов",
+    "castAvg.short": "Ср. успешно замятане",
+    "castAvg.count": "{n} улова",
+    "castAvg.bySession": "По сесии",
+  },
+  "en": {
+    "castAvg.title": "Successful cast: average time to a fish",
+    "castAvg.short": "Avg. successful cast",
+    "castAvg.count": "{n} catches",
+    "castAvg.bySession": "By session",
+  },
+  "ro": {
+    "castAvg.title": "Aruncare reușită: timp mediu până la captură",
+    "castAvg.short": "Aruncare reușită medie",
+    "castAvg.count": "{n} capturi",
+    "castAvg.bySession": "Pe sesiuni",
+  },
+  "hu": {
+    "castAvg.title": "Sikeres dobás: átlagos idő a fogásig",
+    "castAvg.short": "Átl. sikeres dobás",
+    "castAvg.count": "{n} fogás",
+    "castAvg.bySession": "Munkamenetenként",
+  },
+  "fr": {
+    "castAvg.title": "Lancer réussi : temps moyen avant la prise",
+    "castAvg.short": "Lancer réussi moyen",
+    "castAvg.count": "{n} prises",
+    "castAvg.bySession": "Par session",
+  },
+  "de": {
+    "castAvg.title": "Erfolgreicher Wurf: durchschnittliche Zeit bis zum Fang",
+    "castAvg.short": "Ø erfolgreicher Wurf",
+    "castAvg.count": "{n} Fänge",
+    "castAvg.bySession": "Nach Sitzung",
+  },
+  "it": {
+    "castAvg.title": "Lancio riuscito: tempo medio fino alla cattura",
+    "castAvg.short": "Lancio riuscito medio",
+    "castAvg.count": "{n} catture",
+    "castAvg.bySession": "Per sessione",
+  },
+  "ru": {
+    "castAvg.title": "Удачный заброс: среднее время до улова",
+    "castAvg.short": "Ср. удачный заброс",
+    "castAvg.count": "{n} уловов",
+    "castAvg.bySession": "По сессиям",
+  },
+  "uk": {
+    "castAvg.title": "Вдалий закид: середній час до улову",
+    "castAvg.short": "Сер. вдалий закид",
+    "castAvg.count": "{n} уловів",
+    "castAvg.bySession": "За сесіями",
+  },
+  "pl": {
+    "castAvg.title": "Udany rzut: średni czas do połowu",
+    "castAvg.short": "Śr. udany rzut",
+    "castAvg.count": "{n} połowów",
+    "castAvg.bySession": "Według sesji",
+  },
+  "cs": {
+    "castAvg.title": "Úspěšný hod: průměrný čas do úlovku",
+    "castAvg.short": "Prům. úspěšný hod",
+    "castAvg.count": "{n} úlovků",
+    "castAvg.bySession": "Podle sezení",
+  },
+  "nl": {
+    "castAvg.title": "Geslaagde worp: gemiddelde tijd tot een vangst",
+    "castAvg.short": "Gem. geslaagde worp",
+    "castAvg.count": "{n} vangsten",
+    "castAvg.bySession": "Per sessie",
+  },
+  "es": {
+    "castAvg.title": "Lanzamiento con éxito: tiempo medio hasta la captura",
+    "castAvg.short": "Lanzamiento con éxito (media)",
+    "castAvg.count": "{n} capturas",
+    "castAvg.bySession": "Por sesión",
+  },
+  "sr": {
+    "castAvg.title": "Успешно бацање: просечно време до улова",
+    "castAvg.short": "Просечно успешно бацање",
+    "castAvg.count": "{n} улова",
+    "castAvg.bySession": "По сесијама",
+  },
+  "sk": {
+    "castAvg.title": "Úspešný hod: priemerný čas do úlovku",
+    "castAvg.short": "Priem. úspešný hod",
+    "castAvg.count": "{n} úlovkov",
+    "castAvg.bySession": "Podľa relácií",
+  },
+  "mk": {
+    "castAvg.title": "Успешно фрлање: просечно време до улов",
+    "castAvg.short": "Просечно успешно фрлање",
+    "castAvg.count": "{n} улови",
+    "castAvg.bySession": "По сесии",
+  },
+  "tr": {
+    "castAvg.title": "Başarılı atış: ava kadar ortalama süre",
+    "castAvg.short": "Ort. başarılı atış",
+    "castAvg.count": "{n} av",
+    "castAvg.bySession": "Oturuma göre",
+  },
+};

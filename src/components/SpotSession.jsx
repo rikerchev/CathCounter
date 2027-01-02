@@ -8,6 +8,7 @@ import { logRodCast } from "@/lib/rodCastRepository";
 import { ensureNotificationPermission } from "@/lib/compAlert";
 import { ROD_COLORS, spotColorIndex, spotShape } from "@/lib/rodColors";
 import SpotShape from "@/components/SpotShape";
+import { avgOfLiveCasts, formatCastTime } from "@/lib/castAverage";
 import {
   countdownRemainingMs,
   formatCd,
@@ -214,6 +215,9 @@ export default function SpotSession({ spotLog, rods, onLandFish, showAnalysis = 
     return [...spotIds, ...extra.sort((a, b) => a - b)];
   }, [casts, spotIds]);
   const stats = useMemo(() => spotStats(casts, statIds, null), [casts, statIds]);
+  // v7.072 - the successful average cast time, live: every fish landed adds its time (cast -> landing) to the mean
+  const castAvg = useMemo(() => avgOfLiveCasts(casts), [casts]);
+  const castAvgBySpot = useMemo(() => Object.fromEntries(statIds.map((id) => [id, avgOfLiveCasts(casts, id)])), [casts, statIds]);
 
   // ---- actions ----
   const cast = (spotId) => {
@@ -525,6 +529,12 @@ export default function SpotSession({ spotLog, rods, onLandFish, showAnalysis = 
             <span className="text-right text-lg leading-tight text-cyan-700 dark:text-cyan-400">{kg(stats.total.weight)}</span>
           </span>
         </button>
+        {castAvg.n > 0 && (
+          <p className="mt-1 pt-1 border-t border-slate-100 dark:border-border text-[11px] text-slate-600 dark:text-muted-foreground flex items-center justify-between" data-testid="live-cast-avg">
+            <span>{t("castAvg.short")}</span>
+            <span className="tabular-nums"><b className="text-sm text-cyan-700 dark:text-cyan-400">{formatCastTime(castAvg.avg)}</b> · {t("castAvg.count").replace("{n}", String(castAvg.n))}</span>
+          </p>
+        )}
         {tableOpen && (
           <div className="mt-1 pt-1 border-t border-slate-100 dark:border-border">
             {statIds.map(look).map((s) => {
@@ -553,6 +563,12 @@ export default function SpotSession({ spotLog, rods, onLandFish, showAnalysis = 
                 </div>
               );
             })}
+            {statIds.map(look).filter((sp) => castAvgBySpot[sp.id] && castAvgBySpot[sp.id].n > 0).map((sp) => (
+              <div key={"ca" + sp.id} className="flex items-center justify-between text-[11px] text-slate-600 dark:text-muted-foreground" data-testid="live-cast-avg-spot">
+                <span className="flex items-center gap-1.5 min-w-0"><SpotShape shape={sp.shape} color={sp.hex} size={12} /><span className="truncate">{t("castAvg.short")}</span></span>
+                <span className="tabular-nums">{formatCastTime(castAvgBySpot[sp.id].avg)} · {castAvgBySpot[sp.id].n}</span>
+              </div>
+            ))}
             <p className="text-[10px] text-slate-400 mt-1">{t("spot.statsAll")} · kg</p>
           </div>
         )}

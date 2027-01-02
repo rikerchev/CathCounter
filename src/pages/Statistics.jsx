@@ -22,6 +22,7 @@ import { translateSpecies } from "@/lib/speciesUtils";
 import { base44 } from "@/api/base44Client";
 import LocationPicker from "@/components/LocationPicker";
 import PlaceSessionCheck from "@/components/PlaceSessionCheck";
+import CastAvgStats from "@/components/CastAvgStats";
 import useApprovedWaterBodies from "@/hooks/useApprovedWaterBodies";
 import { buildPlaceIndex } from "@/lib/catchPlaces";
 import { placeIndexOptions, setPlaceAlias } from "@/lib/placeAliases";
@@ -396,6 +397,8 @@ export default function Statistics() {
           <p className="text-xs text-slate-400 mt-0.5">{t("stats.locations")}</p>
         </div>
       </div>
+
+      {totalCatches > 0 && <CastAvgStats all={catches.filter((c) => !c._community)} filtered={filteredCatches} />}
 
       {totalCatches === 0 ? (
         <div className="text-center py-12 text-slate-400 text-sm">

@@ -28,6 +28,7 @@ import { translateSpecies } from "@/lib/speciesUtils";
 // backup/export code (src/lib/photoNaming.js) instead of living only here —
 // same rule, same 4-hour gap, just one copy of it now.
 import { groupCatchesIntoSessions as groupIntoSessions, assignCastsToSessions, sessionTimes } from "@/lib/sessions";
+import { avgOfCatches, formatCastTime } from "@/lib/castAverage";
 function parseDate(c) {
   return parseCatchDate(c).getTime();
 }
@@ -96,6 +97,7 @@ function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onD
   // v7.056 — the session starts with the first CAST, not with the first fish (see sessionTimes in lib/sessions.js)
   const { startTs, endTs, firstFishAfterMs } = sessionTimes(session, casts);
   const durationMs = endTs - startTs;
+  const castAvg = avgOfCatches(session);
 
   const temperatures = session.map((c) => c.air_temperature);
   const windSpeeds = session.map((c) => c.wind_speed);
@@ -181,6 +183,14 @@ function SessionCard({ session, sessionNumber, casts, t, expanded, onToggle, onD
         <div className="px-4 py-1.5 border-b border-slate-50 flex items-center justify-between text-xs" data-testid="first-fish-after">
           <span className="text-slate-400">{t("sessions.firstFishAfter")}</span>
           <span className="font-medium text-slate-700">{formatWait(firstFishAfterMs)}</span>
+        </div>
+      )}
+
+      {/* v7.072 - the successful average cast time of the session (cast -> fish landed) */}
+      {castAvg.n > 0 && (
+        <div className="px-4 py-1.5 border-b border-slate-50 flex items-center justify-between text-xs" data-testid="session-cast-avg">
+          <span className="text-slate-400">{t("castAvg.short")}</span>
+          <span className="font-medium text-slate-700">{formatCastTime(castAvg.avg)} <span className="text-slate-400">· {t("castAvg.count").replace("{n}", String(castAvg.n))}</span></span>
         </div>
       )}
 
